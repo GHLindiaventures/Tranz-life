@@ -10,6 +10,7 @@ const TRACK = [
 
 // { label, tone, note } for the order's current state. tone: wait | ok | done | bad (the colour of its dot)
 function orderStage(o){
+  if (o.status === 'cancelled') return { label:'Cancelled', tone:'bad', note:o.cancelReason || 'This order was cancelled. If you paid for it, the money is refunded to you.' };
   if (o.status === 'rejected') return { label:'Payment not found', tone:'bad', note:o.rejectedReason || 'We could not find this payment. Please contact us with your order number.' };
   if (o.status === 'awaiting_payment') return { label:'Payment pending', tone:'wait', note:'We have not received the payment for this order yet.' };
   if (o.status === 'verifying') return { label:'Verifying payment', tone:'wait', note:"We're matching your UPI reference with our bank account. This usually takes a few hours." };

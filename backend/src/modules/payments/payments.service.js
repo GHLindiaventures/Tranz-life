@@ -6,6 +6,7 @@
 import { badRequest, conflict, HttpError } from '../../lib/errors.js';
 import { toPaise } from '../../lib/shared.js';
 import * as repo from '../orders/orders.repo.js';
+import { takeStockForOrder } from '../products/stock.repo.js';
 
 const PAYMENT_ID = /^pay_[A-Za-z0-9]{6,40}$/;
 const CHECK_EVERY_MS = 8000; // ask Razorpay about one order at most this often
@@ -28,8 +29,15 @@ function createPaymentService({ db, razorpay, log = console }){
         log.warn(`[razorpay] ${order.ref} was already paid, and payment ${p.id} paid ₹${order.total} again. Refund it from the Razorpay dashboard.`);
         return true;
       }
+      if (status === 'cancelled'){
+        await repo.markPaidAfterCancel(t, order.ref);
+        await repo.addEvent(t, order.ref, 'paid_after_cancel', { paymentId:p.id });
+        log.warn(`[razorpay] ${order.ref} was cancelled, but payment ${p.id} paid ₹${order.total} for it. Refund it from the Razorpay dashboard.`);
+        return true;
+      }
       if (status === 'verifying') log.warn(`[razorpay] ${order.ref}: paid by Razorpay after UTR ${order.utr} was sent. Check whether the customer paid twice.`);
       await repo.markPaid(t, order.ref);
+      await takeStockForOrder(t, order.ref);
       await repo.addEvent(t, order.ref, 'paid', { via:'razorpay', paymentId:p.id, source });
       log.info(`[orders] ${order.ref} paid: ₹${order.total}, Razorpay ${p.id} (${source})`);
       return true;

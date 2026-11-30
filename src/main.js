@@ -14,7 +14,8 @@ import { buildCurveBand } from './features/hero/curve-band.js';
 import { buildLab } from './features/lab/lab-board.js';
 import { initNav } from './features/navigation/navigation.js';
 import { initReactor } from './features/pipeline/reactor.js';
-import { buildFilters, buildGrid, fillShots } from './features/products/product-grid.js';
+import { loadCatalogue } from './features/products/catalogue.js';
+import { buildFilters, buildGrid, fillShots, refreshGrid } from './features/products/product-grid.js';
 import { SHOTS } from './features/products/product-images.js';
 import { initLightbox } from './components/lightbox.js';
 import { initBenefits } from './features/benefits/benefit-slides.js';
@@ -37,6 +38,9 @@ async function boot(){
   Object.assign(thumbs, SHOTS); initLightbox();
   setLoad(78);
   fillShots(); buildGrid(); buildFilters(); selectNeed(1, true);
+  // live prices, stock and products added on the admin panel (when the backend is set): the shop cards and the bag follow
+  document.addEventListener('tl:catalogue', () => { refreshGrid(); renderCart(); });
+  loadCatalogue();
   try { initBenefits(); } catch(err){ console.warn('benefit slides unavailable', err); }
   try { state.mol = initMolecule(); } catch(err){ console.warn('molecule viewer unavailable', err); }
   buildHerbs();

@@ -1,6 +1,6 @@
 # TranzLife backend
 
-The API behind the website: **customer login with a code by SMS or email**, **customer accounts** (profile, addresses, My Orders), **orders**, **payments** (Razorpay and UPI) and the **admin page**. Data is stored in **PostgreSQL**.
+The API behind the website: **customer login with a code by SMS or email**, **customer accounts** (profile, addresses, My Orders), **the product catalogue and its stock**, **orders**, **payments** (Razorpay and UPI) and the **admin panel** (dashboard, orders, customers, products, inventory, team). Data is stored in **PostgreSQL**.
 
 - Node.js 20.12+ with [Express 5](https://expressjs.com/)
 - PostgreSQL through [`pg`](https://node-postgres.com/). On your computer and in the tests, the same Postgres runs inside Node through [PGlite](https://pglite.dev/), so there is nothing to install.
@@ -23,10 +23,15 @@ TranzLife API on http://localhost:8787/api
   Database: local PostgreSQL in D:\Tranz-life\backend\.data\db
   Customer login: codes by SMS through Twilio Verify
   Payments: Razorpay test mode (no real money)
-  Admin page: http://localhost:8787/api/admin
+  Admin panel: http://localhost:8787/api/admin
 ```
 
-To use it from the website, put `VITE_PAYMENT_API=/api` in the website's `.env` and run `npm run dev` in the project folder. Vite forwards `/api` to this server.
+From the project folder, `npm run dev` starts this backend and the website together (Vite forwards `/api` here).
+
+**The database on your computer**, two ways:
+
+- **Nothing to install:** leave `DATABASE_URL` empty. PostgreSQL runs inside the backend and saves to `backend/.data/db`. pgAdmin cannot open this one (it is not a server).
+- **Your own PostgreSQL** (to look at the data in **pgAdmin 4**): `DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/tranzlife`. The `tranzlife` database is created the first time the backend starts, then its tables. In pgAdmin: Servers → PostgreSQL → Databases → tranzlife → Schemas → public → Tables (right-click a table → View/Edit Data). If the password has `@ # / : ?` or `%`, write them as `%40 %23 %2F %3A %3F %25`.
 
 To try login without Twilio, set `OTP_TEST_MODE=true`: the code then shows on the login screen instead of being texted or emailed. Anyone can log in as anyone this way, so never use it on the live shop.
 
@@ -36,7 +41,7 @@ To try login without Twilio, set `OTP_TEST_MODE=true`: the code then shows on th
 npm test
 ```
 
-53 tests run the whole API against a real PostgreSQL (PGlite in memory), with fake Twilio and Razorpay servers. They cover logging in and its limits, accounts and address books, the privacy of each customer's orders, placing and paying orders (UTR and Razorpay), webhooks and the admin page.
+93 tests run the whole API against a real PostgreSQL (PGlite in memory), with fake Twilio and Razorpay servers. They cover logging in and its limits, accounts and address books, the privacy of each customer's orders, placing and paying orders (UTR and Razorpay), webhooks, and the admin panel: staff accounts and roles, products and photos, stock being held, sold and returned, finding, shipping, cancelling and refunding orders, exports, the dashboard's numbers and its time ranges on Indian clocks.
 
 ## How it is organised
 
@@ -50,17 +55,23 @@ backend/
 │   │   ├── index.js             the connection (hosted Postgres, or PGlite locally): query, one, exec, tx
 │   │   ├── migrate.js           applies migrations/ in order, once each
 │   │   └── migrations/
-│   │       └── 001_init.sql     the tables (read this file to understand the data)
+│   │       ├── 001_init.sql     the tables (read this file to understand the data)
+│   │       ├── 002_email_login.sql
+│   │       └── 003_admin_panel.sql   staff accounts, products, photos, stock history, cancelling and refunds
 │   ├── lib/
 │   │   ├── errors.js            the errors the API answers with: badRequest, notFound, tooMany, …
 │   │   ├── http.js              security headers, CORS, cookies, rate limits, the error handler
+│   │   ├── csv.js               CSV exports (safe to open in Excel)
+│   │   ├── sql.js               small SQL helpers (search text)
 │   │   └── shared.js            prices, order maths and form checks shared with the website (../src/utils)
 │   └── modules/                 one folder per part of the business
 │       ├── auth/                logging in: codes (Twilio or test mode), sessions, who is calling
-│       ├── customers/           profile and address book
-│       ├── orders/              placing orders, UTRs, My Orders, admin steps
+│       ├── customers/           profile and address book; the admin panel's customer list
+│       ├── products/            the catalogue, photos and stock (held, sold, returned, counted)
+│       ├── orders/              placing orders, UTRs, My Orders; the admin panel's order steps
 │       ├── payments/            Razorpay: client, confirming payments, webhook
-│       └── admin/               the admin page and its routes
+│       ├── reports/             the dashboard: totals, the orders chart, time ranges on Indian clocks
+│       └── admin/               staff accounts and sign-in, and the admin panel itself (panel/)
 └── tests/                       end-to-end tests, one file per module
 ```
 
@@ -72,16 +83,17 @@ Each module is split the same way, so you always know where to look:
 | `*.service.js` | The business rules. | "at most 10 addresses", "the first address is the default" |
 | `*.repo.js` | The SQL. Small functions, one query each, returning plain objects. | `insertAddress(db, customerId, address)` |
 | `*.views.js` | What each audience may see of a record. | the public order status has no address |
+| `*.admin.routes.js`, `*.admin.service.js` | The same, for the admin panel (behind the staff sign-in). | `POST /api/admin/orders/:ref/ship` |
 
 ### What happens on a request
 
 `app.js` runs these in order:
 
 1. Security headers, and CORS (only when the website is on another domain)
-2. The Razorpay webhook (it needs the raw body to check the signature)
+2. The Razorpay webhook (it needs the raw body to check the signature) and the admin panel's photo upload (the body is the photo)
 3. JSON body parsing. A POST that is not JSON is refused, which stops forged requests from other sites.
 4. **Who is calling:** the `tl_session` cookie is looked up and `req.customer` set (or left `null`)
-5. The module routes: `/api/auth/*`, `/api/me*`, `/api/orders*`, `/api/admin*`
+5. The module routes: `/api/auth/*`, `/api/me*`, `/api/products*`, `/api/orders*`, `/api/admin*`
 6. The error handler: every error becomes `{ code, error }` with the right HTTP status. Unexpected errors are logged and the customer sees a plain "Something went wrong".
 
 ### The API
@@ -96,16 +108,24 @@ Each module is split the same way, so you always know where to look:
 | `POST /api/me/addresses` | Adds an address. `/:id` edits it, `/:id/delete` deletes it, `/:id/default` makes it the default |
 | `GET /api/me/orders` | My Orders, newest first |
 | `GET /api/me/orders/:ref` | One order with its tracking timeline (only the customer's own) |
-| `POST /api/orders` | Places an order for the logged-in customer (401 when nobody is logged in) |
+| `GET /api/products` | What the website sells: prices, and how many of each can still be bought (`available`, at most 10) |
+| `GET /api/products/:id/image` | The photo of a product added on the admin panel |
+| `POST /api/orders` | Places an order for the logged-in customer (401 when nobody is logged in; 409 `out_of_stock` when too few are left) |
 | `GET /api/orders/:ref` | The payment status the checkout polls |
 | `POST /api/orders/:ref/razorpay`, `/utr` | Confirms a Razorpay payment / sends a UTR |
 | `POST /api/webhooks/razorpay` | Razorpay reporting payments |
-| `/api/admin…` | The admin page: sign in, orders, confirm, reject, delivery steps |
+| `GET /api/admin` | The admin panel (its files come from `/api/admin/assets/`) |
+| `POST /api/admin/login` `{ email, password }` | Staff sign-in, answered with a token the panel sends as `Authorization: Bearer …` |
+| `/api/admin/me`, `/api/admin/team` | Your account and password; the team (owners only) |
+| `GET /api/admin/dashboard?range=` | `hour`, `day`, `month` or `year`: today, the work waiting, the orders chart, best sellers, latest orders, low stock |
+| `/api/admin/orders…` | The list (tabs, search, dates, pages), one order, `pulse` (new orders), `export` (CSV), and the steps `confirm`, `reject`, `delivery`, `ship`, `cancel`, `refund`, `notes` |
+| `/api/admin/customers…` | The list, one customer, `export` |
+| `/api/admin/products…`, `/api/admin/stock` | Products (add, change, hide, delete, photo), stock (`add`, `remove`, `count`, `untrack`) and its history |
 | `GET /api/health` | What is switched on |
 
 ## The database
 
-The tables are created by [`src/db/migrations/001_init.sql`](src/db/migrations/001_init.sql), where every column is explained, and changed by [`002_email_login.sql`](src/db/migrations/002_email_login.sql) (customers can log in with an email address too).
+The tables are created by [`src/db/migrations/001_init.sql`](src/db/migrations/001_init.sql), where every column is explained, and changed by [`002_email_login.sql`](src/db/migrations/002_email_login.sql) (customers can log in with an email address too) and [`003_admin_panel.sql`](src/db/migrations/003_admin_panel.sql) (the admin panel).
 
 ```
 customers ──< addresses            a customer has up to 10 addresses, one of them the default
@@ -116,18 +136,48 @@ customers ──< addresses            a customer has up to 10 addresses, one of
             ├──< payments          Razorpay payments for the order (a second one means "paid twice")
             └──< order_events      the history: placed, utr_submitted, paid, packed, shipped, delivered, …
 
+products ──< product_images       the catalogue (the website's six are added at start), one photo each
+    └──< stock_movements         every stock change: counted, delivery in, removed, sold, back from a cancelled order
+
+admins ──< sessions               staff accounts (owner or staff), each signing in with their own password
+
 otp_requests   every code sent, to a number or an address (limits how often one target or one visitor can ask)
 test_codes     test-mode codes only (with Twilio, Twilio keeps the codes)
 ```
 
 Some decisions worth knowing:
 
-- **Money is whole rupees** (`integer`), the same as the product catalogue. Prices are always worked out on the server from `src/data/products.js`, never taken from the browser.
+- **Money is whole rupees** (`integer`), the same as the product catalogue. Prices are always worked out on the server from the `products` table (which the admin panel changes), never taken from the browser. The six products with 3D scenes are copied in from `src/data/products.js` when the server starts, once: later changes on the admin panel are kept.
 - **An order keeps its own copy of the delivery address**, so it never changes when the customer edits their address book later.
 - **A customer logs in with a mobile number (`phone`), an email address (`login_email`), or both.** `login_email` is set only by typing a code we emailed; the profile's contact `email` is separate, so typing someone else's address into a profile can never open their account.
 - **Rules the database enforces itself**: one account per phone number and per login email, every customer has at least one of them, one default address per customer, one UTR per paid order, totals equal subtotal plus shipping.
-- **No passwords are stored anywhere.** Login cookies are random 64-character tokens, and only their SHA-256 hash is in `sessions`.
-- **Changing the tables later:** add `002_something.sql` to `migrations/`. It runs once, automatically, the next time the server starts. Never edit a migration that has already run.
+- **Customers have no passwords.** Login cookies are random 64-character tokens, and only their SHA-256 hash is in `sessions`. **Staff passwords** are stored as scrypt hashes (`admins.password_hash`), never as typed.
+- **Stock is a count plus a history.** `products.stock` changes only together with a `stock_movements` row, so the history always adds up. Unpaid orders *hold* units (worked out from the orders, never stored); a payment *takes* them, once; cancelling a paid order *returns* them, once.
+- **Changing the tables later:** add `004_something.sql` to `migrations/`. It runs once, automatically, the next time the server starts. Never edit a migration that has already run.
+
+## The admin panel
+
+`https://<your site>/api/admin`. Everyone signs in with their own email and password. **Owners** can do everything;
+**staff** handle orders, customers and stock, but cannot change products or prices, record refunds, export data or
+manage the team.
+
+| Page | What it shows and does |
+|---|---|
+| **Dashboard** | Orders and revenue today; payments to verify, orders to pack and ship, refunds due; the orders chart by **hour** (today), **day** (this month), **month** (this year) or **year** (last five), as orders or as revenue, compared with the same stretch before; best sellers; the latest orders; stock to watch |
+| **Orders** | Every order, newest first, with tabs (Verify UTR, Awaiting payment, To pack, To ship, Shipped, Delivered, Cancelled, Refund due…), search by order number, name, phone or email, dates, pages and CSV export. One order shows the next step to take, its items, history (who did what, and team notes), customer, address, payment and shipment, and prints as an invoice |
+| **Customers** | Everyone with an account: orders, what they paid, last order; one customer with their addresses and orders. View only |
+| **Products** | Add a product (name, category, price, pack size, text, photo, opening stock), change price, hide or show it, delete one never ordered. The six original products keep the website's text and 3D designs; only their price, visibility and stock settings change |
+| **Inventory** | Per product: in stock, held by unpaid orders, available, the low-stock warning; add a delivery, remove damaged units, count the stock; the full stock history |
+| **Team** | Add people as owner or staff, switch an account off, reset a password |
+
+**Stock**, for a counted product: an unpaid order *holds* its units (24 hours while waiting for payment, and while a
+UTR is being checked), so two customers cannot buy the last one. When the order is paid the units *leave the stock*.
+Cancelling a paid order before it ships *returns* them and marks a refund due. When **available** reaches 0 the
+website shows "Sold out" and the backend refuses orders for it. A product not counted yet (the six at first) never
+sells out.
+
+**New orders:** the panel asks every 20 seconds. A new order plays a short sound, shows a toast and a "new" button,
+and (when allowed) a desktop notification.
 
 ## Login, step by step
 
@@ -153,7 +203,7 @@ All in `backend/.env` (copy `.env.example`). Real environment variables win over
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Razorpay → API Keys (`rzp_test_…` first, `rzp_live_…` after KYC) |
 | `RAZORPAY_WEBHOOK_SECRET` | The secret of the Razorpay webhook to `https://<site>/api/webhooks/razorpay` |
 | `MERCHANT_UPI_ID`, `MERCHANT_NAME` | Your own UPI ID for the fallback QR code, and the payee name |
-| `ADMIN_PASSWORD` | The admin page password (12+ characters) |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first owner of the admin panel (password 12+ characters). Used once, to create the owner at the first sign-in while there are no staff accounts; after that, passwords live in the database. `ADMIN_EMAIL` empty: the owner signs in with the password alone |
 | `PORT` | Default 8787 |
 | `TRUST_PROXY` | `true` when a host or proxy sits in front (it is on almost every host) |
 | `ALLOWED_ORIGIN` | Only if the website and the API are on different domains: the website's address |
@@ -208,10 +258,21 @@ These need your accounts, money or decisions, so they can't be done from the cod
 
 15. Razorpay test keys, then the webhook, then KYC and live keys. Razorpay's KYC also checks that the site has Terms, Privacy, Refund, Shipping and Contact pages, which it does not have yet.
 
-**Every day, on the admin page** (`https://<your site>/api/admin`):
+**Once, on the admin panel** (`https://<your site>/api/admin`):
 
-16. Confirm or reject UTR payments, and move paid orders along: **Mark packed → shipped → out for delivery → delivered**. Customers see each step in My Orders.
+16. Set `ADMIN_EMAIL` (your email) and `ADMIN_PASSWORD` on the backend host, then sign in with them: that creates your owner account. If the password on the host was shared with anyone, change yours under **My account**.
+17. **Team:** add everyone who packs orders or answers customers, as **Staff** (orders, customers, stock) or **Owner** (also products, prices, refunds, exports and the team). Each person gets their own email and password.
+18. **Inventory:** count the stock of each product and enter it with **Count stock**. Until a product is counted it never shows "Sold out". Set the low-stock warning per product (default 20).
+19. **Products:** check the prices. Add new products with a square photo on a plain background; they show in the shop with that photo (only the six original products have 3D scenes).
+
+**Every day, on the admin panel:**
+
+20. Keep the panel open: new orders make a sound and show a "new" button. Click 🔔 and allow notifications for desktop alerts.
+21. **Verify UTR:** find each UTR and amount in your bank or UPI app, then **Confirm payment** or **Reject UTR**.
+22. **To pack, then To ship:** Mark packed, then **Ship…** with the courier and tracking number (customers see both in My Orders), then Out for delivery and Delivered.
+23. **Refund due:** a cancelled order that was paid. Refund it in the Razorpay dashboard (or from your bank for a UTR payment), then **Record refund**.
+24. When a delivery of stock arrives: **Inventory → + Add**. Damaged or expired units: **− Remove**, with a note.
 
 **Legal:**
 
-17. You now store customers' phone numbers, names, emails and addresses. India's DPDP Act expects a **privacy policy** saying what you collect and why, and a way for customers to ask for their data to be deleted. Add a Privacy page before going live.
+25. You now store customers' phone numbers, names, emails and addresses. India's DPDP Act expects a **privacy policy** saying what you collect and why, and a way for customers to ask for their data to be deleted. Add a Privacy page before going live.

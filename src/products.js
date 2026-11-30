@@ -7,6 +7,7 @@ import { state, thumbs } from './app/state.js';
 import { initSmooth } from './app/smooth-scroll.js';
 import { SHOTS } from './features/products/product-images.js';
 import { initCart, renderCart } from './features/cart/cart.js';
+import { loadCatalogue } from './features/products/catalogue.js';
 import { initAccountMenu } from './features/account/account-menu.js';
 import { initGrain } from './products-page/grain.js';
 import { initProductJourney } from './products-page/journey.js';
@@ -26,6 +27,8 @@ function initProductsPage() {
   try {
     initCart();
     renderCart();
+    // live prices and stock for the bag (when the backend is set)
+    loadCatalogue().then(changed => { if (changed) renderCart(); });
   } catch (e) {
     console.warn('Cart initialization deferred:', e);
   }

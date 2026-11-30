@@ -5,8 +5,8 @@
 // When a product is added (or its quantity changes here) the text flashes "✓ <product> added" / "<product> × 3" for a moment.
 // It steps aside while the bag drawer or the checkout is open, and comes back when they close.
 import { cart, thumbs } from '../../app/state.js';
-import { PRODUCTS } from '../../data/products.js';
 import { SHIPPING } from '../../data/shipping.js';
+import { findProduct } from '../products/catalogue.js';
 import { $ } from '../../utils/dom.js';
 import { inr } from '../../utils/format.js';
 
@@ -14,7 +14,7 @@ const FLASH_MS = 2400;
 const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l.8 12.2a1.5 1.5 0 0 0 1.5 1.3h6.4a1.5 1.5 0 0 0 1.5-1.3L17.5 7M9.5 7V4.8c0-.4.3-.8.8-.8h3.4c.5 0 .8.4.8.8V7"/></svg>';
 let bar = null, actions = {}, shown = false, blocked = false, flashTimer = 0, summary = '', active = null;
 
-const product = id => PRODUCTS.find(p => p.id === id);
+const product = id => findProduct(id);
 const isBlocked = () => document.documentElement.classList.contains('co-open') || !!$('#drawer')?.classList.contains('open');
 // fewer thumbnails on narrow phones, where the − / + control needs the room
 const narrow = matchMedia('(max-width: 420px)');

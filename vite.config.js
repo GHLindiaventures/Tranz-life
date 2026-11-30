@@ -13,13 +13,11 @@ export default defineConfig(({ mode }) => {
     server: {
       host: true,
       proxy,
-      allowedHosts: ['albertine-nonempathic-heaven.ngrok-free.dev', '.ngrok-free.dev'],
       allowedHosts: ['.ngrok-free.dev', '.ngrok-free.app', '.ngrok.app', '.ngrok.io', 'albertine-nonempathic-heaven.ngrok-free.dev'],
       watch: {
         ignored: ['**/*.mp4']
       }
     },
-    preview: { proxy },
     preview: {
       host: true,
       proxy,

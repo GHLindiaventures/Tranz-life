@@ -1,7 +1,7 @@
 // The backend's settings, read once from the environment (backend/.env on your computer) and checked.
 // Nothing else reads process.env: every part of the backend gets its settings from the object this returns.
 import { fileURLToPath } from 'node:url';
-import { validUpiId } from './lib/shared.js';
+import { validEmail, validUpiId } from './lib/shared.js';
 
 const RAZORPAY_KEY = /^rzp_(test|live)_[A-Za-z0-9]+$/;
 const TWILIO_ACCOUNT = /^AC[0-9a-fA-F]{32}$/;
@@ -21,6 +21,8 @@ function loadConfig(env = process.env){
   if (upiId && !validUpiId(upiId)) problems.push(`MERCHANT_UPI_ID "${upiId}" does not look like a UPI ID (for example tranzlife@okhdfcbank).`);
   const allowedOrigin = get('ALLOWED_ORIGIN').replace(/\/+$/, '');
   if (allowedOrigin && !/^https?:\/\/[^/]+$/.test(allowedOrigin)) problems.push('ALLOWED_ORIGIN should be just the website address, like https://tranzlife.in');
+  const adminEmail = get('ADMIN_EMAIL').toLowerCase();
+  if (adminEmail && !validEmail(adminEmail)) problems.push(`ADMIN_EMAIL "${adminEmail}" does not look like an email address.`);
 
   if (problems.length) throw new ConfigError(problems);
   return {
@@ -33,6 +35,9 @@ function loadConfig(env = process.env){
     razorpay,
     twilio,
     otpTestMode:get('OTP_TEST_MODE') === 'true',
+    // the first owner of the admin panel, created at the first sign-in while there are no staff accounts yet
+    // (ADMIN_EMAIL empty: they sign in with the password alone, as "owner")
+    adminEmail:adminEmail || 'owner',
     adminPassword:get('ADMIN_PASSWORD')
   };
 }

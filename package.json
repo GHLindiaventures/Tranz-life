@@ -5,7 +5,8 @@
   "description": "TranzLife Biosciences marketing and shop website: 3D product scenes, pinned scroll story, molecule pipeline, customer accounts and a UPI and card checkout. The API is in backend/.",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "vite",
     "build": "vite build",
     "build:single": "vite build --mode single",
     "preview": "vite preview",

@@ -2,21 +2,28 @@
 // and the checkout's order summary.
 import { cart, thumbs } from '../../app/state.js';
 import { toast } from '../../components/toast.js';
-import { PRODUCTS } from '../../data/products.js';
 import { SHIPPING } from '../../data/shipping.js';
+import { canBuy, findProduct, isSoldOut } from '../products/catalogue.js';
 import { currentUser, loginMode, ready } from '../account/account-state.js';
 import { requireLogin } from '../account/login-dialog.js';
 import { openCheckout } from '../checkout/checkout.js';
 import { initMiniBag, syncMiniBag } from './mini-bag.js';
 import { $ } from '../../utils/dom.js';
 import { inr } from '../../utils/format.js';
+import { esc } from '../../utils/html.js';
+
+// the message when the bag already has as many of a product as can be bought (the per-order limit, or the stock left)
+function tooMany(p){
+  const n = canBuy(p.id);
+  return n < SHIPPING.maxQty ? `Only ${n} of ${p.name} left` : `You can order up to ${SHIPPING.maxQty} of ${p.name}`;
+}
 
 // redraws the bag drawer, the bag count and the mini bag bar (addedId: the product just added)
 function renderCart(addedId){
   const list = $('#dList'); let total = 0, count = 0;
   if (!cart.size){ list.innerHTML = '<p class="d-empty">Your bag is empty. Add a product to get started.</p>'; }
-  else list.innerHTML = [...cart].map(([id, q]) => { const p = PRODUCTS.find(x => x.id === id); total += p.price*q; count += q;
-    return `<div class="d-item">${thumbs[id] ? `<img src="${thumbs[id]}" alt="">` : '<div></div>'}<div><b>${p.name}</b><small>${inr(p.price)}</small></div><div class="qty"><button data-id="${id}" data-d="-1" aria-label="Remove one">−</button>${q}<button data-id="${id}" data-d="1" aria-label="Add one">+</button></div></div>`; }).join('');
+  else list.innerHTML = [...cart].map(([id, q]) => { const p = findProduct(id); if (!p){ cart.delete(id); return ''; } total += p.price*q; count += q;
+    return `<div class="d-item">${thumbs[id] ? `<img src="${esc(thumbs[id])}" alt="">` : '<div></div>'}<div><b>${esc(p.name)}</b><small>${inr(p.price)}</small></div><div class="qty"><button data-id="${id}" data-d="-1" aria-label="Remove one">−</button>${q}<button data-id="${id}" data-d="1" aria-label="Add one">+</button></div></div>`; }).join('');
   $('#dTotal').textContent = inr(total);
   const c = $('#bagCount'); c.textContent = count; c.classList.toggle('has', count > 0);
   syncMiniBag(addedId);
@@ -24,8 +31,10 @@ function renderCart(addedId){
 
 // adds one, bumps the bag icon and flashes the product on the mini bag bar (features/cart/mini-bag.js)
 function addToCart(id, btn){
-  const p = PRODUCTS.find(x => x.id === id);
-  if ((cart.get(id) || 0) >= SHIPPING.maxQty) return toast(`You can order up to ${SHIPPING.maxQty} of ${p.name}`);
+  const p = findProduct(id);
+  if (!p) return;
+  if (isSoldOut(id)) return toast(`Sorry, ${p.name} is sold out`);
+  if ((cart.get(id) || 0) >= canBuy(id)) return toast(tooMany(p));
   cart.set(id, (cart.get(id) || 0) + 1); renderCart(id);
   const bag = $('#bagBtn'); bag.classList.remove('bump'); void bag.offsetWidth; bag.classList.add('bump');
   if (btn && btn.classList.contains('add')){
@@ -42,7 +51,7 @@ function addToCart(id, btn){
 // sets a product's quantity in the bag (0 or less removes it) and redraws; the one rule used by the bag drawer, the mini bag
 // bar's − / + and the checkout's order summary. Returns false (with a message) above the per-product limit.
 function setQty(id, n){
-  if (n > SHIPPING.maxQty){ toast(`You can order up to ${SHIPPING.maxQty} of each product`); return false; }
+  if (n > canBuy(id)){ toast(tooMany(findProduct(id))); return false; }
   if (n <= 0) cart.delete(id); else cart.set(id, n);
   renderCart();
   return true;

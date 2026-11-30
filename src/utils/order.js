@@ -7,14 +7,15 @@ class OrderError extends Error {
   constructor(message){ super(message); this.name = 'OrderError'; }
 }
 
-// lines: [{ id, qty }] -> priced items and totals in rupees
-function priceOrder(lines){
+// lines: [{ id, qty }] -> priced items and totals in rupees. catalogue: the products on sale ({ id, name, price }):
+// the backend passes its products table, the website the live catalogue (features/products/catalogue.js).
+function priceOrder(lines, catalogue = PRODUCTS){
   if (!Array.isArray(lines) || !lines.length) throw new OrderError('Your bag is empty.');
   if (lines.length > SHIPPING.maxLines) throw new OrderError(`An order can have up to ${SHIPPING.maxLines} different products.`);
   const seen = new Set();
   const items = lines.map(line => {
     const id = String(line?.id ?? ''), qty = Number(line?.qty);
-    const p = PRODUCTS.find(x => x.id === id);
+    const p = catalogue.find(x => x.id === id);
     if (!p) throw new OrderError('One of the products in your bag is no longer available.');
     if (seen.has(id)) throw new OrderError(`${p.name} is in the order twice.`);
     if (!Number.isInteger(qty) || qty < 1 || qty > SHIPPING.maxQty) throw new OrderError(`You can order 1 to ${SHIPPING.maxQty} of ${p.name}.`);

@@ -1,16 +1,19 @@
 // Starts the TranzLife API: `npm start`, or `npm run dev` to restart whenever a file changes.
-// Reads backend/.env, connects to the database, brings its tables up to date, then listens.
+// Reads backend/.env, connects to the database, brings its tables up to date (and copies in the website's six
+// products the first time), then listens.
 import { createApp } from './app.js';
 import { ConfigError, loadSettings } from './config.js';
 import { connectDb } from './db/index.js';
 import { migrate } from './db/migrate.js';
 import { chooseCodeSender } from './modules/auth/otp.js';
 import { createRazorpay } from './modules/payments/razorpay.client.js';
+import { addBuiltInProducts } from './modules/products/products.service.js';
 
 async function start(){
   const config = loadSettings();
   const db = await connectDb({ url:config.databaseUrl, dir:config.localDbDir });
   await migrate(db);
+  await addBuiltInProducts(db);
   const razorpay = config.razorpay ? createRazorpay(config.razorpay) : null;
   const codes = chooseCodeSender({ config, db, log:console });
   const app = createApp({ db, config, razorpay, codes });
@@ -33,11 +36,21 @@ function printSummary({ config, db, razorpay, codes }){
   else say('Payments: Razorpay off. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
   if (config.merchant.upiId) say(`Fallback QR code pays ${config.merchant.upiId}; customers send the UTR, you confirm it on the admin page`);
   if (!config.merchant.upiId && !razorpay) say('NOT TAKING ORDERS: set the Razorpay keys and/or MERCHANT_UPI_ID.');
-  if (!config.adminPassword) say('Admin page: off. Set ADMIN_PASSWORD.');
-  else say(`Admin page: http://localhost:${config.port}/api/admin${config.adminPassword.length < 12 ? ' (warning: use a password of at least 12 characters)' : ''}`);
+  if (!config.adminPassword) say(`Admin panel: http://localhost:${config.port}/api/admin (staff sign in with their own accounts; to create the first owner, set ADMIN_PASSWORD)`);
+  else say(`Admin panel: http://localhost:${config.port}/api/admin, first owner: ${config.adminEmail === 'owner' ? 'the password alone' : config.adminEmail}${config.adminPassword.length < 12 ? ' (warning: use a password of at least 12 characters)' : ''}`);
 }
 
+// what to do about the usual reasons the database cannot be reached
+const DATABASE_HELP = {
+  ECONNREFUSED:'Nothing answers at the address in DATABASE_URL. Is PostgreSQL running? (Windows: Services → postgresql-x64-…)',
+  ENOTFOUND:'The server name in DATABASE_URL was not found. Check the address after the @.',
+  '28P01':'PostgreSQL refused the user name or password in DATABASE_URL. If the password has @ # / : ? or %, write them as %40 %23 %2F %3A %3F %25.',
+  '3D000':'The database named at the end of DATABASE_URL does not exist. Create it in pgAdmin (Databases → Create → Database).'
+};
+
 start().catch(err => {
-  console.error(err instanceof ConfigError ? err.message : err);
+  if (err instanceof ConfigError) console.error(err.message);
+  else if (DATABASE_HELP[err.code]) console.error(`Could not connect to the database: ${err.message}\n  ${DATABASE_HELP[err.code]}`);
+  else console.error(err);
   process.exit(1);
 });
