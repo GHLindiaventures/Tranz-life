@@ -23,12 +23,13 @@ import { initInsiderZoom } from './features/insider/insider-zoom.js';
 import { initStory } from './features/product-story/product-story.js';
 import { buildHerbs } from './features/science/herb-picker.js';
 import { initMolecule } from './features/science/molecule-viewer.js';
+import { initCertViewer } from './features/certifications/cert-viewer.js';
 import { $ } from './utils/dom.js';
 
 // Boot order matters: static UI first, then the 3D scenes (studio shots feed the cards), then scroll wiring.
 async function boot(){
   setLoad(8);
-  initCart(); initContactForm();
+  initCart(); initContactForm(); initCertViewer();
   buildCurveBand(); buildLab(); buildNeeds(); renderCart(); initNav(); initAccountMenu();
   setLoad(20);
   try { if (document.fonts) await Promise.race([Promise.all(['850 40px Archivo','600 20px Archivo','600 24px Caveat'].map(f => document.fonts.load(f))).then(() => document.fonts.ready), new Promise(r => setTimeout(r, 2500))]); } catch(e){}
