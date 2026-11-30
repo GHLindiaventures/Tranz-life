@@ -35,7 +35,8 @@ export default defineConfig(({ mode }) => {
             input: {
               main: 'index.html',
               products: 'products.html',
-              productDetails: 'product-details.html'
+              productDetails: 'product-details.html',
+              account: 'account.html'
             }
           }
         },
