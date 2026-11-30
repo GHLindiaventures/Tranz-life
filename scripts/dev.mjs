@@ -69,5 +69,10 @@ function stopAll(code = 0){
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stopAll(0));
 process.on('disconnect', () => stopAll(0)); // started by another program that has gone away
 
+console.log('\n\x1b[1m\x1b[32m✔ TranzLife Integrated Dev Server Starting (Frontend + Backend)...\x1b[0m');
+console.log('  ➜ \x1b[36mWebsite:\x1b[0m     http://localhost:5173/');
+console.log('  ➜ \x1b[35mAdmin Panel:\x1b[0m http://localhost:5173/admin');
+console.log('  ➜ \x1b[33mBackend API:\x1b[0m http://localhost:8787/api\n');
+
 start('api', ['--watch', 'src/server.js'], { cwd:BACKEND });
 start('web', [VITE, ...process.argv.slice(2)], { cwd:ROOT, env:websiteEnv(), stdin:'inherit' });
