@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "start": "node scripts/start.mjs",
+    "start:fast": "node scripts/start.mjs --skip-build",
     "dev:web": "vite",
     "build": "vite build",
     "build:single": "vite build --mode single",

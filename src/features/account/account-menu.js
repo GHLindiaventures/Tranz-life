@@ -11,6 +11,7 @@ const ICONS = {
   orders:svg('<path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>'),
   profile:svg('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16.2c.7-1.5 1.8-2.2 3.2-2.2s2.5.7 3.2 2.2M14.5 10h3.5M14.5 13.5h3.5"/>'),
   pin:svg('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>'),
+  admin:svg('<path d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5zM12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2c-2.67 0-4 1.33-4 2.5V17h8v-1.5c0-1.17-1.33-2.5-4-2.5z"/>'),
   out:svg('<path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 16.5 5.5 12 10 7.5M5.5 12H15"/>')
 };
 const PAGE = 'account.html';
@@ -38,6 +39,7 @@ function initAccountMenu(){
       <a href="${PAGE}#orders">${ICONS.orders}My Orders</a>
       <a href="${PAGE}#profile">${ICONS.profile}My Profile</a>
       <a href="${PAGE}#addresses">${ICONS.pin}Saved addresses</a>
+      <a href="/admin" class="acct-admin-link" style="border-top:1px solid rgba(0,0,0,0.08);padding-top:8px;margin-top:4px;" title="Staff & Admin Portal">${ICONS.admin}Admin Portal</a>
       <button type="button" data-acct-logout>${ICONS.out}Log out</button>
     </div>`;
   slot.insertBefore(wrap, slot.firstChild);

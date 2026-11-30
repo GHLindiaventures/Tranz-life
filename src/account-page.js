@@ -2,6 +2,7 @@
 // shop's account area. The part after # picks the view: #orders, #orders/TL-…, #profile, #addresses.
 // Logged out, the page asks the customer to log in.
 import { initAccountMenu } from './features/account/account-menu.js';
+import { initAdminShortcut } from './utils/admin-shortcut.js';
 import { currentUser, logout, onUser, ready } from './features/account/account-state.js';
 import { renderAddresses } from './features/account/addresses-view.js';
 import { openLogin } from './features/account/login-dialog.js';
@@ -46,6 +47,7 @@ function showCustomer(user){
 
 async function start(){
   initAccountMenu();
+  initAdminShortcut();
   await ready;
   let wasIn = !!currentUser();
   onUser(user => {

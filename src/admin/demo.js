@@ -73,11 +73,11 @@ export function handleDemoApi(path, body) {
     return {
       token: 'demo-admin-token',
       expiresAt: Date.now() + 86400000,
-      admin: { id: 'adm-1', name: 'Karthi (Demo)', email: body?.email || 'karthi@gmail.com', role: 'owner' }
+      admin: { id: 'adm-1', name: 'Karthi (Owner)', email: body?.email || 'karthi@gmail.com', role: 'owner' }
     };
   }
   if (path === '/me') {
-    return { admin: { id: 'adm-1', name: 'Karthi (Demo)', email: 'karthi@gmail.com', role: 'owner' } };
+    return { admin: { id: 'adm-1', name: 'Karthi (Owner)', email: 'karthi@gmail.com', role: 'owner' } };
   }
   if (path === '/logout') {
     return { ok: true };

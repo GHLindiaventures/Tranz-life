@@ -11,28 +11,28 @@ import { parseEnv } from 'node:util';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BACKEND = fileURLToPath(new URL('../backend/', import.meta.url));
 const VITE = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url));
-const COLOURS = { api:'\x1b[35m', web:'\x1b[36m' };
+const COLOURS = { api: '\x1b[35m', web: '\x1b[36m' };
 const children = [];
 let stopping = false;
 
 // the settings in an .env file ({} when there is none)
-function envFile(path){
-  try { return existsSync(path) ? parseEnv(readFileSync(path, 'utf8')) : {}; } catch(e){ return {}; }
+function envFile(path) {
+  try { return existsSync(path) ? parseEnv(readFileSync(path, 'utf8')) : {}; } catch (e) { return {}; }
 }
 
 // what the website needs to reach the backend, unless it is already set
-function websiteEnv(){
+function websiteEnv() {
   const files = ['.env', '.env.local', '.env.development', '.env.development.local'].map(f => envFile(ROOT + f));
   const set = key => process.env[key] !== undefined || files.some(f => f[key] !== undefined);
   const backendPort = process.env.PORT || envFile(BACKEND + '.env').PORT || '8787';
   return {
-    ...(set('VITE_PAYMENT_API') ? {} : { VITE_PAYMENT_API:'/api' }),
-    ...(set('PAYMENT_PORT') ? {} : { PAYMENT_PORT:backendPort })
+    ...(set('VITE_PAYMENT_API') ? {} : { VITE_PAYMENT_API: '/api' }),
+    ...(set('PAYMENT_PORT') ? {} : { PAYMENT_PORT: backendPort })
   };
 }
 
 // writes a child's output line by line, each with its label
-function label(name, stream, out){
+function label(name, stream, out) {
   let rest = '';
   stream.setEncoding('utf8');
   stream.on('data', chunk => {
@@ -43,8 +43,8 @@ function label(name, stream, out){
   stream.on('end', () => { if (rest) out.write(`${COLOURS[name]}[${name}]\x1b[0m ${rest}\n`); });
 }
 
-function start(name, args, { cwd, env = {}, stdin = 'ignore' }){
-  const child = spawn(process.execPath, args, { cwd, env:{ ...process.env, FORCE_COLOR:'1', ...env }, stdio:[stdin, 'pipe', 'pipe'] });
+function start(name, args, { cwd, env = {}, stdin = 'ignore' }) {
+  const child = spawn(process.execPath, args, { cwd, env: { ...process.env, FORCE_COLOR: '1', ...env }, stdio: [stdin, 'pipe', 'pipe'] });
   label(name, child.stdout, process.stdout);
   label(name, child.stderr, process.stderr);
   child.on('exit', code => {
@@ -55,12 +55,12 @@ function start(name, args, { cwd, env = {}, stdin = 'ignore' }){
 }
 
 // stops every child with everything it started (on Windows a plain kill would leave the backend's own server running)
-function stopAll(code = 0){
+function stopAll(code = 0) {
   if (stopping) return;
   stopping = true;
-  for (const child of children){
+  for (const child of children) {
     if (child.exitCode !== null) continue;
-    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio:'ignore' });
+    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
     else child.kill('SIGTERM');
   }
   process.exitCode = code;
@@ -69,10 +69,11 @@ function stopAll(code = 0){
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stopAll(0));
 process.on('disconnect', () => stopAll(0)); // started by another program that has gone away
 
+const backendPort = process.env.PORT || envFile(BACKEND + '.env').PORT || '8787';
 console.log('\n\x1b[1m\x1b[32m✔ TranzLife Integrated Dev Server Starting (Frontend + Backend)...\x1b[0m');
 console.log('  ➜ \x1b[36mWebsite:\x1b[0m     http://localhost:5173/');
-console.log('  ➜ \x1b[35mAdmin Panel:\x1b[0m http://localhost:5173/admin');
-console.log('  ➜ \x1b[33mBackend API:\x1b[0m http://localhost:8787/api\n');
+console.log('  ➜ \x1b[35mAdmin Panel:\x1b[0m http://localhost:5173/admin (or /api/admin)');
+console.log(`  ➜ \x1b[33mBackend API:\x1b[0m http://localhost:${backendPort}/api\n`);
 
-start('api', ['--watch', 'src/server.js'], { cwd:BACKEND });
-start('web', [VITE, ...process.argv.slice(2)], { cwd:ROOT, env:websiteEnv(), stdin:'inherit' });
+start('api', ['--watch', 'src/server.js'], { cwd: BACKEND });
+start('web', [VITE, ...process.argv.slice(2)], { cwd: ROOT, env: websiteEnv(), stdin: 'inherit' });

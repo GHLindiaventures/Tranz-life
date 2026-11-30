@@ -14,9 +14,11 @@ import { initProductJourney } from './products-page/journey.js';
 import { initStatementPage } from './products-page/statement-page.js';
 import { PRODUCTS } from './products-page/data/products.js';
 import { useScannedModels } from './features/products/product-model.js';
+import { initAdminShortcut } from './utils/admin-shortcut.js';
 import { $ } from './utils/dom.js';
 
 function initProductsPage() {
+  initAdminShortcut();
   // Opt in to scanned 3D models with gummy pour & cap unscrew
   useScannedModels(true);
 

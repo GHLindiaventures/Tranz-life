@@ -13,6 +13,7 @@ import './components/chat-loader.js';
 import { $, $$ } from './utils/dom.js';
 import { initBeforeAfter } from './features/compare/before-after.js';
 import { initAccountMenu } from './features/account/account-menu.js';
+import { initAdminShortcut } from './utils/admin-shortcut.js';
 import { createZoomPan } from './utils/zoom-pan.js';
 
 let pdpZoom = null;
@@ -482,6 +483,7 @@ function initProductDetailsPage() {
 
   // Account icon (login / My Orders) in the top bar
   initAccountMenu();
+  initAdminShortcut();
 
   // Mobile navigation
   const menuBtn = $('#dockMenu');
