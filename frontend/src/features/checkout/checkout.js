@@ -1,9 +1,8 @@
-// Checkout dialog: delivery details -> payment -> receipt.
-// The payment step has the methods on the left, the chosen one in the middle and the order summary on the right:
+// Checkout dialog: delivery details -> payment (UPI or card) -> receipt.
+// The payment step mirrors a clean 3-column UPI layout (method on the left, QR/UPI apps in the middle, summary on the right):
 //   UPI on a computer: "Show QR code" -> a QR code for this order -> scan it with any UPI app -> PIN in the app -> confirmed by itself.
 //   UPI on a phone:    tap Google Pay, PhonePe, Paytm, BHIM or another app -> PIN in the app -> confirmed by itself.
-//   Card:              debit, credit or ATM card -> the bank's OTP in Razorpay's window -> confirmed by itself.
-//   Without Razorpay:  the UPI tab shows TranzLife's own QR code -> the customer sends the UTR -> checked on the admin page.
+//   Without Razorpay:  the UPI tab shows TranzLife's own QR code.
 // The payment logic is in ./gateway.js. Fires `tl:ordered` once the customer has paid (or sent a UTR).
 import { state, thumbs } from '../../app/state.js';
 import bhimLogo from '../../assets/payment/bhim.svg';
@@ -17,7 +16,7 @@ import { $, $$ } from '../../utils/dom.js';
 import { inr } from '../../utils/format.js';
 import { priceOrder } from '../../utils/order.js';
 import { canBuy, findProduct, shopProducts } from '../products/catalogue.js';
-import { cardBrand, checkCustomer, formatCardNumber, formatExpiry, luhn, normaliseUtr, parseExpiry, validCvv } from '../../utils/payment.js';
+import { cardBrand, checkCustomer, formatCardNumber, formatExpiry, luhn, parseExpiry, validCvv } from '../../utils/payment.js';
 import { currentUser } from '../account/account-state.js';
 import { dayDateTime } from '../account/order-status.js';
 import { initCheckoutAccount, recordOrder } from './checkout-account.js';
@@ -25,18 +24,27 @@ import { createGateway } from './gateway.js';
 import { qrSvg } from './qr-code.js';
 
 const LOGOS = { gpay:gpayLogo, phonepe:phonepeLogo, paytm:paytmLogo, bhim:bhimLogo, upi:upiLogo };
+// crisp emblem icons shown under the QR code (avoids shrinking wide wordmark SVGs into tiny circles)
+const QR_ICONS = {
+  gpay:`<svg viewBox="-12 -34 304 304" aria-hidden="true"><defs><linearGradient id="tl-gp-r" gradientUnits="userSpaceOnUse" x1="166.32" y1="132.13" x2="270.06" y2="94.37" gradientTransform="matrix(1 0 0 -1 0 228.34)"><stop offset=".2" stop-color="#D93025"/><stop offset=".6" stop-color="#EA4335"/></linearGradient><linearGradient id="tl-gp-b" gradientUnits="userSpaceOnUse" x1="8.84" y1="119.91" x2="124.4" y2="77.85" gradientTransform="matrix(1 0 0 -1 0 228.34)"><stop offset=".2" stop-color="#4285F4"/><stop offset=".8" stop-color="#1B74E8"/></linearGradient></defs><path fill="url(#tl-gp-r)" d="M148.8,145.3l69.9-121.1l38.1,22c24.6,14.2,33,45.6,18.8,70.2l-39.4,68.2c-8.9,15.4-28.5,20.6-43.9,11.8l-35.3-20.4C146.3,169.7,142.6,156,148.8,145.3z"/><path fill="#FDBD00" d="M141.4,61.2L54.5,211.8l38.1,22c24.6,14.2,56,5.8,70.2-18.8l56.4-97.7c8.9-15.4,3.6-35-11.8-43.9L172,53C161.3,46.8,147.6,50.5,141.4,61.2z"/><path fill="#2DA94F" d="M218.7,24.2L191.8,8.6c-30.7-17.7-70-7.2-87.8,23.5l-50,86.6c-8.9,15.4-3.6,35,11.8,43.9l26.9,15.6c15.4,8.9,35,3.6,43.9-11.8L196.3,63l0,0c12.4-21.5,39.8-28.8,61.3-16.4"/><path fill="url(#tl-gp-b)" d="M111.8,57.5L82.1,40.4c-13.3-7.6-30.2-3.1-37.8,10.1L8.5,112.1c-17.6,30.3-7.1,69.1,23.3,86.7l22.6,13l27.5,15.8l11.9,6.9C72.7,220.3,66,192,78.9,169.7l9.2-15.9l33.8-58.4C129.6,82,125,65.1,111.8,57.5z"/></svg>`,
+  phonepe:`<svg viewBox="4 4 61.75 61.75" aria-hidden="true"><circle cx="34.873" cy="34.873" r="29.873" fill="#5f259f"/><path fill="#fff" d="m48.431 27.077c0-1.168-1.001-2.17-2.169-2.17h-4.006l-9.179-10.514c-.834-1-2.169-1.335-3.504-1.001l-3.171 1c-.501.167-.668.834-.334 1.168l10.013 9.513H20.895c-.501 0-.835.334-.835.834v1.669c0 1.168 1.002 2.17 2.17 2.17h2.336v8.01c0 6.008 3.171 9.513 8.512 9.513 1.668 0 3.004-.167 4.672-.835v5.341c0 1.502 1.169 2.67 2.671 2.67h2.336c.501 0 1.001-.501 1.001-1.001V29.58h3.839c.501 0 .834-.334.834-.835zM37.75 41.429c-1.001.501-2.336.668-3.337.668-2.671 0-4.006-1.335-4.006-4.339v-8.011h7.343z"/></svg>`,
+  paytm:`<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#002970"/><g transform="translate(3 14.66) scale(2.02)"><g transform="matrix(.35278 0 0 -.35278 16.777 1.561)"><path fill="#00baf2" d="M0 0c-.433 1.238-1.613 2.127-2.999 2.127h-.029c-.901 0-1.713-.375-2.291-.977-.579.602-1.391.977-2.291.977h-.029c-.792 0-1.516-.29-2.072-.77v.244c-.019.243-.219.434-.466.434h-2.126c-.26 0-.47-.21-.47-.471V-9.981c0-.261.21-.471.47-.471h2.126c.237 0 .432.177.463.406l-.001 8.288c0 .029.001.056.004.083.034.37.305.674.733.712h.392c.179-.016.33-.079.449-.174.185-.147.288-.373.288-.621l.008-8.247c0-.261.211-.472.47-.472h2.126c.251 0 .455.2.467.449l-.001 8.281c-.001.272.125.518.346.664.109.07.24.117.391.131h.392c.46-.04.738-.389.737-.795l.008-8.236c0-.261.211-.471.47-.471h2.126c.259 0 .47.21.47.471v8.858c0 .317-.068.574-.161.838"/></g><g transform="matrix(.35278 0 0 -.35278 11.7 .854)"><path fill="#00baf2" d="M0 0h-1.216v1.976c0 .237-.192.429-.429.429a.45.45 0 0 1-.081-.009C-3.074 2.026-2.804.159-5.265 0h-.239c-.036 0-.07-.005-.103-.012h-.002l.002-.001c-.21-.047-.368-.233-.368-.457v-2.126c0-.259.211-.47.471-.47h1.283l-.002-9.015c0-.257.208-.465.465-.465h2.102c.256 0 .464.208.464.465l.001 9.015H0c.259 0 .47.211.47.47v2.126C.47-.211.259 0 0 0"/></g><g transform="matrix(.35278 0 0 -.35278 9.001 .854)"><path fill="#fff" d="M0 0h-2.126c-.259 0-.469-.211-.469-.47v-4.396c-.005-.272-.225-.49-.498-.49h-.89c-.276 0-.499.222-.499.498l-.008 4.388c0 .259-.211.47-.47.47h-2.126c-.26 0-.47-.211-.47-.47v-4.818c0-1.83 1.305-3.135 3.136-3.135 0 0 1.374 0 1.416-.008.248-.028.441-.236.441-.492 0-.253-.189-.46-.434-.491l-.036-.007-3.109-.011c-.26 0-.47-.211-.47-.47v-2.125c0-.26.21-.47.47-.47h3.476c1.832 0 3.136 1.304 3.136 3.135V-.47C.47-.211.26 0 0 0"/></g><g transform="matrix(.35278 0 0 -.35278 1.742 2.228)"><path fill="#fff" d="M0 0v-1.312c0-.275-.223-.499-.498-.499l-1.349-.001v2.629h1.349c.275 0 .498-.222.498-.498zM.187 3.896H-4.46c-.255 0-.461-.207-.461-.461V1.352l.001-.012-.001-.029V-8.117c0-.256.192-.465.43-.471h2.166c.259 0 .47.21.47.47l.008 3.231h2.034c1.702 0 2.888 1.181 2.888 2.89v2.999c0 1.709-1.186 2.894-2.888 2.894"/></g><g transform="matrix(.35278 0 0 -.35278 4.854 3.989)"><path fill="#fff" d="M0 0v-.332l-.008-.078-.02-.069C-.094-.665-.28-.8-.501-.8h-.885c-.276 0-.501.21-.501.468v.401l-.001.015.001 1.067v.334l.001.003c.001.257.224.465.5.465h.885c.277 0 .5-.209.5-.468zm-.338 8.875h-2.95c-.261 0-.472-.198-.472-.441v-.827l.001-.016-.001-.018V6.44c0-.257.224-.467.5-.467h2.809c.222-.035.398-.197.423-.45v-.274c-.025-.241-.199-.417-.411-.437H-1.83c-1.85 0-3.168-1.229-3.168-2.955V-.615c0-1.716 1.133-2.937 2.97-2.937h3.855c.692 0 1.253.524 1.253 1.169v8.067c0 1.956-1.008 3.191-3.418 3.191"/></g></g></svg>`,
+  bhim:`<svg viewBox="26.45 -0.35 7.0 7.0" aria-hidden="true"><path d="m0 0 4.466-8.881-9.388-8.88z" fill="#008c44" transform="matrix(.35277777 0 0 -.35277777 30.587739 .009974)"/><path d="m0 0 4.462-8.881-9.392-8.88z" fill="#f47920" transform="matrix(.35277777 0 0 -.35277777 29.48358 .009974)"/></svg>`
+};
 // the apps shown under the QR code, in this order
-const SCAN_WITH = [['gpay', 'Google Pay'], ['phonepe', 'PhonePe'], ['bhim', 'BHIM'], ['paytm', 'Paytm']];
-const NETWORKS = [['visa', 'Visa'], ['mastercard', 'Mastercard'], ['rupay', 'RuPay'], ['amex', 'Amex'], ['maestro', 'Maestro']];
-const BRAND_NAMES = { visa:'Visa', mastercard:'Mastercard', rupay:'RuPay', amex:'American Express', diners:'Diners Club', maestro:'Maestro' };
+const SCAN_WITH = [['gpay', 'Google Pay'], ['phonepe', 'PhonePe'], ['paytm', 'Paytm'], ['bhim', 'BHIM']];
 const METHOD_NAMES = { upi:'UPI', card:'Card' };
 const TABS = {
   upi:{ label:'UPI', sub:'Pay by any UPI app' },
-  card:{ label:'Credit / Debit / ATM Card', sub:'Visa, Mastercard, RuPay and more' }
+  card:{ label:'Debit / Credit Card', sub:'Visa, Mastercard, RuPay' }
 };
+const BRAND_NAMES = { visa:'Visa', mastercard:'Mastercard', rupay:'RuPay', amex:'Amex', maestro:'Maestro', diners:'Diners Club' };
 const ICONS = {
   upi:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2.2"/><text x="12" y="14.7" text-anchor="middle" font-size="6.6" font-weight="800" font-family="system-ui,sans-serif" fill="currentColor" stroke="none">UPI</text></svg>',
-  card:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6 15h4"/></svg>',
+  card:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.2"/><path d="M2 9.5h20"/><path d="M5.5 15h4"/></svg>',
+  cardChip:'<svg viewBox="0 0 28 20" aria-hidden="true"><rect x="1" y="1" width="26" height="18" rx="3" fill="#dfe6f3" stroke="#b7c3d9"/><rect x="1" y="5" width="26" height="3.2" fill="#9fb0cf"/><rect x="4" y="12" width="9" height="2.2" rx="1" fill="#fff"/></svg>',
+  help:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>',
+  back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>',
   phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/><path d="m10.5 7.5 3 3-3 3"/></svg>',
   lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
@@ -46,7 +54,7 @@ const ICONS = {
 // what sits blurred behind "Show QR code" (it is not a payment code)
 const DECOY = 'TranzLife Biosciences. Tap Show QR code to get the real one.';
 const QR_TEXT = {
-  idle:'Tap <b>Show QR code</b>, then scan it with any UPI app on your phone.',
+  idle:'',
   loading:'Getting your QR code…',
   expired:'This QR code has expired. Show a new one to pay.'
 };
@@ -58,7 +66,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&
 const utrText = u => String(u ?? '').replace(/(\d{4})(?=\d)/g, '$1 ');
 
 let gw = null, box = null;
-// upiView: 'qr' (computer: Razorpay's QR code) | 'apps' (phone: UPI app buttons) | 'company' (TranzLife's own QR + UTR)
+// upiView: 'qr' (computer: Razorpay's QR code) | 'apps' (phone: UPI app buttons) | 'company' (TranzLife's own QR)
 let lines = [], customer = null, order = null, view = 'details', method = 'upi', upiView = 'qr', temporaryCart = false;
 let accountStrip = null; // login offer / saved addresses at the top of the details step (checkout-account.js)
 let busy = false, payRun = 0, poll = 0, pollCheck = null, simClose = null, payCancel = null, lastFocus = null;
@@ -69,26 +77,25 @@ const field = (id, label, { type = 'text', auto = 'on', ph = '', full = false, m
   `<div class="field${full ? ' full' : ''}"><label for="co-${id}">${label}</label><input id="co-${id}" name="${id}" type="${type}" autocomplete="${auto}" placeholder="${ph}"${mode ? ` inputmode="${mode}"` : ''} aria-describedby="co-${id}-err"><small class="co-ferr" id="co-${id}-err"></small></div>`;
 
 const paneHead = title => `<div class="co-pane-head"><h5 class="co-pane-h">${title}</h5><img class="co-upi-mark" src="${LOGOS.upi}" alt="UPI" width="74" height="26"></div>`;
-const logoRow = () => `<p class="co-qr-scan">Scan with any UPI app</p>
-  <ul class="co-logos">${SCAN_WITH.map(([k, n]) => `<li><img src="${LOGOS[k]}" alt="${n}"></li>`).join('')}<li class="co-logo-more">+ more</li></ul>`;
+const logoRow = () => `<ul class="co-logos co-logos-clean">${SCAN_WITH.map(([k, n]) => `<li title="${n}" aria-label="${n}">${QR_ICONS[k]}</li>`).join('')}</ul>
+  <p class="co-qr-any">or any other UPI app</p>`;
 
 // UPI, QR code. company: TranzLife's own UPI ID (shown straight away); otherwise Razorpay's, made on "Show QR code"
 function qrPane(company){
-  const label = company ? `UPI QR code: pay ${inr(order.total)} to ${order.upi.name}` : '';
-  return `${paneHead('Scan QR and pay')}
-    <div class="co-qrcard" data-qr-state="${company ? 'live' : 'idle'}">
-      <p class="co-qr-amt"><small>Amount</small><b data-amt></b></p>
+  return `<h5 class="co-pane-h co-pane-center">Scan QR and Pay</h5>
+    <div class="co-qrcard" data-qr-state="idle">
+      <p class="co-qr-amt"><small>AMOUNT</small><b data-amt></b></p>
       <div class="co-qrbox">
-        <div class="co-qr-img"${company ? '' : ' aria-hidden="true"'}>${qrSvg(company ? order.upi.uri : DECOY, label)}</div>
-        ${company ? '' : '<div class="co-qr-cover"><button class="co-qr-show" type="button" data-qr-show>Show QR code</button><span class="co-spin" aria-hidden="true"></span></div>'}
+        <div class="co-qr-img" aria-hidden="true">${qrSvg(DECOY, '')}</div>
+        <div class="co-qr-cover"><button class="co-qr-show" type="button" data-qr-show>Show QR code</button><span class="co-spin" aria-hidden="true"></span></div>
       </div>
-      ${company ? `<p class="co-qr-to">Paying <b>${esc(order.upi.name)}</b><br>${esc(order.upi.id)}</p>` : '<p class="co-qr-msg" data-qr-msg aria-live="polite"></p>'}
+      ${company ? '' : '<p class="co-qr-msg" data-qr-msg aria-live="polite"></p>'}
       ${logoRow()}
     </div>
     ${gw.mode === 'demo' && !company ? '<div class="co-note co-test-note co-qr-test" hidden><b>Test mode</b><span>Play the customer\'s phone:</span><button class="co-link" type="button" data-qr-sim="paid">Customer scans and pays</button><button class="co-link" type="button" data-qr-sim="declined">Bank declines</button></div>' : ''}
-    <p class="co-note">${ICONS.lock}<span>${company
-      ? 'Open any UPI app, scan this code and pay. The amount and your order number fill in by themselves. Then send us the UTR below.'
-      : 'You enter your UPI PIN only in your UPI app. We never ask for it on this website. This page confirms your order by itself as soon as you pay.'}</span></p>`;
+    <p class="co-qr-guard">${company
+      ? 'Open any UPI app, scan this code and pay.'
+      : 'Do not hit back or close this screen until the transaction is complete'}</p>`;
 }
 
 // UPI on a phone: one button per app (a phone cannot scan its own screen)
@@ -102,23 +109,18 @@ function appsPane(){
     ${gw.mode === 'demo' ? '<p class="co-note co-test-note"><b>Test mode</b><span>A test screen shows what happens in the UPI app and lets you pick the outcome.</span></p>' : ''}`;
 }
 
+// Card: the details go from this page straight to Razorpay (never to our server); the bank's OTP page opens after "Pay"
 function cardPane(){
-  const demo = gw.mode === 'demo';
-  return `
-  <form class="co-cardform" novalidate>
-    <div class="co-pane-head"><h5 class="co-pane-h">Pay by card</h5></div>
-    <p class="co-pane-sub">Credit, debit and ATM cards</p>
-    <ul class="co-nets" aria-label="Cards we accept">${NETWORKS.map(([k, n]) => `<li data-net="${k}">${n}</li>`).join('')}</ul>
-    <div class="co-grid">
-      <div class="field full"><label for="co-cnum">Card number</label><div class="co-cnum"><input id="co-cnum" inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" maxlength="23" aria-describedby="co-cnum-err"><span class="co-brand" data-brand></span></div><small class="co-ferr" id="co-cnum-err"></small></div>
-      <div class="field full"><label for="co-cname">Name on card</label><input id="co-cname" autocomplete="cc-name" placeholder="As printed on the card" aria-describedby="co-cname-err"><small class="co-ferr" id="co-cname-err"></small></div>
-      <div class="field"><label for="co-cexp">Expiry</label><input id="co-cexp" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY" maxlength="5" aria-describedby="co-cexp-err"><small class="co-ferr" id="co-cexp-err"></small></div>
-      <div class="field"><label for="co-ccvv">CVV</label><input id="co-ccvv" type="password" inputmode="numeric" autocomplete="cc-csc" placeholder="•••" maxlength="4" aria-describedby="co-ccvv-err"><small class="co-ferr" id="co-ccvv-err"></small></div>
+  return `<div class="co-cardbox">
+      <div class="field"><label for="co-cnum">Card Number</label><div class="co-cin co-cin-num"><input id="co-cnum" name="cnum" inputmode="numeric" autocomplete="cc-number" placeholder="XXXX XXXX XXXX XXXX" maxlength="23" aria-describedby="co-cnum-err"><span class="co-brand" data-brand aria-live="polite"></span><span class="co-cin-ic" aria-hidden="true">${ICONS.cardChip}</span></div><small class="co-ferr" id="co-cnum-err"></small></div>
+      <div class="co-card-row">
+        <div class="field"><label for="co-cexp">Valid Thru</label><div class="co-cin"><input id="co-cexp" name="cexp" inputmode="numeric" autocomplete="cc-exp" placeholder="MM / YY" maxlength="5" aria-describedby="co-cexp-err"></div><small class="co-ferr" id="co-cexp-err"></small></div>
+        <div class="field"><label for="co-ccvv">CVV</label><div class="co-cin"><input id="co-ccvv" name="ccvv" type="password" inputmode="numeric" autocomplete="cc-csc" placeholder="CVV" maxlength="4" aria-describedby="co-ccvv-err"><span class="co-cin-ic co-cvv-help" title="The 3-digit number on the back of your card (4 digits on the front for Amex)" aria-hidden="true">${ICONS.help}</span></div><small class="co-ferr" id="co-ccvv-err"></small></div>
+      </div>
+      <button class="co-paybtn" type="submit">Pay <span data-amt></span></button>
     </div>
-    ${demo ? '<p class="co-note co-test-note"><b>Test mode</b><span>Test cards: <code>4111 1111 1111 1111</code> is approved and <code>4000 0000 0000 0002</code> is declined. Any future expiry, any CVV, any 4 to 8 digit OTP.</span></p>' : ''}
-    <button class="btn-cream co-cta" type="submit"><span>Pay <b data-amt></b></span><i aria-hidden="true">→</i></button>
-    <p class="co-note">${ICONS.lock}<span>${demo ? 'In test mode your card details stay in this browser.' : 'Your card details go straight to Razorpay, our payment partner, over an encrypted connection. We never see or store them.'} Your bank asks for an OTP to approve the payment.</span></p>
-  </form>`;
+    <p class="co-card-note"><b>Note:</b> Please ensure your card can be used for online transactions. Your card details go securely to Razorpay and are never stored by TranzLife.</p>
+    ${gw.mode === 'demo' ? '<p class="co-note co-test-note"><b>Test mode</b><span>Use a test number such as 4111 1111 1111 1111 with any future expiry.</span></p>' : ''}`;
 }
 
 function template(){
@@ -153,8 +155,7 @@ function template(){
       </form>
 
       <div class="co-view co-pay" data-view="pay" hidden>
-        <div class="co-pay-head"><h4 class="co-h" tabindex="-1">Complete payment</h4><span class="co-secure">${ICONS.lock}100% secure</span></div>
-        <p class="co-ref">Order <b data-ref></b> · deliver to <span data-to></span> · <button class="co-link" type="button" data-co-back>Edit details</button></p>
+        <div class="co-pay-head"><h4 class="co-h" tabindex="-1">How would you like to pay?</h4><button class="co-link co-pay-back" type="button" data-co-back>${ICONS.back}<span>Change address</span></button></div>
         <p class="co-reorder" role="status"><span class="co-spin" aria-hidden="true"></span><span>Updating your order for the new amount…</span></p>
         <div class="co-paybox">
           <div class="co-methods" role="tablist" aria-label="Payment method" aria-orientation="vertical">
@@ -163,19 +164,7 @@ function template(){
           <div class="co-panes">
             <p class="co-err" role="alert" hidden></p>
             <div class="co-pane" id="coPane-upi" role="tabpanel" aria-labelledby="coTab-upi" data-pane="upi"></div>
-            <div class="co-pane" id="coPane-card" role="tabpanel" aria-labelledby="coTab-card" data-pane="card" hidden>${cardPane()}</div>
-            <form class="co-pane co-utr" novalidate hidden>
-              <p class="co-step"><span>2</span>After paying, send us the UTR</p>
-              <div class="field"><label for="co-utr">UTR / UPI reference number</label><input id="co-utr" name="utr" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="12 digits, for example 402312345678" aria-describedby="co-utr-err co-utr-help"><small class="co-ferr" id="co-utr-err"></small></div>
-              <details class="co-where" id="co-utr-help"><summary>Where do I find the UTR?</summary><ul>
-                <li><b>Google Pay:</b> open the payment, then "UPI transaction ID"</li>
-                <li><b>PhonePe:</b> History, open the payment, then "UTR"</li>
-                <li><b>Paytm:</b> open the payment, then "UPI Ref. No."</li>
-                <li><b>BHIM or your bank's app:</b> "UPI Ref No" or "RRN"</li>
-              </ul></details>
-              <button class="btn-cream co-cta" type="submit"><span>I've paid · send UTR</span><i aria-hidden="true">→</i></button>
-              <p class="co-note">${ICONS.lock}<span>We match your UTR with the payment in our bank account, then confirm your order.</span></p>
-            </form>
+            ${gw.methods.includes('card') ? `<form class="co-pane co-card" id="coPane-card" role="tabpanel" aria-labelledby="coTab-card" data-pane="card" novalidate hidden>${cardPane()}</form>` : ''}
           </div>
         </div>
       </div>
@@ -185,8 +174,12 @@ function template(){
 
     <details class="co-summary">
       <summary><span>Order summary</span><b data-sum-total></b></summary>
-      <div class="co-items"></div>
+      <details class="co-items-fold" open>
+        <summary class="co-items-toggle"><span>Items (<b data-items-count></b>)</span><span class="co-items-chev" aria-hidden="true">⌄</span></summary>
+        <div class="co-items"></div>
+      </details>
       <dl class="co-totals"></dl>
+      <p class="co-sum-ref">Order <b data-ref></b> · Deliver to <span data-to></span></p>
       <p class="co-tax">Prices include all taxes.</p>
       <p class="sr" role="status" data-sum-live></p>
     </details>
@@ -215,6 +208,7 @@ const setText = (sel, text) => els(sel).forEach(el => { el.textContent = text; }
 
 function setView(v){
   view = v;
+  const isPay = v === 'pay';
   els('[data-view]').forEach(el => { el.hidden = el.dataset.view !== v; });
   const steps = ['details', 'pay', 'done'];
   els('.co-steps li').forEach(li => {
@@ -222,8 +216,12 @@ function setView(v){
     li.classList.toggle('on', i === at); li.classList.toggle('past', i < at);
     if (i === at) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
   });
+  const fold = $('.co-items-fold', box);
+  if (fold) fold.open = true;
+  box.classList.toggle('co-is-pay', isPay);
   box.classList.toggle('co-is-done', v === 'done');
-  const h = $(`[data-view="${v}"] .co-h`, box); if (h) h.focus({ preventScroll:true });
+  const h = $(`[data-view="${v}"] .co-h`, box);
+  if (h) h.focus({ preventScroll:true });
   $('.co-scroll', box).scrollTop = 0;
 }
 
@@ -247,8 +245,10 @@ function renderSummary(p, focus){
     const same = $(`.co-qty button[data-id="${focus.id}"][data-qty="${focus.d}"]:not(:disabled)`, box);
     (same || $(`.co-qty button[data-id="${focus.id}"]:not(:disabled)`, box) || $('.co-summary summary', box)).focus({ preventScroll:true });
   }
+  const totalQty = p.items.reduce((s, i) => s + Number(i.qty || 0), 0);
   const more = p.shipping ? `<p class="co-free">Add ${inr(SHIPPING.freeFrom - p.subtotal)} more for free delivery.</p>` : '';
-  $('.co-totals', box).innerHTML = `<div><dt>Subtotal</dt><dd>${inr(p.subtotal)}</dd></div><div><dt>Delivery</dt><dd>${p.shipping ? inr(p.shipping) : 'Free'}</dd></div>${more}<div class="co-grand"><dt>Total amount</dt><dd>${inr(p.total)}</dd></div>`;
+  $('.co-totals', box).innerHTML = `<div><dt>Subtotal (${totalQty} ${totalQty === 1 ? 'item' : 'items'})</dt><dd>${inr(p.subtotal)}</dd></div><div><dt>Delivery</dt><dd>${p.shipping ? inr(p.shipping) : 'Free'}</dd></div>${more}<div class="co-grand"><dt>Total Amount</dt><dd>${inr(p.total)}</dd></div>`;
+  setText('[data-items-count]', String(totalQty));
   setText('[data-sum-total]', inr(p.total));
   setText('[data-amt]', inr(p.total));
 }
@@ -260,7 +260,7 @@ function fillPayment(o){
   els('.co-method').forEach(b => { b.hidden = !o.methods.includes(b.dataset.m); });
   upiView = o.upiMode === 'company' ? 'company' : gw.device() === 'desktop' ? 'qr' : 'apps';
   renderUpi();
-  $('#co-utr', box).value = ''; setFieldErr('utr', '');
+  clearCard();
   gw.prepare(o);
 }
 function renderUpi(){
@@ -344,8 +344,6 @@ function selectMethod(m, force){
   method = m; showErr('');
   els('.co-method').forEach(b => { const on = b.dataset.m === m; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
   els('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== m; });
-  // only TranzLife's own QR code needs a UTR: Razorpay reports its payments by itself
-  $('.co-utr', box).hidden = !(m === 'upi' && upiView === 'company');
 }
 
 // --- UPI on a computer: the QR code for this order. It lasts 10 minutes; the page confirms by itself once it is paid.
@@ -385,13 +383,22 @@ function showQr(){
     // Razorpay can't show a QR code: fall back to TranzLife's own one if there is one
     if (err.code === 'qr_unavailable' && order.upi){
       upiView = 'company'; renderUpi(); selectMethod('upi', true);
-      showErr("We can't make a QR code for this order right now, so here is TranzLife's own UPI QR code. After paying, send us the UTR.");
+      showErr("We can't make a QR code for this order right now, so here is TranzLife's own UPI QR code.");
       return;
     }
     setQrState('idle');
-    if (err.code === 'qr_unavailable') showErr("We can't show a QR code right now. Please pay by card, or open this page on your phone and pay with your UPI app.");
+    if (err.code === 'qr_unavailable') showErr("We can't show a QR code right now. Please open this page on your phone and pay with your UPI app.");
     else if (err.code !== 'cancelled') showErr(err.message);
   });
+}
+// TranzLife's own QR code: it is the same for every try, so "Show QR code" just uncovers it
+function revealCompanyQr(){
+  if (!order?.upi) return;
+  const card = $('.co-qrcard', box); if (!card) return;
+  const img = $('.co-qr-img', card);
+  img.innerHTML = qrSvg(order.upi.uri, `UPI QR code: pay ${inr(order.total)} to ${order.upi.name}`);
+  img.removeAttribute('aria-hidden');
+  card.dataset.qrState = 'live';
 }
 function endQr(){ qrPay = null; clearInterval(qrTimer); qrTimer = 0; }
 // stops the QR code payment that is showing (tab change, expiry, closing); `st` is what the QR card shows next
@@ -430,61 +437,45 @@ function payUpi(btn){
   });
 }
 
-// --- TranzLife's own QR code: the customer sends the UTR
-async function sendUtr(e){
-  e.preventDefault(); if (busy || !order) return;
-  const raw = $('#co-utr', box).value;
-  if (!normaliseUtr(raw)){ setFieldErr('utr', 'A UTR has 12 digits. Copy it from the payment details in your UPI app.'); $('#co-utr', box).focus(); return; }
-  setFieldErr('utr', ''); showErr('');
-  setBusy('Sending your payment details…');
-  try {
-    const r = await gw.submitUtr(order, raw);
-    setBusy('');
-    placed({ status:r.status, utr:r.utr, via:'upi', paidWith:'UPI · QR code' });
-  } catch(err){
-    setBusy('');
-    if (['invalid', 'utr_used', 'rejected_utr'].includes(err.code)){ setFieldErr('utr', err.message); $('#co-utr', box).focus(); }
-    else showErr(err.message);
-  }
+// --- Card. gw.payCard runs straight from the submit (no await before it), because Razorpay opens the bank's page in a window.
+const CARD_FIELDS = ['cnum', 'cexp', 'ccvv'];
+function clearCard(){
+  const f = $('.co-card', box); if (!f) return;
+  f.reset(); CARD_FIELDS.forEach(k => setFieldErr(k, '')); showBrand('');
 }
-
-// --- card: runs straight from the Pay button (Razorpay opens the bank's OTP page in a window, which needs the tap)
-function payCard(){
-  if (busy || !order) return;
-  const card = readCard(); if (!card) return;
-  showErr(''); const run = ++payRun, live = gw.mode === 'live';
+function showBrand(num){
+  const out = $('[data-brand]', box); if (out) out.textContent = BRAND_NAMES[cardBrand(num)] || '';
+}
+function payCard(e){
+  e.preventDefault(); if (busy || !order) return;
+  const f = e.target, v = k => f.elements[k].value.trim();
+  const number = v('cnum').replace(/\D/g, ''), brand = cardBrand(number), exp = parseExpiry(v('cexp')), name = order.customer.name;
+  const errors = {};
+  if (!luhn(number)) errors.cnum = 'Enter a valid card number.';
+  if (!exp) errors.cexp = 'Enter a valid expiry date (MM/YY) that has not passed.';
+  if (!validCvv(v('ccvv'), brand)) errors.ccvv = brand === 'amex' ? 'Enter the 4-digit CVV.' : 'Enter the 3-digit CVV.';
+  CARD_FIELDS.forEach(k => setFieldErr(k, errors[k]));
+  if (Object.keys(errors).length){ showErr(''); $(`#co-${Object.keys(errors)[0]}`, box).focus(); return; }
+  showErr(''); const run = ++payRun;
+  const card = { number, name, month:exp.month, year:exp.year, cvv:v('ccvv') };
   const pay = gw.payCard(order, { card, ask });
-  payCancel = live ? pay.cancel : null;
-  setBusy(live ? 'Finish the payment in the window that opened. Your bank will ask for an OTP.' : 'Contacting your bank…', live);
-  const last4 = card.number.slice(-4), paidWith = card.brand ? `${card.brand} card ending ${last4}` : `Card ending ${last4}`;
+  f.elements.ccvv.value = ''; // never keep the CVV on the page
+  if (gw.mode === 'live'){ payCancel = pay.cancel; setBusy('Waiting for your bank… Complete the OTP check in the window that opened.', true); }
+  const label = `${BRAND_NAMES[brand] || 'Card'} •••• ${number.slice(-4)}`;
   pay.done.then(r => {
     if (run !== payRun) return;
-    payCancel = null; setBusy('');
-    placed({ status:r.status, paymentId:r.paymentId, via:'card', paidWith });
+    payCancel = null; setBusy(''); clearCard();
+    placed({ status:r.status, paymentId:r.paymentId, utr:null, via:'card', paidWith:`Card · ${label}` });
   }, err => {
     if (run !== payRun) return;
     payCancel = null; setBusy('');
-    if (err.code !== 'cancelled') showErr(`${err.message} Try again, or pay by UPI.`);
+    if (err.code === 'cancelled') return;
+    showErr(err.message);
+    f.elements.ccvv.focus({ preventScroll:true });
   });
 }
 
-function readCard(){
-  const number = $('#co-cnum', box).value.replace(/\D/g, ''), brand = cardBrand(number);
-  const name = $('#co-cname', box).value.trim(), exp = parseExpiry($('#co-cexp', box).value), cvv = $('#co-ccvv', box).value.trim();
-  const errs = {
-    cnum: !luhn(number) ? 'Check the card number.' : null,
-    cname: name.length < 2 ? 'Add the name on the card.' : null,
-    cexp: !exp ? 'Enter a valid expiry date (MM/YY).' : null,
-    ccvv: !validCvv(cvv, brand) ? `Enter the ${brand === 'amex' ? '4' : '3'}-digit CVV.` : null
-  };
-  Object.entries(errs).forEach(([k, v]) => setFieldErr(k, v));
-  const first = Object.keys(errs).find(k => errs[k]);
-  if (first){ $(`#co-${first}`, box).focus(); return null; }
-  return { number, brand:BRAND_NAMES[brand] || '', name, cvv, expMonth:exp.month, expYear:exp.year };
-}
-
-// test mode only: a panel standing in for the bank's OTP page (card) or for the UPI app (UPI on a phone)
-const simCard = req => `<p class="co-sim-tag">Test bank · card authentication</p><h4 id="coSimTitle">Enter the OTP</h4><p>We sent a one-time password to your mobile ending ${req.phone4} for ${inr(req.amount)} on your ${esc(req.brand || 'card')}${req.brand ? ' card' : ''} ending ${req.last4}.</p><form novalidate><label class="sr" for="co-otp">One-time password</label><input id="co-otp" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="Any 4 to 8 digits"><div class="co-sim-btns"><button class="btn-cream" type="submit"><span>Verify</span><i aria-hidden="true">→</i></button><button class="co-link" type="button" data-sim="no">Cancel</button></div></form>`;
+// test mode only: a panel standing in for the UPI app (UPI on a phone)
 // The UPI stand-in shows what happens on the customer's phone, step by step, and lets the tester pick the outcome.
 // It has no PIN box on purpose: the UPI PIN is typed only inside the UPI app, never on a website.
 const simUpi = req => {
@@ -503,19 +494,34 @@ const simUpi = req => {
     </div>`;
 };
 
-// resolves with the OTP typed (card), the outcome picked (UPI: 'paid' | 'declined'), or null when cancelled
+// test mode only: a panel standing in for the bank's OTP page (card)
+const simCard = req => {
+  const amt = inr(req.amount);
+  return `<p class="co-sim-tag">Test mode · your bank's page</p>
+    <h4 id="coSimTitle">Pay ${amt}</h4>
+    <ol class="co-sim-steps">
+      <li><span>The bank of the card ending <b>${esc(req.last4)}</b> opens its secure page.</span></li>
+      <li><span>The customer enters the <b>OTP</b> the bank sends to their phone.</span></li>
+      <li><span>The bank approves, Razorpay tells our server, and this page confirms by itself.</span></li>
+    </ol>
+    <p class="co-sim-safe">${ICONS.lock}<span>The OTP is typed on the bank's page, never on this website.</span></p>
+    <div class="co-sim-btns">
+      <button class="btn-cream" type="button" data-sim="paid"><span>Customer pays ${amt}</span><i aria-hidden="true">→</i></button>
+      <div class="co-sim-alt"><button class="co-link" type="button" data-sim="declined">Bank declines</button><button class="co-link" type="button" data-sim="no">Customer backs out</button></div>
+    </div>`;
+};
+
+// resolves with the outcome picked (UPI / card: 'paid' | 'declined'), or null when cancelled
 function ask(req){
   setBusy('');
   return new Promise(resolve => {
     const sim = $('.co-sim', box), card = $('.co-sim-card', sim), back = document.activeElement;
-    card.innerHTML = req.kind === 'upi' ? simUpi(req) : simCard(req);
+    card.innerHTML = req.kind === 'card' ? simCard(req) : simUpi(req);
     sim.hidden = false;
     const done = v => { sim.hidden = true; sim.onclick = null; simClose = null; card.innerHTML = ''; if (back && box.contains(back)) back.focus(); setBusy(v === null ? '' : 'Confirming your payment…'); resolve(v); };
     simClose = () => done(null);
     sim.onclick = e => { const b = e.target.closest('[data-sim]'); if (b) done(b.dataset.sim === 'no' ? null : b.dataset.sim); };
-    const form = $('form', card);
-    if (form) form.onsubmit = e => { e.preventDefault(); done($('input', card).value.trim()); };
-    ($('input', card) || $('[data-sim]', card)).focus();
+    ($('[data-sim]', card)).focus();
   });
 }
 
@@ -576,11 +582,10 @@ function startPolling(st){
 }
 function stopPolling(){ clearInterval(poll); poll = 0; }
 
-// back to TranzLife's QR code with the reason, so the customer can send a corrected UTR
+// back to the payment step with the reason
 function rejected(s){
   setView('pay'); selectMethod('upi', true);
-  $('#co-utr', box).value = s.utr || '';
-  showErr(`We couldn't verify UTR ${utrText(s.utr)}: ${s.reason} Check the number in your UPI app and send it again, or contact us with order number ${order.ref}.`);
+  showErr(`We couldn't verify your payment: ${s.reason} Please contact us with order number ${order.ref}.`);
 }
 
 // ---------- open / close ----------
@@ -605,22 +610,16 @@ function build(){
   accountStrip = initCheckoutAccount($('.co-details', box));
   $('.co-details', box).addEventListener('submit', submitDetails);
   $('.co-details', box).addEventListener('input', e => { if (e.target.name) setFieldErr(e.target.name, ''); });
-  $('.co-utr', box).addEventListener('submit', sendUtr);
-  $('#co-utr', box).addEventListener('input', () => setFieldErr('utr', ''));
-  const cardForm = $('.co-cardform', box);
-  cardForm.addEventListener('submit', e => { e.preventDefault(); payCard(); });
-  const num = $('#co-cnum', box), exp = $('#co-cexp', box), cvv = $('#co-ccvv', box), badge = $('[data-brand]', box);
-  num.addEventListener('input', () => {
-    num.value = formatCardNumber(num.value);
-    const b = cardBrand(num.value);
-    badge.textContent = BRAND_NAMES[b] || '';
-    els('.co-nets li').forEach(li => li.classList.toggle('on', li.dataset.net === b));
-    $('.co-nets', box).classList.toggle('picked', !!b);
-    cvv.maxLength = b === 'amex' ? 4 : 3; setFieldErr('cnum', '');
-  });
-  exp.addEventListener('input', e => { if (e.inputType !== 'deleteContentBackward') exp.value = formatExpiry(exp.value); setFieldErr('cexp', ''); });
-  cvv.addEventListener('input', () => { cvv.value = cvv.value.replace(/\D/g, ''); setFieldErr('ccvv', ''); });
-  $('#co-cname', box).addEventListener('input', () => setFieldErr('cname', ''));
+  const cardForm = $('.co-card', box);
+  if (cardForm){
+    cardForm.addEventListener('submit', payCard);
+    cardForm.addEventListener('input', e => {
+      const t = e.target; setFieldErr(t.name, '');
+      if (t.name === 'cnum'){ t.value = formatCardNumber(t.value); showBrand(t.value); }
+      else if (t.name === 'cexp' && e.inputType !== 'deleteContentBackward') t.value = formatExpiry(t.value);
+      else if (t.name === 'ccvv') t.value = t.value.replace(/\D/g, '');
+    });
+  }
 
   box.addEventListener('click', e => {
     const t = e.target;
@@ -629,7 +628,7 @@ function build(){
     if (t.closest('[data-co-back]')){ stopQr(); cancelReorder(); order = null; setView('details'); return; }
     const q = t.closest('.co-qty button'); if (q) return changeQty(q.dataset.id, +q.dataset.qty);
     const m = t.closest('.co-method'); if (m) return selectMethod(m.dataset.m);
-    if (t.closest('[data-qr-show]')) return showQr();
+    if (t.closest('[data-qr-show]')) return upiView === 'company' ? revealCompanyQr() : showQr();
     const s = t.closest('[data-qr-sim]');
     if (s && qrPay?.simulate){
       $('.co-qr-test', box).hidden = true;
@@ -686,7 +685,7 @@ function openCheckout(bagLines, { temporary = false } = {}){
 function closeCheckout(){
   if (busy || !box || box.hidden) return;
   if (simClose) simClose();
-  stopQr(); cancelReorder(); stopPolling(); payRun++;
+  stopQr(); cancelReorder(); stopPolling(); payRun++; clearCard();
   box.classList.remove('open'); document.documentElement.classList.remove('co-open');
   setTimeout(() => { if (!box.classList.contains('open')) box.hidden = true; }, 350);
   if (state.lenis) state.lenis.start();

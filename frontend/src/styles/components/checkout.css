@@ -9,6 +9,9 @@ html.co-open{overflow:hidden}
 .co form{display:block}
 
 .co-head{position:sticky;top:0;z-index:3;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:20px;padding:20px clamp(20px,3vw,34px);background:var(--panel-2);border-bottom:1px solid var(--line)}
+.co-head[hidden]{display:none}
+.co-sum-ref{display:none;margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);line-height:1.4}
+.co-items-fold>summary.co-items-toggle{display:none}
 .co-eyebrow{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--sage)}
 .co-eyebrow svg{width:14px;height:14px}
 .co-title h3{font-size:clamp(26px,3vw,34px);font-stretch:66%;text-transform:uppercase;margin-top:4px}
@@ -49,65 +52,64 @@ html.co-open{overflow:hidden}
 .co-test-note b{font-weight:800}
 .co code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em;background:rgba(255,255,255,.7);padding:1px 5px;border-radius:5px;white-space:nowrap}
 
-/* payment step: methods on the left, the chosen one beside them */
-.co-pay-head{display:flex;justify-content:space-between;align-items:center;gap:12px 16px;flex-wrap:wrap}
-.co-pay-head .co-h{margin-bottom:6px}
-.co-secure{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:var(--tint);color:var(--forest);font-size:13px;font-weight:800}
-.co-secure svg{width:14px;height:14px}
-.co-ref{font-size:14px;color:var(--muted);margin-bottom:18px}
-.co-ref b{color:var(--ink);font-weight:700;letter-spacing:.02em}
-.co-paybox{display:grid;grid-template-columns:minmax(190px,.8fr) minmax(0,2fr);gap:16px;align-items:start}
+/* payment step: Flipkart-inspired clean 3-column UPI layout (UPI tab left, QR/apps center, summary right) */
+.co-pay-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px;margin-bottom:18px}
+.co-pay-back{display:inline-flex;align-items:center;gap:6px;background:transparent;border:0;padding:0;cursor:pointer;color:var(--sage);font-weight:700;font-size:14px}
+.co-pay-back svg{width:16px;height:16px;flex:none}
+.co-pay-back:hover svg{color:var(--forest);transform:translateX(-2px)}
+.co-secure{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:10px;background:#f7f9f5;border:1px solid var(--line);color:var(--ink);font-size:12.5px;font-weight:750}
+.co-secure svg{width:14px;height:14px;color:var(--forest)}
+.co-paybox{display:grid;grid-template-columns:minmax(200px,.82fr) minmax(0,1.45fr);gap:16px;align-items:start}
 .co-methods{display:grid;gap:10px}
-.co-method{display:flex;align-items:center;gap:12px;text-align:left;padding:14px;border-radius:18px;background:#fff;border:1.5px solid var(--line);transition:border-color .25s,box-shadow .25s,background-color .25s}
-.co-method-ic{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--ground);color:var(--forest);transition:background-color .25s,color .25s}
+.co-method{display:flex;align-items:center;gap:12px;text-align:left;padding:15px 14px;border-radius:14px;background:#fff;border:1.5px solid var(--line);transition:border-color .25s,box-shadow .25s,background-color .25s}
+.co-method-ic{flex:none;width:40px;height:40px;border-radius:11px;display:grid;place-items:center;background:var(--ground);color:var(--forest);transition:background-color .25s,color .25s}
 .co-method-ic svg{width:25px;height:25px}
 .co-method b{display:block;font-weight:800;font-size:15.5px;font-stretch:84%;line-height:1.2}
 .co-method small{display:block;margin-top:3px;font-size:12.5px;color:var(--muted);line-height:1.3}
 .co-method:hover{border-color:var(--line-strong)}
 .co-method:focus-visible{outline:none;box-shadow:0 0 0 3px var(--tint)}
-.co-method[aria-selected="true"]{border-color:var(--forest);background:#f7faf3;box-shadow:0 0 0 3px var(--tint)}
-.co-method[aria-selected="true"] .co-method-ic{background:var(--cream);color:var(--on-cream)}
+.co-method[aria-selected="true"]{border-color:var(--line-strong);background:#f3f5f1}
+.co-method[aria-selected="true"] .co-method-ic{background:#fff;color:var(--forest);border:1px solid var(--line)}
 .co-panes{min-width:0}
 .co-panes>.co-err{margin:0 0 12px}
-.co-pane{padding:clamp(18px,2.4vw,24px);border-radius:22px;background:#fff}
+.co-pane{padding:clamp(18px,2.4vw,24px);border-radius:12px;background:#fff;border:1px solid var(--line)}
 .co-pane-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.co-pane-h{margin:0;font-family:var(--f-display);font-size:clamp(21px,2vw,24px);font-weight:800;font-stretch:76%;letter-spacing:-.01em;line-height:1.1}
+.co-pane-h{margin:0;font-family:var(--f-display);font-size:clamp(20px,2vw,23px);font-weight:800;font-stretch:76%;letter-spacing:-.01em;line-height:1.15}
+.co-pane-center{text-align:center}
 .co-pane-sub{margin-top:2px;font-size:14px;color:var(--muted)}
 .co-upi-mark{flex:none;height:20px;width:auto}
 .co-step{display:flex;align-items:center;gap:10px;font-weight:800;font-stretch:84%;font-size:17px;margin-bottom:14px}
 .co-step span{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--cream);color:var(--on-cream);font-size:13px;font-stretch:100%}
 
-/* UPI on a computer: the QR card, with the UPI apps under it */
-.co-qrcard{max-width:360px;margin:16px auto 0;padding:18px 16px 16px;border-radius:20px;border:1.5px solid var(--line);background:#fff;text-align:center;box-shadow:0 24px 40px -34px rgba(16,40,22,.5)}
-.co-qr-amt small{display:block;font-size:11.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
-.co-qr-amt b{display:block;margin-top:2px;font-size:28px;font-weight:800;font-stretch:76%;color:var(--ink);line-height:1.1}
-.co-qrbox{position:relative;width:min(216px,100%);aspect-ratio:1;margin:12px auto 0;border-radius:16px;overflow:hidden;border:1.5px solid var(--line);background:#fff}
-.co-qr-img{position:absolute;inset:0;padding:6px;transition:filter .35s,opacity .35s}
+/* UPI on a computer: clean centered QR card + app icons directly below */
+.co-qrcard{max-width:300px;margin:10px auto 0;padding:4px 0 0;text-align:center}
+.co-qr-amt small{display:block;font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.co-qr-amt b{display:block;margin-top:2px;font-size:24px;font-weight:800;font-stretch:76%;color:var(--ink);line-height:1.1}
+.co-qrbox{position:relative;width:min(188px,100%);aspect-ratio:1;margin:12px auto 0;border-radius:12px;overflow:hidden;background:transparent}
+.co-qr-img{position:absolute;inset:0;padding:8px;transition:filter .35s,opacity .35s}
 .co-qr-img svg{display:block;width:100%;height:100%}
-.co-qrcard:not([data-qr-state="live"]) .co-qr-img{filter:blur(6px);opacity:.5}
+.co-qrcard:not([data-qr-state="live"]) .co-qr-img{filter:blur(6px);opacity:.45}
 .co-qr-cover{position:absolute;inset:0;display:grid;place-items:center}
-.co-qr-show{padding:11px 18px;border-radius:12px;background:#fff;border:1.5px solid var(--forest);color:var(--forest);font-weight:800;font-size:15px;box-shadow:0 12px 26px -14px rgba(16,40,22,.55);transition:background-color .25s,color .25s,transform .25s var(--ease)}
+.co-qr-show{padding:9px 14px;border-radius:8px;background:#fff;border:1.5px solid var(--forest);color:var(--forest);font-weight:800;font-size:14px;box-shadow:0 10px 24px -14px rgba(16,40,22,.55);transition:background-color .2s,color .2s,transform .2s var(--ease)}
 .co-qr-show:hover{background:var(--forest);color:#fff;transform:translateY(-1px)}
 .co-qr-show:focus-visible{outline:none;box-shadow:0 0 0 4px var(--tint)}
 .co-qr-cover .co-spin{display:none}
 .co-qrcard[data-qr-state="loading"] .co-qr-show{display:none}
 .co-qrcard[data-qr-state="loading"] .co-qr-cover .co-spin{display:block}
 .co-qrcard[data-qr-state="live"] .co-qr-cover{display:none}
-.co-qr-msg{min-height:2.8em;margin:10px auto 0;max-width:30ch;font-size:13.5px;line-height:1.4;color:var(--muted);text-wrap:balance}
+.co-qr-msg{margin:8px auto 0;max-width:30ch;font-size:13px;line-height:1.4;color:var(--muted);text-wrap:balance}
+.co-qr-msg:empty{display:none}
 .co-qr-msg b{color:var(--ink)}
 .co-qr-msg .co-dot{display:inline-block;vertical-align:middle;margin:-2px 7px 0 0}
 .co-qrcard[data-qr-state="live"] .co-qr-msg{max-width:none;color:#6d4c06;font-weight:700}
 .co-qrcard[data-qr-state="live"] .co-qr-msg b{color:#6d4c06;font-variant-numeric:tabular-nums}
 .co-qrcard[data-qr-state="expired"] .co-qr-msg{color:#8a2f08;font-weight:700}
-.co-qr-to{margin-top:10px;font-size:13.5px;color:var(--muted);overflow-wrap:anywhere}
-.co-qr-to b{color:var(--ink)}
-.co-qr-scan{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line-strong);font-size:11.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
-.co-logos{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px}
-.co-logos li{display:grid;place-items:center;height:34px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:#fff}
-.co-logos img{display:block;height:17px;width:auto}
-.co-logos li:first-child img{height:16px}
-.co-logos .co-logo-more{font-size:12.5px;font-weight:800;color:var(--muted);background:var(--panel-2)}
-.co-qr-test{max-width:360px;margin:12px auto 0;align-items:center;justify-content:center}
+.co-logos{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px}
+.co-logos-clean li{display:grid;place-items:center;width:28px;height:28px;flex:none}
+.co-logos-clean svg,.co-logos img{display:block;width:100%;height:100%;object-fit:contain}
+.co-qr-any{margin:6px 0 0;font-size:12px;color:var(--muted);font-weight:600}
+.co-qr-guard{margin:12px auto 0;max-width:34ch;text-align:center;font-size:12.5px;line-height:1.4;color:var(--muted)}
+.co-qr-test{max-width:300px;margin:10px auto 0;align-items:center;justify-content:center}
 .co-qr-test .co-link{color:#6d4c06}
 
 /* UPI on a phone: one button per app */
@@ -131,26 +133,36 @@ html.co-open{overflow:hidden}
 .co-utr .co-cta{margin-top:16px}
 .co-utr input{font-size:18px;letter-spacing:.08em}
 .co-utr input::placeholder{letter-spacing:normal;font-size:15px}
+/* card form */
+.co-cardbox .field+.co-card-row{margin-top:16px}
+.co-card .field label{font-size:14px;font-weight:600;color:var(--ink)}
+.co-card-row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.co-cin{position:relative}
+.co .co-cin input{border-radius:8px;padding:12px 44px 12px 12px;font-size:16px;border-color:var(--line-strong)}
+.co .co-cin input:focus{border-color:var(--sage);box-shadow:0 0 0 3px var(--tint)}
+.co .co-cin input[aria-invalid="true"]{border-color:#c0392b}
+.co .co-cin-num input{padding-right:120px;letter-spacing:.04em}
+.co-cin-ic{position:absolute;right:12px;top:50%;transform:translateY(-50%);display:grid;place-items:center;color:#6b7280;pointer-events:none}
+.co-cin-ic svg{width:24px;height:18px}
+.co-cvv-help{pointer-events:auto;cursor:help}
+.co-cvv-help svg{width:20px;height:20px}
+.co-brand{position:absolute;right:46px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:800;color:var(--forest);pointer-events:none}
+.co-brand:empty{display:none}
+.co-paybtn{display:block;width:100%;margin-top:22px;min-height:48px;border:0;border-radius:10px;background:var(--cream,#24502a);color:var(--on-cream,#f4f8ef);font:inherit;font-size:17px;font-weight:700;cursor:pointer;transition:filter .2s}
+.co-paybtn:hover{filter:brightness(1.12)}
+.co-paybtn:focus-visible{outline:none;box-shadow:0 0 0 4px var(--tint)}
+.co-card-note{margin-top:14px;font-size:13.5px;color:var(--muted);line-height:1.5}
+.co-card-note b{font-weight:700;color:var(--ink)}
 .co-where{margin-top:12px;font-size:14px;color:var(--muted)}
 .co-where summary{cursor:pointer;color:var(--sage);font-weight:700;width:max-content;max-width:100%}
 .co-where ul{margin:10px 0 0;padding-left:18px;display:grid;gap:4px}
-
-/* card */
-.co-nets{list-style:none;margin:12px 0 16px;padding:0;display:flex;flex-wrap:wrap;gap:6px}
-.co-nets li{padding:4px 10px;border-radius:8px;border:1.5px solid var(--line);background:#fff;font-size:12.5px;font-weight:800;color:var(--forest);transition:opacity .2s,border-color .2s,background-color .2s}
-.co-nets.picked li{opacity:.35}
-.co-nets.picked li.on{opacity:1;border-color:var(--forest);background:var(--tint)}
-.co-cardform .co-cta{margin-top:18px}
-.co-cnum{position:relative}
-.co-cnum input{padding-right:118px;letter-spacing:.04em}
-.co-brand{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--forest)}
 
 .co-status{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 14px;border-radius:14px;background:#fff4d9;color:#6d4c06;font-size:14.5px;font-weight:700}
 .co-dot{flex:none;width:9px;height:9px;border-radius:50%;background:#e3a21a;animation:co-pulse 1.4s ease-in-out infinite}
 @keyframes co-pulse{0%,100%{box-shadow:0 0 0 0 var(--halo)}50%{box-shadow:0 0 0 7px transparent}}
 
 /* order summary */
-.co-summary{align-self:start;position:sticky;top:100px;padding:clamp(18px,2.4vw,24px);border-radius:22px;background:#fff}
+.co-summary{align-self:start;position:sticky;top:100px;padding:clamp(18px,2.4vw,24px);border-radius:18px;background:#fff;border:1px solid var(--line)}
 .co-summary summary{display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;list-style:none;font-weight:800;font-stretch:80%;font-size:19px}
 .co-summary summary::-webkit-details-marker{display:none}
 .co-summary summary b{font-size:19px}
@@ -229,14 +241,14 @@ html.co-open{overflow:hidden}
   .co-panel{border-radius:24px 24px 0 0;max-height:96%;max-height:96svh}
   .co-head{grid-template-columns:1fr auto;padding:16px 18px}
   .co-steps{grid-column:1/-1;grid-row:2;justify-content:flex-start}
-  .co-body{grid-template-columns:minmax(0,1fr);padding:18px 18px calc(24px + env(safe-area-inset-bottom,0px))}
+  .co-body,.co.co-is-pay .co-body{grid-template-columns:minmax(0,1fr);padding:18px 18px calc(24px + env(safe-area-inset-bottom,0px))}
   .co-test{margin:14px 18px 0}
-  .co-summary{position:static;order:-1;padding:14px 18px}
+  .co-summary,.co.co-is-pay .co-summary{position:static;order:-1;padding:14px 18px}
   .co-summary[open] summary{margin-bottom:4px}
 }
 /* too narrow for methods beside the pane: they sit in a row above it */
 @media (max-width:1080px){
-  .co-paybox{grid-template-columns:minmax(0,1fr)}
+  .co-paybox,.co.co-is-pay .co-paybox{grid-template-columns:minmax(0,1fr)}
   .co-methods{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
 }
 @media (max-width:560px){
