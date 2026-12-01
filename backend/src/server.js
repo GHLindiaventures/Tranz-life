@@ -23,6 +23,13 @@ async function start() {
   const app = createApp({ db, config, razorpay, codes });
 
   const server = app.listen(config.port, () => printSummary({ config, db, razorpay, codes }));
+  server.on('error', async err => {
+    console.error(err.code === 'EADDRINUSE'
+      ? `Port ${config.port} is already in use. Stop the existing server before starting a new one.`
+      : err);
+    await db.close().catch(() => {});
+    process.exit(1);
+  });
   const stop = () => server.close(async () => { await db.close(); process.exit(0); });
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);

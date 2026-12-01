@@ -11,6 +11,15 @@ import { parseEnv } from 'node:util';
 const FRONTEND = fileURLToPath(new URL('../../frontend/', import.meta.url));
 const BACKEND = fileURLToPath(new URL('../../backend/', import.meta.url));
 const VITE = fileURLToPath(new URL('../../frontend/node_modules/vite/bin/vite.js', import.meta.url));
+
+if (!existsSync(`${BACKEND}node_modules`)) {
+  console.error('Missing backend dependencies. Run `npm run backend:install` first.');
+  process.exit(1);
+}
+if (!existsSync(VITE)) {
+  console.error('Missing frontend dependencies. Run `npm run frontend:install` first.');
+  process.exit(1);
+}
 const COLOURS = { api: '\x1b[35m', web: '\x1b[36m' };
 const children = [];
 let stopping = false;
