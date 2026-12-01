@@ -33,8 +33,10 @@ async function renderOrderList(main){
 function tracking(o){
   const stage = orderStage(o);
   if (o.status !== 'paid') return `<div class="ac-note ${stage.tone}">${chip(o)}<p>${esc(stage.note)}</p></div>`;
+  const ship = o.shipment
+    ? `<p class="ac-ship">Shipped with <b>${esc(o.shipment.courier)}</b> · Tracking number <b>${esc(o.shipment.trackingNo)}</b></p>` : '';
   return `<ol class="ac-track">${trackSteps(o).map(s =>
-    `<li class="${s.done ? 'done' : ''}${s.current ? ' current' : ''}"><i aria-hidden="true"></i><b>${esc(s.label)}</b><small>${esc(dayTime(s.at))}</small></li>`).join('')}</ol>`;
+    `<li class="${s.done ? 'done' : ''}${s.current ? ' current' : ''}"><i aria-hidden="true"></i><b>${esc(s.label)}</b><small>${esc(dayTime(s.at))}</small></li>`).join('')}</ol>${ship}`;
 }
 
 async function renderOrderDetail(main, ref){

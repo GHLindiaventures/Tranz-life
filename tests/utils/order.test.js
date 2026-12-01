@@ -27,6 +27,15 @@ describe('priceOrder', () => {
     expect(() => priceOrder([{ id:'liver', qty:SHIPPING.maxQty + 1 }])).toThrow(/1 to/);
     expect(() => priceOrder([{ id:'liver', qty:1 }, { id:'liver', qty:1 }])).toThrow(/twice/);
   });
+  it('prices from the catalogue it is given (the backend’s products table, or the live catalogue)', () => {
+    const catalogue = [{ id:'inhaler', name:'Inhaler', price:299 }, { id:'sleep-gummies', name:'Sleep Gummies', price:499 }];
+    const priced = priceOrder([{ id:'sleep-gummies', qty:2 }, { id:'inhaler', qty:1 }], catalogue);
+    expect(priced.subtotal).toBe(499 * 2 + 299);
+    expect(priced.items[0]).toEqual({ id:'sleep-gummies', name:'Sleep Gummies', price:499, qty:2, total:998 });
+    // a product the catalogue does not have (hidden on the admin panel) cannot be bought
+    expect(() => priceOrder([{ id:'gummies', qty:1 }], catalogue)).toThrow(/no longer available/);
+  });
+
   it('converts rupees to paise', () => {
     expect(toPaise(598)).toBe(59800);
   });

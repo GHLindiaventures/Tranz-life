@@ -25,13 +25,19 @@ The backend (login, accounts, orders, payments, PostgreSQL database) is in its o
 
 ```bash
 npm install
-npm run dev              # http://localhost:5173 with live reload
-
 npm run backend:install  # once: the backend's own packages
-npm run backend          # the API and admin page on http://localhost:8787 (see backend/README.md)
+npm run dev              # the website on http://localhost:5173 AND the backend on http://localhost:8787
 ```
 
-Without the backend, login and checkout run in **test mode** inside the browser: the whole flow works, nothing is saved on a server and nothing is charged. To use the backend from `npm run dev`, set `VITE_PAYMENT_API=/api` in `.env`.
+`npm run dev` starts both in one terminal (lines labelled `[web]` and `[api]`; Ctrl+C stops both). The website talks
+to the backend through `/api`, so login, checkout, My Orders and the **admin panel** (http://localhost:8787/api/admin,
+or http://localhost:5173/api/admin) all use the real database. Settings are in `backend/.env` (see backend/README.md).
+
+| Command | Starts |
+|---|---|
+| `npm run dev` | The website and the backend together |
+| `npm run dev:web` | Only the website, in **test mode**: login and checkout run inside the browser, nothing is saved on a server and nothing is charged |
+| `npm run backend` | Only the backend |
 
 ## Build
 
@@ -58,9 +64,9 @@ The website and the backend each have their own settings file. Everything is opt
 
 | Variable | What it does when set |
 |---|---|
-| `VITE_PAYMENT_API` | The backend's address (e.g. `/api`). Empty means login and checkout run in test mode in the browser |
+| `VITE_PAYMENT_API` | The backend's address (e.g. `/api`). Empty means login and checkout run in test mode in the browser. `npm run dev` uses `/api` unless this is set |
 | `VITE_CONTACT_ENDPOINT` | The contact form is posted to this URL as JSON |
-| `API_PORT` | The backend port that `npm run dev` forwards `/api` to (default 8787) |
+| `PAYMENT_PORT` | The backend port that the website's dev server forwards `/api` to. `npm run dev` takes it from the backend's `PORT` (default 8787) |
 
 Anything starting with `VITE_` ends up in the public site, so never put a secret there.
 

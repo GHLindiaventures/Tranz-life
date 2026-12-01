@@ -89,6 +89,7 @@ body{background:var(--ground);min-height:100vh}
 
 /* tracking: a row of steps on wide screens, a column on phones */
 .ac-track{list-style:none;margin:4px 0 0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+.ac-ship{margin:16px 0 0;padding:10px 14px;border-radius:12px;background:rgba(140,184,106,.18);font-size:14px}
 .ac-track li{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;padding:0 4px}
 .ac-track li::before{content:"";position:absolute;top:8px;right:50%;width:100%;height:3px;background:var(--line);z-index:0}
 .ac-track li:first-child::before{display:none}

@@ -3,3 +3,6 @@
 export { OrderError, orderRef, priceOrder, REF_PATTERN, toPaise } from '../../../src/utils/order.js';
 export { checkCustomer, normalisePhone, normaliseUtr, upiUri, validEmail, validUpiId } from '../../../src/utils/payment.js';
 export { checkAddress, checkProfile, DELIVERY_STEPS } from '../../../src/utils/account.js';
+// the six products with 3D scenes on the website: copied into the products table when the server starts
+export { PRODUCTS as BUILT_IN_PRODUCTS } from '../../../src/data/products.js';
+export { SHIPPING } from '../../../src/data/shipping.js';

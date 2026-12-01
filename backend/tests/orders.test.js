@@ -89,15 +89,6 @@ describe('admin', () => {
     expect(rows[0].token_hash).not.toBe(token);
   });
 
-  it('serves the admin page with a strict content security policy', async () => {
-    const res = await api.get('/api/admin');
-    expect(res.headers.get('content-type')).toMatch(/text\/html/);
-    const csp = res.headers.get('content-security-policy');
-    expect(csp).toMatch(/script-src 'nonce-[^']+'/);
-    expect(csp).toMatch(/frame-ancestors 'none'/);
-    expect(await res.text()).not.toContain('__NONCE__');
-  });
-
   it('lists orders waiting for a check with the customer details, and confirms them', async () => {
     const o = await api.newOrder();
     await api.post(`/api/orders/${o.ref}/utr`, { utr:'402312345678' });

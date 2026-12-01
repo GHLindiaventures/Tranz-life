@@ -1,5 +1,21 @@
 // SQL for orders and what belongs to them: items, Razorpay payments and the event history.
 // Reading always returns whole orders (row + items + payments + events) in one shape, built by toOrder().
+import { likeText } from '../../lib/sql.js';
+
+// The admin panel's order tabs, as SQL conditions (constants: never built from what a browser sends)
+const ADMIN_VIEWS = {
+  all:'true',
+  awaiting_payment:"status = 'awaiting_payment'",
+  verifying:"status = 'verifying'",
+  paid:"status = 'paid'",
+  to_pack:"status = 'paid' AND delivery_step IS NULL",
+  to_ship:"status = 'paid' AND delivery_step = 'packed'",
+  shipped:"status = 'paid' AND delivery_step IN ('shipped', 'out_for_delivery')",
+  delivered:"status = 'paid' AND delivery_step = 'delivered'",
+  rejected:"status = 'rejected'",
+  cancelled:"status = 'cancelled'",
+  refund_due:"status = 'cancelled' AND paid_at IS NOT NULL AND refunded_at IS NULL"
+};
 
 function toOrder(row, items = [], payments = [], events = []){
   return {
@@ -11,6 +27,8 @@ function toOrder(row, items = [], payments = [], events = []){
     upiId:row.upi_id, razorpayOrderId:row.razorpay_order_id,
     utr:row.utr, utrSubmittedAt:row.utr_submitted_at, rejectedReason:row.rejected_reason, reviewedAt:row.reviewed_at,
     paidAt:row.paid_at, createdAt:row.created_at,
+    courier:row.courier, trackingNo:row.tracking_no, cancelledAt:row.cancelled_at, cancelReason:row.cancel_reason,
+    refundedAt:row.refunded_at, refundNote:row.refund_note, stockTaken:row.stock_taken,
     payments:payments.map(p => ({ id:p.id, method:p.method, vpa:p.vpa, rrn:p.rrn, amount:p.amount, source:p.source, at:p.created_at })),
     events:events.map(e => ({ type:e.type, detail:e.detail, at:e.created_at }))
   };
@@ -44,19 +62,47 @@ async function listCustomerOrders(db, customerId){
   return withDetails(db, await db.query('SELECT * FROM orders WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 100', [customerId]));
 }
 
-// for the admin page: one status (or 'all'), the most recently active first
-async function listOrders(db, status, limit = 300){
-  const rows = await db.query(
-    `SELECT * FROM orders WHERE ($1 = 'all' OR status = $1)
-     ORDER BY coalesce(utr_submitted_at, paid_at, created_at) DESC LIMIT $2`, [status, limit]);
-  return withDetails(db, rows);
+// ---------- the admin panel ----------
+// the WHERE clause for the order list: a tab, words to search for (order number, name, phone, email) and dates
+// (YYYY-MM-DD, as days in India)
+function adminFilter({ view = 'all', q = '', from = '', to = '' }){
+  const where = [ADMIN_VIEWS[view] || 'false'], params = [];
+  const add = (sql, value) => { params.push(value); where.push(sql.replaceAll('?', `$${params.length}`)); };
+  if (q) add('(ref ILIKE ? OR ship_name ILIKE ? OR ship_phone LIKE ? OR ship_email ILIKE ?)', likeText(q));
+  if (from) add("created_at >= (?::date)::timestamp AT TIME ZONE 'Asia/Kolkata'", from);
+  if (to) add("created_at < (?::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'", to);
+  return { where:where.join(' AND '), params };
 }
 
-async function countOrdersByStatus(db){
-  const rows = await db.query('SELECT status, count(*) AS n FROM orders GROUP BY status');
-  const counts = { awaiting_payment:0, verifying:0, paid:0, rejected:0 };
-  for (const r of rows) counts[r.status] = Number(r.n);
-  return counts;
+// one page of orders, newest first, and how many match in all
+async function searchOrders(db, filter, { limit, offset }){
+  const { where, params } = adminFilter(filter);
+  const rows = await db.query(
+    `SELECT * FROM orders WHERE ${where} ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+    [...params, limit, offset]);
+  const { n } = await db.one(`SELECT count(*) AS n FROM orders WHERE ${where}`, params);
+  return { orders:await withDetails(db, rows), total:Number(n) };
+}
+
+// how many orders each tab has
+async function countOrdersByView(db){
+  const columns = Object.entries(ADMIN_VIEWS).map(([key, cond]) => `count(*) FILTER (WHERE ${cond}) AS "${key}"`);
+  const row = await db.one(`SELECT ${columns.join(', ')} FROM orders`);
+  return Object.fromEntries(Object.keys(ADMIN_VIEWS).map(k => [k, Number(row[k])]));
+}
+
+// orders placed after `since`, newest first (the panel's new-order alert): only what the alert shows
+async function ordersPlacedSince(db, since, limit = 20){
+  const rows = await db.query(
+    'SELECT ref, ship_name, total, status, created_at FROM orders WHERE created_at > $1 ORDER BY created_at DESC LIMIT $2', [since, limit]);
+  return rows.map(r => ({ ref:r.ref, name:r.ship_name, total:r.total, status:r.status, createdAt:r.created_at }));
+}
+
+// how many orders an account has placed, and how much it has paid in all
+async function customerOrderStats(db, customerId){
+  const row = await db.one(
+    "SELECT count(*) AS orders, coalesce(sum(total) FILTER (WHERE status = 'paid'), 0) AS spent FROM orders WHERE customer_id = $1", [customerId]);
+  return { orders:Number(row.orders), spent:Number(row.spent) };
 }
 
 // unpaid Razorpay orders from the last few days, to ask Razorpay about in case a webhook never arrived
@@ -104,12 +150,29 @@ async function markPaid(db, ref, { utr = null, reviewed = false } = {}){
        reviewed_at = CASE WHEN $3 THEN now() ELSE reviewed_at END WHERE ref = $1`, [ref, utr, reviewed]);
 }
 
+// money arrived for an order that was already cancelled: it stays cancelled, and paid_at makes its refund due
+async function markPaidAfterCancel(db, ref){
+  await db.query('UPDATE orders SET paid_at = coalesce(paid_at, now()) WHERE ref = $1', [ref]);
+}
+
 async function markRejected(db, ref, reason){
   await db.query("UPDATE orders SET status = 'rejected', rejected_reason = $2, reviewed_at = now() WHERE ref = $1", [ref, reason]);
 }
 
 async function saveDeliveryStep(db, ref, step){
   await db.query('UPDATE orders SET delivery_step = $2 WHERE ref = $1', [ref, step]);
+}
+
+async function saveShipment(db, ref, { courier, trackingNo }){
+  await db.query("UPDATE orders SET delivery_step = 'shipped', courier = $2, tracking_no = $3 WHERE ref = $1", [ref, courier, trackingNo]);
+}
+
+async function markCancelled(db, ref, reason){
+  await db.query("UPDATE orders SET status = 'cancelled', cancel_reason = $2, cancelled_at = now() WHERE ref = $1", [ref, reason]);
+}
+
+async function markRefunded(db, ref, note){
+  await db.query('UPDATE orders SET refunded_at = now(), refund_note = $2 WHERE ref = $1', [ref, note]);
 }
 
 // returns true when the payment is new (false when this Razorpay payment was already recorded)
@@ -126,6 +189,7 @@ async function addEvent(db, ref, type, detail = {}){
 }
 
 export {
-  getOrder, getOrderByRazorpayId, listCustomerOrders, listOrders, countOrdersByStatus, recentUnpaidRazorpayOrders,
-  utrInUse, utrRejectedBefore, insertOrder, lockOrderStatus, saveUtr, markPaid, markRejected, saveDeliveryStep, addPayment, addEvent
+  ADMIN_VIEWS, getOrder, getOrderByRazorpayId, listCustomerOrders, searchOrders, countOrdersByView, ordersPlacedSince,
+  customerOrderStats, recentUnpaidRazorpayOrders, utrInUse, utrRejectedBefore, insertOrder, lockOrderStatus, saveUtr,
+  markPaid, markPaidAfterCancel, markRejected, saveDeliveryStep, saveShipment, markCancelled, markRefunded, addPayment, addEvent
 };

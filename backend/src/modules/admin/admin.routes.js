@@ -1,72 +1,78 @@
-// The admin page and what it calls (password: ADMIN_PASSWORD).
-//   GET  /api/admin                          the admin page
-//   POST /api/admin/login                    { password } -> { token, expiresAt }
+// The admin panel: its page and files, signing in, the staff member's own account, the Team page, and (behind the
+// sign-in) the routes of each area: reports.routes.js, orders.admin.routes.js, products.admin.routes.js and
+// customers.admin.routes.js.
+//   GET  /api/admin                      the panel (one page; its scripts and styles come from /api/admin/assets/)
+//   GET  /api/admin/assets/:file
+//   POST /api/admin/login                { email, password } -> { token, expiresAt, admin }   (email empty: the first owner)
 //   POST /api/admin/logout
-//   GET  /api/admin/orders?status=…          verifying | awaiting_payment | paid | rejected | all -> { orders, counts }
-//   POST /api/admin/orders/:ref/confirm      { utr? }   (utr is needed when the customer never sent one)
-//   POST /api/admin/orders/:ref/reject       { reason } (shown to the customer)
-//   POST /api/admin/orders/:ref/delivery     { step: packed | shipped | out_for_delivery | delivered }
-import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+//   GET  /api/admin/me                   -> { admin }
+//   POST /api/admin/me/password          { current, next }
+//   GET  /api/admin/team                 -> { team }                                                    (owner)
+//   POST /api/admin/team                 { name, email, role, password } -> { admin }                   (owner)
+//   POST /api/admin/team/:id             { name?, email?, role?, active?, password? } -> { admin }      (owner)
+import { readdirSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { Router } from 'express';
-import { badRequest, unauthorized, unavailable } from '../../lib/errors.js';
-import { rateLimit, sameSecret } from '../../lib/http.js';
-import { requireAdmin } from '../auth/auth.middleware.js';
-import { endSession, startSession } from '../auth/sessions.js';
+import { notFound } from '../../lib/errors.js';
+import { rateLimit } from '../../lib/http.js';
+import { requireAdmin, requireOwner } from '../auth/auth.middleware.js';
+import { endSession } from '../auth/sessions.js';
+import { customersAdminRoutes } from '../customers/customers.admin.routes.js';
+import { ordersAdminRoutes } from '../orders/orders.admin.routes.js';
+import { productsAdminRoutes } from '../products/products.admin.routes.js';
+import { reportsRoutes } from '../reports/reports.routes.js';
 
-const STATUSES = ['awaiting_payment', 'verifying', 'paid', 'rejected', 'all'];
-const PAGE = readFileSync(new URL('./admin.html', import.meta.url), 'utf8');
+const PANEL = new URL('./panel/', import.meta.url);
+const TYPES = { js:'text/javascript; charset=utf-8', css:'text/css; charset=utf-8', svg:'image/svg+xml' };
+const ASSET_NAME = /^[a-z0-9-]+\.(js|css|svg)$/;
+// the panel's files, listed once at start: only these names are ever read from disk
+const ASSETS = new Set(readdirSync(new URL('assets/', PANEL)).filter(f => ASSET_NAME.test(f)));
+// the page runs only its own files and talks only to this server
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; "
+  + "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-// the page, locked down: only its own inline script and styles (nonce), and calls back to this server
-function sendPage(res){
-  const nonce = randomBytes(16).toString('base64');
-  res.set({
-    'Content-Type':'text/html; charset=utf-8', 'X-Frame-Options':'DENY',
-    'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
-  });
-  res.send(PAGE.replaceAll('__NONCE__', nonce));
+async function sendPage(res){
+  res.set({ 'Content-Type':'text/html; charset=utf-8', 'Content-Security-Policy':CSP, 'X-Frame-Options':'DENY', 'X-Robots-Tag':'noindex, nofollow' });
+  res.send(await readFile(new URL('index.html', PANEL), 'utf8'));
 }
 
-function adminRoutes({ db, orders, adminPassword, log = console }){
+// a panel file; no-cache lets the browser keep it but ask whether it changed (the answer is a quick 304)
+async function sendAsset(req, res){
+  const name = req.params.file;
+  if (!ASSETS.has(name)) throw notFound();
+  res.set({ 'Content-Type':TYPES[name.split('.').pop()], 'Cache-Control':'no-cache' });
+  res.send(await readFile(new URL(`assets/${name}`, PANEL)));
+}
+
+function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports }){
   const r = Router();
   const limitLogin = rateLimit(10, 15 * 60e3, 'Too many sign-in attempts. Wait 15 minutes and try again.');
-  const signedIn = requireAdmin(db);
 
   r.get('/admin', (req, res) => sendPage(res));
-
+  r.get('/admin/assets/:file', sendAsset);
   r.post('/admin/login', async (req, res) => {
-    if (!adminPassword) throw unavailable('The admin page is not set up: set ADMIN_PASSWORD on the server.');
     limitLogin(req.ip);
-    if (!sameSecret(req.body.password ?? '', adminPassword)){
-      log.warn(`[admin] wrong password from ${req.ip}`);
-      throw unauthorized('Wrong password.');
-    }
-    const { token, maxAgeMs } = await startSession(db, 'admin');
-    res.json({ token, expiresAt:Date.now() + maxAgeMs });
+    res.json(await admins.signIn(req.body.email, req.body.password));
   });
 
-  r.post('/admin/logout', signedIn, async (req, res) => {
+  // everything below needs a signed-in staff member (req.admin)
+  const panel = Router();
+  panel.use(requireAdmin(db));
+  panel.post('/logout', async (req, res) => {
     await endSession(db, req.adminToken);
     res.json({ ok:true });
   });
-
-  r.get('/admin/orders', signedIn, async (req, res) => {
-    const status = req.query.status || 'verifying';
-    if (!STATUSES.includes(status)) throw badRequest('Unknown status.');
-    res.json(await orders.listForAdmin(status));
+  panel.get('/me', (req, res) => res.json({ admin:req.admin }));
+  panel.post('/me/password', async (req, res) => {
+    res.json(await admins.changeOwnPassword(req.admin, req.body.current, req.body.next, req.adminToken));
   });
-
-  r.post('/admin/orders/:ref/confirm', signedIn, async (req, res) => {
-    res.json(await orders.confirmPayment(req.params.ref, req.body.utr));
+  panel.get('/team', requireOwner, async (req, res) => res.json({ team:await admins.team() }));
+  panel.post('/team', requireOwner, async (req, res) => res.status(201).json({ admin:await admins.addStaff(req.body) }));
+  panel.post('/team/:id', requireOwner, async (req, res) => {
+    res.json({ admin:await admins.updateStaff(req.admin, req.params.id, req.body, req.adminToken) });
   });
-
-  r.post('/admin/orders/:ref/reject', signedIn, async (req, res) => {
-    res.json(await orders.rejectPayment(req.params.ref, req.body.reason));
-  });
-
-  r.post('/admin/orders/:ref/delivery', signedIn, async (req, res) => {
-    res.json(await orders.moveDelivery(req.params.ref, String(req.body.step ?? '')));
-  });
+  panel.use(reportsRoutes({ reports }), ordersAdminRoutes({ orderAdmin }), productsAdminRoutes({ products }), customersAdminRoutes({ customerAdmin }));
+  r.use('/admin', panel);
 
   return r;
 }

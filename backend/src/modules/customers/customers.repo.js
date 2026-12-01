@@ -1,5 +1,6 @@
 // SQL for customers and their address books. Each function takes `db` (the database or a transaction) first, runs one
 // small query, and returns plain objects in the shape the API uses (camelCase).
+import { likeText } from '../../lib/sql.js';
 
 // phone and loginEmail are how the customer logs in (either can be null, not both); email is their contact email
 const toCustomer = r => r && ({
@@ -88,7 +89,33 @@ async function findSameAddress(db, customerId, { address, pincode }){
     [customerId, address, pincode]));
 }
 
+// ---------- the admin panel ----------
+// a customer with their order count, what they have paid in all and when they last ordered
+const WITH_ORDERS = `
+  SELECT c.*, count(o.ref) AS orders, coalesce(sum(o.total) FILTER (WHERE o.status = 'paid'), 0) AS spent,
+    max(o.created_at) AS last_order_at
+  FROM customers c LEFT JOIN orders o ON o.customer_id = c.id`;
+const toAdminCustomer = r => r && ({
+  ...toCustomer(r), lastLoginAt:r.last_login_at, orders:Number(r.orders), spent:Number(r.spent), lastOrderAt:r.last_order_at
+});
+
+// one page of customers, newest first, searched by name, mobile number or email; and how many match in all
+async function searchCustomers(db, { q = '' }, { limit, offset }){
+  const where = q ? 'WHERE c.name ILIKE $1 OR c.phone LIKE $1 OR c.email ILIKE $1 OR c.login_email ILIKE $1' : '';
+  const params = q ? [likeText(q)] : [];
+  const rows = await db.query(
+    `${WITH_ORDERS} ${where} GROUP BY c.id ORDER BY c.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+    [...params, limit, offset]);
+  const { n } = await db.one(`SELECT count(*) AS n FROM customers c ${where}`, params);
+  return { customers:rows.map(toAdminCustomer), total:Number(n) };
+}
+
+async function getCustomerForAdmin(db, id){
+  return toAdminCustomer(await db.one(`${WITH_ORDERS} WHERE c.id = $1 GROUP BY c.id`, [id]));
+}
+
 export {
   findCustomerById, findCustomerByPhone, findCustomerByLoginEmail, findOrCreateCustomer, recordLogin, updateProfile,
-  listAddresses, countAddresses, insertAddress, updateAddress, deleteAddress, setDefaultAddress, findSameAddress
+  listAddresses, countAddresses, insertAddress, updateAddress, deleteAddress, setDefaultAddress, findSameAddress,
+  searchCustomers, getCustomerForAdmin
 };

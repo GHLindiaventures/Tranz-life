@@ -12,11 +12,11 @@ import paytmLogo from '../../assets/payment/paytm.svg';
 import phonepeLogo from '../../assets/payment/phonepe.svg';
 import upiLogo from '../../assets/payment/upi.svg';
 import { toast } from '../../components/toast.js';
-import { PRODUCTS } from '../../data/products.js';
 import { SHIPPING, STATES } from '../../data/shipping.js';
 import { $, $$ } from '../../utils/dom.js';
 import { inr } from '../../utils/format.js';
 import { priceOrder } from '../../utils/order.js';
+import { canBuy, findProduct, shopProducts } from '../products/catalogue.js';
 import { cardBrand, checkCustomer, formatCardNumber, formatExpiry, luhn, normaliseUtr, parseExpiry, validCvv } from '../../utils/payment.js';
 import { currentUser } from '../account/account-state.js';
 import { initCheckoutAccount, recordOrder } from './checkout-account.js';
@@ -293,14 +293,17 @@ function changeQty(id, d){
   if (busy || view === 'done') return;
   const line = lines.find(l => l.id === id); if (!line) return;
   const n = line.qty + d;
-  if (n > SHIPPING.maxQty) return toast(`You can order up to ${SHIPPING.maxQty} of each product`);
+  if (n > canBuy(id)){
+    const left = canBuy(id);
+    return toast(left < SHIPPING.maxQty ? `Only ${left} of ${findProduct(id)?.name || 'this product'} left` : `You can order up to ${SHIPPING.maxQty} of each product`);
+  }
   if (n < 1 && lines.length === 1) return; // an order needs a product (the button is disabled too)
   const next = n < 1 ? lines.filter(l => l.id !== id) : lines.map(l => l.id === id ? { ...l, qty:n } : l);
   let priced;
-  try { priced = priceOrder(next); } catch(err){ return toast(err.message); }
+  try { priced = priceOrder(next, shopProducts()); } catch(err){ return toast(err.message); }
   lines = next;
   renderSummary(priced, { id, d });
-  const name = PRODUCTS.find(p => p.id === id)?.name || 'The product';
+  const name = findProduct(id)?.name || 'The product';
   $('[data-sum-live]', box).textContent = `${n < 1 ? `${name} removed.` : `${name}: ${n}.`} Total ${inr(priced.total)}.`;
   document.dispatchEvent(new CustomEvent('tl:qty', { detail:{ id, qty:Math.max(0, n) } }));
   if (view === 'pay') queueReorder();
@@ -564,6 +567,7 @@ function startPolling(st){
     try { s = await gw.status(order); } catch(err){ return; }
     if (s.status === 'paid'){ stopPolling(); renderDone({ ...st, status:'paid', utr:s.utr || st.utr, paymentId:s.paymentId || st.paymentId }); toast('Payment confirmed. Thank you!'); }
     else if (s.status === 'rejected'){ stopPolling(); rejected(s); }
+    else if (s.status === 'cancelled'){ stopPolling(); toast('This order was cancelled by TranzLife. Please contact us with your order number.'); }
   };
   poll = setInterval(pollCheck, st.status === 'processing' ? PROCESSING_POLL_MS : POLL_MS);
 }
@@ -658,7 +662,7 @@ function build(){
 // opens the checkout for the given bag lines [{ id, qty }]; returns a message if the bag cannot be checked out
 function openCheckout(bagLines){
   let priced;
-  try { priced = priceOrder(bagLines); } catch(err){ return err.message; }
+  try { priced = priceOrder(bagLines, shopProducts()); } catch(err){ return err.message; }
   if (!box) build();
   stopQr(); cancelReorder();
   lines = bagLines.map(l => ({ ...l })); order = null; payRun++; stopPolling();

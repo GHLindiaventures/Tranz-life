@@ -158,3 +158,28 @@ describe('admin page', () => {
     expect(list.orders[0]).toMatchObject({ ref:o.ref, status:'paid', payment:{ id:p.id, rrn:p.acquirer_data.rrn, source:'check' } });
   });
 });
+
+describe('stock and cancelled orders', () => {
+  it('takes the units off the stock when Razorpay reports the payment', async () => {
+    const token = await api.adminToken();
+    await api.post('/api/admin/products/inhaler/stock', { mode:'count', qty:10 }, bearer(token));
+    const o = await api.newOrder([{ id:'inhaler', qty:2 }]);
+    const p = rz.pay(o.razorpay.orderId);
+    await webhook('payment.captured', p);
+    await webhook('payment.captured', p); // a repeat takes nothing more
+    const product = await (await api.get('/api/admin/products/inhaler', bearer(token))).json();
+    expect(product).toMatchObject({ stock:8, held:0, available:8 });
+  });
+
+  it('records a payment for a cancelled order for a refund, without reopening the order', async () => {
+    const token = await api.adminToken();
+    const o = await api.newOrder();
+    await api.post(`/api/admin/orders/${o.ref}/cancel`, { reason:'Changed their mind' }, bearer(token));
+    await webhook('payment.captured', rz.pay(o.razorpay.orderId));
+    const order = await (await api.get(`/api/admin/orders/${o.ref}`, bearer(token))).json();
+    expect(order).toMatchObject({ status:'cancelled', refundDue:true, payment:{ source:'webhook' } });
+    expect(order.history.at(-1).type).toBe('paid_after_cancel');
+    const due = await (await api.get('/api/admin/orders?status=refund_due', bearer(token))).json();
+    expect(due.orders.map(x => x.ref)).toEqual([o.ref]);
+  });
+});
