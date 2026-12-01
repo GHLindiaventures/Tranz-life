@@ -218,17 +218,22 @@ If a setting is wrong (a Twilio SID that is not `AC…`, only one of the two Raz
 
 ## Going live
 
-Two things are needed: a **PostgreSQL database** and a **host for this backend**. The website then forwards `/api` to the backend, so the login cookie stays on the website's own domain.
+The backend runs on Vercel next to the website: `api/index.js` (repo root) runs this API as a Vercel Function (`src/serverless.js`), and `vercel.json` sends every `/api` request to it, so the login cookie stays on the website's own domain. The only thing it needs is a **PostgreSQL database**. Until `DATABASE_URL` is set, every `/api` request answers 503 and the site shows its built-in catalogue without login.
 
-1. **Database:** create a free Postgres at [Neon](https://neon.tech), in the region closest to India that it offers. Copy its connection string into `DATABASE_URL`. The tables are created the first time the backend starts (or run `npm run migrate`).
-2. **Backend host:** any Node host that keeps a server running, such as [Render](https://render.com) or [Railway](https://railway.app). New web service from the GitHub repo, root directory `backend`, build command `npm install`, start command `npm start`, and the settings above as environment variables, with `TRUST_PROXY=true`. Pick a plan that does not sleep: a sleeping free server makes the first login take 30 seconds or more.
-3. **Website:** on Vercel, add the environment variable `VITE_PAYMENT_API=/api`, and a `vercel.json` in the project folder that forwards the API:
-   ```json
-   { "rewrites": [{ "source": "/api/:path*", "destination": "https://YOUR-BACKEND-ADDRESS/api/:path*" }] }
+1. **Database:** Vercel → the `tranz-life` project → **Storage** → **Create Database** → **Neon**, region **Singapore** (the functions run in Singapore, `regions` in `vercel.json`; pick the same region), and connect it to the project for Production and Preview. That sets `DATABASE_URL` for you. (Or create it at [Neon](https://neon.tech) yourself and add `DATABASE_URL` by hand; use the **pooled** connection string.) The tables are created on the first request.
+2. **Settings:** Vercel → Settings → **Environment Variables**: the settings above (copy them from `backend/.env`, never `OTP_TEST_MODE=true`). `TRUST_PROXY` is not needed there.
+3. **Deploy again** (push to `develop`, or Redeploy in Vercel), so the functions see the new variables.
+4. **Same data as this computer:** stop `npm run dev`, then, in `backend/`, with the live connection string (Vercel → Storage → the database → `.env.local` tab):
+   ```bash
+   TARGET_DATABASE_URL="<live connection string>" npm run copy-data          # shows what would be copied
+   TARGET_DATABASE_URL="<live connection string>" npm run copy-data -- --yes # copies it
    ```
-   Then deploy the website again.
-4. **Razorpay webhook:** `https://<your site>/api/webhooks/razorpay` (see the main README, Payments).
-5. Check `https://<your site>/api/health`. It should say `"database":"postgres"` and `"login":"twilio"`.
+   It **replaces** the live data (products, prices, stock, photos, staff, customers, orders, enquiries) with this computer's, so do it before the live shop takes real orders. Logins are not copied: everyone signs in again.
+
+5. **Razorpay webhook:** `https://<your site>/api/webhooks/razorpay` (see the main README, Payments).
+6. Check `https://<your site>/api/health`. It should say `"database":"postgres"` and `"login":"twilio"`.
+
+A host that keeps a server running ([Render](https://render.com), [Railway](https://railway.app)) works too: root directory `backend`, start command `npm start`, `TRUST_PROXY=true`, and in `vercel.json` replace the `/api/:path*` rewrite's destination with `https://YOUR-BACKEND-ADDRESS/api/:path*`.
 
 ## What you do manually
 

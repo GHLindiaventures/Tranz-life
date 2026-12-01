@@ -1,8 +1,17 @@
 {
   "cleanUrls": true,
-  "installCommand": "npm --prefix frontend install",
+  "installCommand": "npm --prefix frontend install && npm --prefix backend install",
   "buildCommand": "npm --prefix frontend run build",
   "outputDirectory": "frontend/dist",
+  "regions": [
+    "sin1"
+  ],
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 30,
+      "includeFiles": "{backend/src/db/migrations/**,frontend/admin.html,frontend/src/admin/**}"
+    }
+  },
   "headers": [
     {
       "source": "/assets/(.*)",
@@ -25,6 +34,18 @@
   ],
   "rewrites": [
     {
+      "source": "/api/admin",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/api/admin/",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api"
+    },
+    {
       "source": "/admin/assets/:path*",
       "destination": "/assets/:path*"
     },
@@ -38,18 +59,6 @@
     },
     {
       "source": "/admin/:path*",
-      "destination": "/admin.html"
-    },
-    {
-      "source": "/api/admin",
-      "destination": "/admin.html"
-    },
-    {
-      "source": "/api/admin/",
-      "destination": "/admin.html"
-    },
-    {
-      "source": "/api/admin/:path*",
       "destination": "/admin.html"
     },
     {

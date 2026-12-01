@@ -4,7 +4,7 @@ All deployment configurations and multi-service orchestration scripts live in `d
 
 ## Structure
 
-- `vercel.json` (repo root) — Vercel headers, clean URLs, `/admin` & `/api/admin` rewrites, and `frontend/` build settings (`npm --prefix frontend run build` → `frontend/dist`).
+- `vercel.json` (repo root) — Vercel headers, clean URLs, `/admin` rewrites, `frontend/` build settings (`npm --prefix frontend run build` → `frontend/dist`), and `/api/*` → the backend as a Vercel Function (`api/index.js`, needs `DATABASE_URL`; see backend/README.md → Going live).
 - `deployments/scripts/deploy-vercel.mjs` — Builds `frontend/`, prepares `.vercel/output` with all rewrites, and deploys to Vercel (`npm run deploy`).
 - `deployments/scripts/dev.mjs` — Starts `backend/` API (`--watch`) and `frontend/` Vite dev server together (`npm run dev`).
 - `deployments/scripts/start.mjs` — Builds `frontend/` and runs the unified Express server serving both `frontend/dist` and `/api` (`npm start`).
