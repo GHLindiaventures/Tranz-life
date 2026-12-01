@@ -35,11 +35,11 @@
   "rewrites": [
     {
       "source": "/api/admin",
-      "destination": "/admin.html"
+      "destination": "/admin"
     },
     {
       "source": "/api/admin/",
-      "destination": "/admin.html"
+      "destination": "/admin"
     },
     {
       "source": "/api/:path*",
@@ -50,28 +50,8 @@
       "destination": "/assets/:path*"
     },
     {
-      "source": "/admin",
-      "destination": "/admin.html"
-    },
-    {
-      "source": "/admin/",
-      "destination": "/admin.html"
-    },
-    {
       "source": "/admin/:path*",
-      "destination": "/admin.html"
-    },
-    {
-      "source": "/products",
-      "destination": "/products.html"
-    },
-    {
-      "source": "/product-details",
-      "destination": "/product-details.html"
-    },
-    {
-      "source": "/account",
-      "destination": "/account.html"
+      "destination": "/admin"
     }
   ]
 }
