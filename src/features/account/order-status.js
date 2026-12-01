@@ -10,7 +10,16 @@ const TRACK = [
 
 // { label, tone, note } for the order's current state. tone: wait | ok | done | bad (the colour of its dot)
 function orderStage(o){
-  if (o.status === 'cancelled') return { label:'Cancelled', tone:'bad', note:o.cancelReason || 'This order was cancelled. If you paid for it, the money is refunded to you.' };
+  if (o.status === 'cancelled'){
+    const when = o.cancelledAt ? `Cancelled on ${dayDateTime(o.cancelledAt)}. ` : '';
+    const refund = o.refund
+      ? `Refund completed on ${dayDateTime(o.refund.at)}${o.refund.note ? ` (${o.refund.note})` : ''}.`
+      : o.payment?.paidAt
+        ? 'Your refund is being processed to your original payment method.'
+        : 'This order was cancelled before payment.';
+    const reason = o.cancelReason ? `${o.cancelReason} ` : '';
+    return { label:'Cancelled', tone:'bad', note:`${when}${reason}${refund}`.trim() };
+  }
   if (o.status === 'rejected') return { label:'Payment not found', tone:'bad', note:o.rejectedReason || 'We could not find this payment. Please contact us with your order number.' };
   if (o.status === 'awaiting_payment') return { label:'Payment pending', tone:'wait', note:'We have not received the payment for this order yet.' };
   if (o.status === 'verifying') return { label:'Verifying payment', tone:'wait', note:"We're matching your UPI reference with our bank account. This usually takes a few hours." };
@@ -28,5 +37,6 @@ function trackSteps(o){
 
 const day = iso => iso ? new Date(iso).toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' }) : '';
 const dayTime = iso => iso ? new Date(iso).toLocaleString('en-IN', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }) : '';
+const dayDateTime = iso => iso ? new Date(iso).toLocaleString('en-IN', { day:'numeric', month:'short', year:'numeric', hour:'numeric', minute:'2-digit' }) : '';
 
-export { orderStage, trackSteps, day, dayTime };
+export { orderStage, trackSteps, day, dayTime, dayDateTime };

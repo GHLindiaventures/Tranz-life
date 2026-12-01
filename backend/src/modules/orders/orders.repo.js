@@ -1,6 +1,7 @@
 // SQL for orders and what belongs to them: items, Razorpay payments and the event history.
 // Reading always returns whole orders (row + items + payments + events) in one shape, built by toOrder().
 import { likeText } from '../../lib/sql.js';
+import { findOrderReviews, toOrderReview } from '../products/reviews.repo.js';
 
 // The admin panel's order tabs, as SQL conditions (constants: never built from what a browser sends)
 const ADMIN_VIEWS = {
@@ -17,7 +18,7 @@ const ADMIN_VIEWS = {
   refund_due:"status = 'cancelled' AND paid_at IS NOT NULL AND refunded_at IS NULL"
 };
 
-function toOrder(row, items = [], payments = [], events = []){
+function toOrder(row, items = [], payments = [], events = [], reviews = []){
   return {
     ref:row.ref, customerId:row.customer_id, status:row.status, deliveryStep:row.delivery_step,
     customer:{ name:row.ship_name, phone:row.ship_phone, email:row.ship_email, address:row.ship_address,
@@ -30,21 +31,29 @@ function toOrder(row, items = [], payments = [], events = []){
     courier:row.courier, trackingNo:row.tracking_no, cancelledAt:row.cancelled_at, cancelReason:row.cancel_reason,
     refundedAt:row.refunded_at, refundNote:row.refund_note, stockTaken:row.stock_taken,
     payments:payments.map(p => ({ id:p.id, method:p.method, vpa:p.vpa, rrn:p.rrn, amount:p.amount, source:p.source, at:p.created_at })),
-    events:events.map(e => ({ type:e.type, detail:e.detail, at:e.created_at }))
+    events:events.map(e => ({ type:e.type, detail:e.detail, at:e.created_at })),
+    reviews:reviews.map(toOrderReview),
+    orderReview:row.order_rating ? { rating:row.order_rating, comment:row.order_review, at:row.order_reviewed_at } : null
   };
 }
 
-// loads the items, payments and events for many order rows at once (three queries, however many orders)
+// loads the items, payments, events and reviews for many order rows at once
 async function withDetails(db, rows){
   if (!rows.length) return [];
   const refs = rows.map(r => r.ref);
-  const [items, payments, events] = await Promise.all([
+  const [items, payments, events, reviews] = await Promise.all([
     db.query('SELECT * FROM order_items WHERE order_ref = ANY($1) ORDER BY product_id', [refs]),
     db.query('SELECT * FROM payments WHERE order_ref = ANY($1) ORDER BY created_at', [refs]),
-    db.query('SELECT * FROM order_events WHERE order_ref = ANY($1) ORDER BY id', [refs])
+    db.query('SELECT * FROM order_events WHERE order_ref = ANY($1) ORDER BY id', [refs]),
+    findOrderReviews(db, rows)
   ]);
   const of = (list, ref) => list.filter(x => x.order_ref === ref);
-  return rows.map(r => toOrder(r, of(items, r.ref), of(payments, r.ref), of(events, r.ref)));
+  return rows.map(r => {
+    const orderItems = of(items, r.ref);
+    const pids = new Set(orderItems.map(i => i.product_id));
+    const orderRevs = reviews.filter(x => x.customer_id === r.customer_id && pids.has(x.product_id));
+    return toOrder(r, orderItems, of(payments, r.ref), of(events, r.ref), orderRevs);
+  });
 }
 
 // ---------- reading ----------
@@ -60,6 +69,33 @@ async function getOrderByRazorpayId(db, razorpayOrderId){
 
 async function listCustomerOrders(db, customerId){
   return withDetails(db, await db.query('SELECT * FROM orders WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 100', [customerId]));
+}
+
+async function listCustomerNotifications(db, customerId, limit = 60){
+  const rows = await db.query(
+    `SELECT e.id, e.order_ref, e.type, e.detail, e.created_at, o.total, o.courier, o.tracking_no,
+       (e.id > c.notifications_read_id) AS unread
+     FROM order_events e
+     JOIN orders o ON o.ref = e.order_ref
+     JOIN customers c ON c.id = o.customer_id
+     WHERE o.customer_id = $1 AND e.type <> 'note'
+     ORDER BY e.id DESC
+     LIMIT $2`,
+    [customerId, limit]);
+  return rows.map(r => ({
+    id: Number(r.id), orderRef: r.order_ref, type: r.type, detail: r.detail || {}, createdAt: r.created_at,
+    total: r.total, courier: r.courier, trackingNo: r.tracking_no, unread: r.unread
+  }));
+}
+
+async function markNotificationsRead(db, customerId){
+  await db.query(
+    `UPDATE customers SET notifications_read_id = GREATEST(
+       notifications_read_id,
+       coalesce((SELECT max(e.id) FROM order_events e JOIN orders o ON o.ref = e.order_ref
+                 WHERE o.customer_id = $1 AND e.type <> 'note'), 0)
+     ) WHERE id = $1`,
+    [customerId]);
 }
 
 // ---------- the admin panel ----------
@@ -140,6 +176,11 @@ async function lockOrderStatus(db, ref){
   return (await db.one('SELECT status FROM orders WHERE ref = $1 FOR UPDATE', [ref]))?.status ?? null;
 }
 
+async function lockOrderForCancel(db, ref){
+  const r = await db.one('SELECT customer_id, status, delivery_step, total FROM orders WHERE ref = $1 FOR UPDATE', [ref]);
+  return r && { customerId:r.customer_id, status:r.status, deliveryStep:r.delivery_step, total:r.total };
+}
+
 async function saveUtr(db, ref, utr){
   await db.query("UPDATE orders SET status = 'verifying', utr = $2, utr_submitted_at = now(), rejected_reason = NULL WHERE ref = $1", [ref, utr]);
 }
@@ -175,6 +216,13 @@ async function markRefunded(db, ref, note){
   await db.query('UPDATE orders SET refunded_at = now(), refund_note = $2 WHERE ref = $1', [ref, note]);
 }
 
+async function saveOrderFeedback(db, ref, { rating, comment }){
+  const r = await db.one(
+    'UPDATE orders SET order_rating = $2, order_review = $3, order_reviewed_at = now() WHERE ref = $1 RETURNING order_rating, order_review, order_reviewed_at',
+    [ref, rating, comment]);
+  return r && { rating:r.order_rating, comment:r.order_review, at:r.order_reviewed_at };
+}
+
 // returns true when the payment is new (false when this Razorpay payment was already recorded)
 async function addPayment(db, ref, p, source){
   const row = await db.one(
@@ -189,7 +237,8 @@ async function addEvent(db, ref, type, detail = {}){
 }
 
 export {
-  ADMIN_VIEWS, getOrder, getOrderByRazorpayId, listCustomerOrders, searchOrders, countOrdersByView, ordersPlacedSince,
-  customerOrderStats, recentUnpaidRazorpayOrders, utrInUse, utrRejectedBefore, insertOrder, lockOrderStatus, saveUtr,
-  markPaid, markPaidAfterCancel, markRejected, saveDeliveryStep, saveShipment, markCancelled, markRefunded, addPayment, addEvent
+  ADMIN_VIEWS, getOrder, getOrderByRazorpayId, listCustomerOrders, listCustomerNotifications, markNotificationsRead,
+  searchOrders, countOrdersByView, ordersPlacedSince, customerOrderStats, recentUnpaidRazorpayOrders, utrInUse,
+  utrRejectedBefore, insertOrder, lockOrderStatus, lockOrderForCancel, saveUtr, markPaid, markPaidAfterCancel,
+  markRejected, saveDeliveryStep, saveShipment, markCancelled, markRefunded, saveOrderFeedback, addPayment, addEvent
 };

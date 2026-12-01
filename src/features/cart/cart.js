@@ -12,6 +12,26 @@ import { $ } from '../../utils/dom.js';
 import { inr } from '../../utils/format.js';
 import { esc } from '../../utils/html.js';
 
+const CART_KEY = 'tl.cart';
+
+function saveCart(){
+  try {
+    if (cart.size) localStorage.setItem(CART_KEY, JSON.stringify([...cart]));
+    else localStorage.removeItem(CART_KEY);
+  } catch(e){}
+}
+
+function loadSavedCart(){
+  try {
+    const raw = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
+    if (!Array.isArray(raw)) return;
+    for (const entry of raw){
+      const [id, qty] = Array.isArray(entry) ? entry : [];
+      if (typeof id === 'string' && Number.isInteger(qty) && qty > 0) cart.set(id, qty);
+    }
+  } catch(e){}
+}
+
 // the message when the bag already has as many of a product as can be bought (the per-order limit, or the stock left)
 function tooMany(p){
   const n = canBuy(p.id);
@@ -20,9 +40,10 @@ function tooMany(p){
 
 // redraws the bag drawer, the bag count and the mini bag bar (addedId: the product just added)
 function renderCart(addedId){
+  saveCart();
   const list = $('#dList'); let total = 0, count = 0;
   if (!cart.size){ list.innerHTML = '<p class="d-empty">Your bag is empty. Add a product to get started.</p>'; }
-  else list.innerHTML = [...cart].map(([id, q]) => { const p = findProduct(id); if (!p){ cart.delete(id); return ''; } total += p.price*q; count += q;
+  else list.innerHTML = [...cart].map(([id, q]) => { const p = findProduct(id); if (!p) return ''; total += p.price*q; count += q;
     return `<div class="d-item">${thumbs[id] ? `<img src="${esc(thumbs[id])}" alt="">` : '<div></div>'}<div><b>${esc(p.name)}</b><small>${inr(p.price)}</small></div><div class="qty"><button data-id="${id}" data-d="-1" aria-label="Remove one">−</button>${q}<button data-id="${id}" data-d="1" aria-label="Add one">+</button></div></div>`; }).join('');
   $('#dTotal').textContent = inr(total);
   const c = $('#bagCount'); c.textContent = count; c.classList.toggle('has', count > 0);
@@ -64,18 +85,31 @@ function openBag(open){
 // Checking out needs a login: the order belongs to the customer's account and goes to their address. A logged-out
 // customer is asked to log in first, then the checkout opens; closing the login window leaves the bag as it was.
 const LOGIN_REASON = 'Log in to check out. Your order is saved in your account, delivered to your address, and you can follow it in My Orders.';
-async function startCheckout(){
-  if (!cart.size) return toast('Your bag is empty');
+async function beginCheckout(bagLines, { temporary = false, deniedToast = '' } = {}){
+  if (!bagLines?.length) return false;
   openBag(false);
   await ready;
-  if (!currentUser() && !loginMode()) return toast('Checkout is not available right now. Please try again later.');
-  if (!await requireLogin(LOGIN_REASON)) return toast('Log in to check out. Your bag is saved.');
-  const problem = openCheckout([...cart].map(([id, qty]) => ({ id, qty })));
-  if (problem) toast(problem);
+  if (!currentUser() && !loginMode()){
+    toast('Checkout is not available right now. Please try again later.');
+    return false;
+  }
+  if (!await requireLogin(LOGIN_REASON)){
+    if (deniedToast) toast(deniedToast);
+    return false;
+  }
+  const problem = openCheckout(bagLines, { temporary });
+  if (problem){ toast(problem); return false; }
+  return true;
 }
 
-// wires the bag drawer, quantity buttons and checkout (features/checkout); a placed order empties the bag
+async function startCheckout(){
+  if (!cart.size) return toast('Your bag is empty');
+  await beginCheckout([...cart].map(([id, qty]) => ({ id, qty })), { deniedToast:'Log in to check out. Your bag is saved.' });
+}
+
+// wires the bag drawer, quantity buttons and checkout (features/checkout); a placed order empties the bag unless it was a temporary Buy Again checkout
 function initCart(){
+  loadSavedCart();
   document.addEventListener('click', e => {
     const a = e.target.closest('.add, .mini-add'); if (a && a.dataset.id) addToCart(a.dataset.id, a);
     const q = e.target.closest('.qty button');
@@ -87,9 +121,13 @@ function initCart(){
   document.addEventListener('keydown', e => { if (e.key === 'Escape') openBag(false); });
   $('#checkout').addEventListener('click', startCheckout);
   initMiniBag({ viewBag:() => { openBag(true); $('#closeBag').focus({ preventScroll:true }); }, checkout:startCheckout, setQty });
-  // quantities changed in the checkout's order summary: the bag follows
-  document.addEventListener('tl:qty', e => setQty(e.detail.id, e.detail.qty));
-  document.addEventListener('tl:ordered', () => { cart.clear(); renderCart(); });
+  // quantities changed in the checkout's order summary: the bag follows (ignored for temporary Buy Again checkouts)
+  document.addEventListener('tl:qty', e => { if (!e.detail?.temporary) setQty(e.detail.id, e.detail.qty); });
+  document.addEventListener('tl:catalogue', () => {
+    for (const id of [...cart.keys()]) if (!findProduct(id)) cart.delete(id);
+    renderCart();
+  });
+  document.addEventListener('tl:ordered', e => { if (!e.detail?.temporary){ cart.clear(); renderCart(); } });
 }
 
-export { renderCart, initCart };
+export { renderCart, initCart, openBag, beginCheckout };

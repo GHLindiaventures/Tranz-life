@@ -14,6 +14,17 @@ const ROLES = ['owner', 'staff'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const tidy = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 
+// Ensures the configured first owner exists in the database before any manual login, while the table is empty.
+async function syncFirstOwner(db, { email, password } = {}, log = console){
+  if (!password || await repo.countAdmins(db) > 0) return null;
+  const targetEmail = tidy(email, 200).toLowerCase() || 'owner';
+  const created = await repo.insertAdmin(db, {
+    email:targetEmail, name:'Owner', role:'owner', passwordHash:await hashPassword(password)
+  });
+  if (created) log.info(`[admin] first owner account synced (${targetEmail})`);
+  return created;
+}
+
 function createAdminService({ db, firstOwner, log = console }){
   // a hash to check against when the email is unknown, so a wrong email takes as long as a wrong password
   const decoy = hashPassword('decoy password for unknown emails');
@@ -21,9 +32,7 @@ function createAdminService({ db, firstOwner, log = console }){
   // creates the owner from the settings, when there are no accounts yet and those settings were typed
   async function createFirstOwner(email, password){
     if (!firstOwner.password || email !== firstOwner.email || !sameSecret(password, firstOwner.password)) return;
-    if (await repo.countAdmins(db) > 0) return;
-    const created = await repo.insertAdmin(db, { email, name:'Owner', role:'owner', passwordHash:await hashPassword(password) });
-    if (created) log.info(`[admin] first owner account created (${email})`);
+    await syncFirstOwner(db, { email, password:firstOwner.password }, log);
   }
 
   // { email, password } -> { token, expiresAt, admin }. An empty email means the first owner.
@@ -101,4 +110,4 @@ function createAdminService({ db, firstOwner, log = console }){
   return { signIn, changeOwnPassword, team, addStaff, updateStaff };
 }
 
-export { createAdminService };
+export { createAdminService, syncFirstOwner };

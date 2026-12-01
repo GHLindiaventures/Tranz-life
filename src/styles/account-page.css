@@ -4,6 +4,8 @@
 @import './components/logo.css';
 @import './components/nav.css';
 @import './components/drawer.css';
+@import './components/checkout.css';
+@import './components/mini-bag.css';
 @import './components/account.css';
 @import './account/page.css';
 @import './responsive.css';

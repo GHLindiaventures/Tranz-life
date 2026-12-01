@@ -4,8 +4,9 @@
 import { toCsv } from '../../lib/csv.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { DELIVERY_STEPS, normaliseUtr, REF_PATTERN } from '../../lib/shared.js';
-import { returnStockForOrder, takeStockForOrder } from '../products/stock.repo.js';
+import { takeStockForOrder } from '../products/stock.repo.js';
 import { istText } from '../reports/periods.js';
+import { cancelOrder } from './cancel-order.js';
 import * as repo from './orders.repo.js';
 import { adminView } from './orders.views.js';
 
@@ -166,17 +167,9 @@ function createOrderAdminService({ db, payments, log = console }){
   // ---------- cancelling and refunds ----------
   // cancels an order that has not shipped. A paid one gets its units back into stock and is marked for a refund.
   async function cancel(ref, reasonInput, admin){
-    const order = await find(ref);
-    if (order.status === 'cancelled') return adminView(order);
-    if (order.status === 'paid' && !NOT_SHIPPED.includes(order.deliveryStep)) throw conflict('state', 'This order has already shipped, so it cannot be cancelled.');
-    const reason = tidy(reasonInput, 200) || 'Cancelled by TranzLife.';
-    const wasPaid = order.status === 'paid';
-    log.info(`[orders] ${ref} cancelled by ${admin.name}: ${reason}${wasPaid ? ` (refund ₹${order.total} due)` : ''}`);
-    return change(ref, async t => {
-      await repo.markCancelled(t, ref, reason);
-      if (wasPaid) await returnStockForOrder(t, ref, admin.name);
-      await repo.addEvent(t, ref, 'cancelled', { reason, refundDue:wasPaid, by:admin.name });
-    });
+    return adminView(await cancelOrder(db, {
+      ref, reasonInput, defaultReason:'Cancelled by TranzLife.', by:admin.name, log
+    }));
   }
 
   // the money of a cancelled, paid order went back to the customer (refunded in the Razorpay dashboard or the bank)

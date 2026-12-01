@@ -19,6 +19,7 @@ import { priceOrder } from '../../utils/order.js';
 import { canBuy, findProduct, shopProducts } from '../products/catalogue.js';
 import { cardBrand, checkCustomer, formatCardNumber, formatExpiry, luhn, normaliseUtr, parseExpiry, validCvv } from '../../utils/payment.js';
 import { currentUser } from '../account/account-state.js';
+import { dayDateTime } from '../account/order-status.js';
 import { initCheckoutAccount, recordOrder } from './checkout-account.js';
 import { createGateway } from './gateway.js';
 import { qrSvg } from './qr-code.js';
@@ -58,7 +59,7 @@ const utrText = u => String(u ?? '').replace(/(\d{4})(?=\d)/g, '$1 ');
 
 let gw = null, box = null;
 // upiView: 'qr' (computer: Razorpay's QR code) | 'apps' (phone: UPI app buttons) | 'company' (TranzLife's own QR + UTR)
-let lines = [], customer = null, order = null, view = 'details', method = 'upi', upiView = 'qr';
+let lines = [], customer = null, order = null, view = 'details', method = 'upi', upiView = 'qr', temporaryCart = false;
 let accountStrip = null; // login offer / saved addresses at the top of the details step (checkout-account.js)
 let busy = false, payRun = 0, poll = 0, pollCheck = null, simClose = null, payCancel = null, lastFocus = null;
 let qrPay = null, qrTimer = 0, reorderTimer = 0, reorderRun = 0;
@@ -305,7 +306,7 @@ function changeQty(id, d){
   renderSummary(priced, { id, d });
   const name = findProduct(id)?.name || 'The product';
   $('[data-sum-live]', box).textContent = `${n < 1 ? `${name} removed.` : `${name}: ${n}.`} Total ${inr(priced.total)}.`;
-  document.dispatchEvent(new CustomEvent('tl:qty', { detail:{ id, qty:Math.max(0, n) } }));
+  document.dispatchEvent(new CustomEvent('tl:qty', { detail:{ id, qty:Math.max(0, n), temporary:temporaryCart } }));
   if (view === 'pay') queueReorder();
 }
 
@@ -521,9 +522,10 @@ function ask(req){
 // ---------- step 3: submitted / confirmed ----------
 // st: { status:'paid'|'processing'|'verifying', utr, paymentId, via:'upi'|'card', paidWith }
 function placed(st){
+  order.placedAt ||= new Date().toISOString();
   recordOrder({ ...order, method:st.via, utr:st.utr }, st.status);
   renderDone(st); setView('done');
-  document.dispatchEvent(new CustomEvent('tl:ordered', { detail:{ ref:order.ref, total:order.total, status:st.status, method:st.via } }));
+  document.dispatchEvent(new CustomEvent('tl:ordered', { detail:{ ref:order.ref, total:order.total, status:st.status, method:st.via, temporary:temporaryCart } }));
   if (st.status !== 'paid') startPolling(st);
 }
 
@@ -548,6 +550,7 @@ function renderDone({ status, utr, paymentId, via, paidWith }){
     <dl class="co-receipt">
       <div><dt>Order number</dt><dd>${esc(o.ref)}</dd></div>
       <div><dt>Amount</dt><dd>${inr(o.total)}</dd></div>
+      <div class="full"><dt>Placed on</dt><dd>${esc(dayDateTime(o.placedAt || new Date().toISOString()))}</dd></div>
       <div${showUtr ? '' : ' class="full"'}><dt>Paid with</dt><dd>${esc(paidWith || METHOD_NAMES[via] || 'UPI')}</dd></div>
       ${showUtr ? `<div><dt>UTR</dt><dd>${esc(utrText(utr))}</dd></div>` : ''}
       ${paymentId ? `<div class="full"><dt>Payment ID</dt><dd>${esc(paymentId)}</dd></div>` : ''}
@@ -659,12 +662,14 @@ function build(){
   fold(); wide.addEventListener('change', fold);
 }
 
-// opens the checkout for the given bag lines [{ id, qty }]; returns a message if the bag cannot be checked out
-function openCheckout(bagLines){
+// opens the checkout for the given bag lines [{ id, qty }]; pass { temporary: true } for isolated Buy Again checkouts
+// that leave the customer's main saved bag untouched. Returns a message if checkout cannot open.
+function openCheckout(bagLines, { temporary = false } = {}){
   let priced;
   try { priced = priceOrder(bagLines, shopProducts()); } catch(err){ return err.message; }
   if (!box) build();
   stopQr(); cancelReorder();
+  temporaryCart = !!temporary;
   lines = bagLines.map(l => ({ ...l })); order = null; payRun++; stopPolling();
   renderSummary(priced);
   showErr(''); setView('details');

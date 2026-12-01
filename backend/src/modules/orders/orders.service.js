@@ -12,8 +12,10 @@
 import { randomBytes } from 'node:crypto';
 import { badRequest, conflict, notFound, unauthorized, unavailable } from '../../lib/errors.js';
 import { checkCustomer, normaliseUtr, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
+import { cancelOrder } from './cancel-order.js';
+import { upsertOrderReview } from '../products/reviews.repo.js';
 import * as repo from './orders.repo.js';
-import { customerView, publicStatus } from './orders.views.js';
+import { customerView, notificationView, publicStatus } from './orders.views.js';
 
 const UTR_HELP = 'Enter the 12-digit UTR (UPI reference number) from your UPI app.';
 
@@ -120,7 +122,65 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     return customerView(await repo.getOrder(db, ref));
   }
 
-  return { placeOrder, status, submitUtr, confirmRazorpay, myOrders, myOrder };
+  async function cancelMyOrder(customerId, ref, reasonInput){
+    const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
+    if (!order || order.customerId !== customerId) throw notFound('We could not find that order in your account.');
+    if (order.status === 'awaiting_payment') await payments.check(order);
+    return customerView(await cancelOrder(db, {
+      ref, customerId, reasonInput, defaultReason:'Cancelled by customer.', by:'Customer', log
+    }));
+  }
+
+  async function myNotifications(customerId){
+    const notifications = (await repo.listCustomerNotifications(db, customerId)).map(notificationView);
+    return { notifications, unreadCount:notifications.filter(n => n.unread).length };
+  }
+
+  async function readNotifications(customerId){
+    await repo.markNotificationsRead(db, customerId);
+    return myNotifications(customerId);
+  }
+
+  async function requireDeliveredOrder(customerId, ref){
+    const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
+    if (!order || order.customerId !== customerId) throw notFound('We could not find that order in your account.');
+    if (order.status !== 'paid' || order.deliveryStep !== 'delivered'){
+      throw conflict('not_delivered', 'You can rate and review items once your order is delivered.');
+    }
+    return order;
+  }
+
+  async function reviewMyOrderItem(customerId, ref, body = {}){
+    const order = await requireDeliveredOrder(customerId, ref);
+    const productId = String(body.productId ?? '').trim();
+    if (!order.items.some(i => i.id === productId)) throw notFound('That product is not in this order.');
+    const rating = Number(body.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5){
+      const err = badRequest('Pick a rating from 1 to 5 stars.'); err.field = 'rating';
+      throw err;
+    }
+    const title = String(body.title ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    const comment = String(body.comment ?? '').trim().slice(0, 500);
+    const review = await upsertOrderReview(db, { orderRef:ref, productId, customerId, rating, title, comment });
+    return { review, order:customerView(await repo.getOrder(db, ref)) };
+  }
+
+  async function reviewWholeOrder(customerId, ref, body = {}){
+    await requireDeliveredOrder(customerId, ref);
+    const rating = Number(body.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5){
+      const err = badRequest('Pick a rating from 1 to 5 stars.'); err.field = 'rating';
+      throw err;
+    }
+    const comment = String(body.comment ?? '').trim().slice(0, 500);
+    const orderReview = await repo.saveOrderFeedback(db, ref, { rating, comment });
+    return { orderReview, order:customerView(await repo.getOrder(db, ref)) };
+  }
+
+  return {
+    placeOrder, status, submitUtr, confirmRazorpay, myOrders, myOrder, cancelMyOrder,
+    myNotifications, readNotifications, reviewMyOrderItem, reviewWholeOrder
+  };
 }
 
 export { createOrderService };

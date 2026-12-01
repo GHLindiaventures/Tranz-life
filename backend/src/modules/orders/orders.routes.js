@@ -8,13 +8,16 @@
 // My Orders (logged in)
 //   GET  /api/me/orders               -> { orders }   newest first
 //   GET  /api/me/orders/:ref          -> { order }    with the delivery address and the tracking timeline
+//   POST /api/me/orders/:ref/cancel   { reason? } -> { order }   cancels before the order ships
+//   GET  /api/me/notifications        -> { notifications, unreadCount }
+//   POST /api/me/notifications/read   -> { notifications, unreadCount }
 import { Router } from 'express';
 import { rateLimit } from '../../lib/http.js';
 import { requireCustomer } from '../auth/auth.middleware.js';
 
 function ordersRoutes({ orders }){
   const r = Router();
-  const limitOrders = rateLimit(30, 60e3), limitUtr = rateLimit(10, 60e3), limitPay = rateLimit(30, 60e3);
+  const limitOrders = rateLimit(30, 60e3), limitUtr = rateLimit(10, 60e3), limitPay = rateLimit(30, 60e3), limitCancel = rateLimit(10, 60e3);
 
   r.post('/orders', async (req, res) => {
     limitOrders(req.ip);
@@ -41,6 +44,27 @@ function ordersRoutes({ orders }){
 
   r.get('/me/orders/:ref', requireCustomer, async (req, res) => {
     res.json({ order:await orders.myOrder(req.customer.id, req.params.ref) });
+  });
+
+  r.post('/me/orders/:ref/cancel', requireCustomer, async (req, res) => {
+    limitCancel(req.ip);
+    res.json({ order:await orders.cancelMyOrder(req.customer.id, req.params.ref, req.body?.reason) });
+  });
+
+  r.get('/me/notifications', requireCustomer, async (req, res) => {
+    res.json(await orders.myNotifications(req.customer.id));
+  });
+
+  r.post('/me/notifications/read', requireCustomer, async (req, res) => {
+    res.json(await orders.readNotifications(req.customer.id));
+  });
+
+  r.post('/me/orders/:ref/reviews', requireCustomer, async (req, res) => {
+    res.json(await orders.reviewMyOrderItem(req.customer.id, req.params.ref, req.body));
+  });
+
+  r.post('/me/orders/:ref/feedback', requireCustomer, async (req, res) => {
+    res.json(await orders.reviewWholeOrder(req.customer.id, req.params.ref, req.body));
   });
 
   return r;

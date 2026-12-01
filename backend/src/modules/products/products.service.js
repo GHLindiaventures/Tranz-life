@@ -12,6 +12,7 @@ import { BUILT_IN_PRODUCTS, SHIPPING } from '../../lib/shared.js';
 import { checkProduct, slugFor } from './product-input.js';
 import * as repo from './products.repo.js';
 import { adminProductView, shopView } from './products.views.js';
+import { listProductReviews } from './reviews.repo.js';
 import * as stock from './stock.repo.js';
 
 const ID = /^[a-z0-9][a-z0-9-]{1,39}$/;
@@ -60,6 +61,12 @@ function createProductService({ db, log = console }){
 
   async function image(id){
     return ID.test(id || '') ? repo.getImage(db, id) : null;
+  }
+
+  async function productReviews(id){
+    const p = await find(id);
+    if (p.status !== 'active') throw notFound('That product was not found.');
+    return listProductReviews(db, id);
   }
 
   // ---------- checkout ----------
@@ -184,7 +191,7 @@ function createProductService({ db, log = console }){
   }
 
   return {
-    shopCatalogue, image, forPricing, lockForCheckout, checkAvailable,
+    shopCatalogue, image, productReviews, forPricing, lockForCheckout, checkAvailable,
     adminList, adminProduct, create, update, remove, saveImage, removeImage, changeStock, stopTracking, movements
   };
 }

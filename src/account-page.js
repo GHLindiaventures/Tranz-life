@@ -1,18 +1,34 @@
 // The account page (account.html): My Orders, Profile information and Manage addresses, with a sidebar like a big
 // shop's account area. The part after # picks the view: #orders, #orders/TL-…, #profile, #addresses.
 // Logged out, the page asks the customer to log in.
+import { thumbs } from './app/state.js';
 import { initAccountMenu } from './features/account/account-menu.js';
+import { initCart, renderCart } from './features/cart/cart.js';
+import { loadCatalogue } from './features/products/catalogue.js';
+import { SHOTS } from './features/products/product-images.js';
 import { initAdminShortcut } from './utils/admin-shortcut.js';
-import { currentUser, logout, onUser, ready } from './features/account/account-state.js';
 import { renderAddresses } from './features/account/addresses-view.js';
 import { openLogin } from './features/account/login-dialog.js';
+import { renderNotifications } from './features/account/notifications-view.js';
 import { renderOrders } from './features/account/orders-view.js';
 import { renderProfile } from './features/account/profile-view.js';
+import { account, currentUser, logout, onUser, ready } from './features/account/account-state.js';
 import { toast } from './components/toast.js';
 import { $, $$ } from './utils/dom.js';
 
-const VIEWS = { orders:renderOrders, profile:renderProfile, addresses:renderAddresses };
 const main = $('#acMain'), side = $('#acSide');
+const setNotifBadge = count => {
+  const b = $('[data-notif-badge]', side);
+  if (!b) return;
+  b.hidden = !count;
+  b.textContent = count > 99 ? '99+' : String(count || '');
+};
+const VIEWS = {
+  orders:(m, ref) => renderOrders(m, ref, { onChange:refreshNotifBadge }),
+  notifications:(m, ref) => renderNotifications(m, ref, { onBadge:setNotifBadge }),
+  profile:renderProfile,
+  addresses:renderAddresses
+};
 
 // "#orders/TL-261126-ABCD2345" -> { view:'orders', ref:'TL-261126-ABCD2345' }
 function readHash(){
@@ -20,8 +36,14 @@ function readHash(){
   return { view:VIEWS[view] ? view : 'orders', ref:ref ? decodeURIComponent(ref) : null };
 }
 
+function refreshNotifBadge(){
+  if (!currentUser()) return setNotifBadge(0);
+  account.notifications().then(d => setNotifBadge(d.unreadCount || 0)).catch(() => {});
+}
+
 function loggedOut(){
   side.hidden = true;
+  setNotifBadge(0);
   main.innerHTML = `<div class="ac-card ac-empty ac-welcome">
     <h1 class="ac-h">Your TranzLife account</h1>
     <p>Log in with your mobile number to see your orders, follow their delivery and keep your addresses for a faster checkout.</p>
@@ -37,6 +59,7 @@ function route(){
   $$('[data-view]', side).forEach(a => a.toggleAttribute('aria-current', a.dataset.view === view));
   main.onclick = main.onsubmit = null; // each view sets its own
   VIEWS[view](main, ref);
+  if (view !== 'notifications') refreshNotifBadge();
   main.focus({ preventScroll:true });
 }
 
@@ -46,8 +69,16 @@ function showCustomer(user){
 }
 
 async function start(){
+  Object.assign(thumbs, SHOTS);
+  initCart();
+  renderCart();
   initAccountMenu();
   initAdminShortcut();
+  loadCatalogue().then(changed => { if (changed) renderCart(); });
+  document.addEventListener('tl:ordered', () => {
+    if (readHash().view === 'orders') route();
+    else refreshNotifBadge();
+  });
   await ready;
   let wasIn = !!currentUser();
   onUser(user => {

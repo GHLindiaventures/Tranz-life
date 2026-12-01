@@ -243,7 +243,11 @@ function sideCards(o){
           o.utrSubmittedAt ? [h('dt', {}, 'Sent'), h('dd', {}, dateTime(o.utrSubmittedAt))] : null
         ] : null,
         o.paidAt ? [h('dt', {}, 'Paid'), h('dd', {}, dateTime(o.paidAt))] : null),
-      o.extraPayments.length ? h('p', { class:'note bad' }, `Paid twice: Razorpay payment ${o.extraPayments.map(p => p.id).join(', ')} paid ${inr(o.total)} again. Refund it from the Razorpay dashboard.`) : null));
+      o.extraPayments.length ? h('p', { class:'note bad' }, `Paid twice: Razorpay payment ${o.extraPayments.map(p => p.id).join(', ')} paid ${inr(o.total)} again. Refund it from the Razorpay dashboard.`) : null),
+    o.orderReview ? h('section', { class:'card' }, h('h2', {}, 'Order feedback'),
+      h('p', {}, h('b', {}, `${'★'.repeat(o.orderReview.rating)}${'☆'.repeat(5 - o.orderReview.rating)} (${o.orderReview.rating}/5)`),
+        h('span', { class:'sub' }, dateTime(o.orderReview.at))),
+      o.orderReview.comment ? h('p', { class:'muted' }, o.orderReview.comment) : null) : null);
 }
 
 // the printable invoice (hidden on screen; Print shows only this)

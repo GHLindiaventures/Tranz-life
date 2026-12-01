@@ -30,6 +30,13 @@
       <a href="index.html#shop">Shop</a>
     </nav>
     <div class="nav-act">
+      <button class="bag" id="bagBtn" aria-label="Open bag">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M5 8h14l-1.2 12H6.2z" />
+          <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+        </svg>
+        <em id="bagCount">0</em>
+      </button>
       <a class="pill" href="index.html#shop"><i aria-hidden="true">↗</i><b>Shop all</b></a>
     </div>
   </header>
@@ -43,10 +50,10 @@
         </div>
         <nav class="ac-card ac-nav" aria-label="Your account">
           <a href="#orders" data-view="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></svg>My Orders<i aria-hidden="true">›</i></a>
+          <a href="#notifications" data-view="notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Notifications<span class="ac-badge" data-notif-badge hidden></span></a>
           <p class="ac-nav-h">Account settings</p>
           <a href="#profile" data-view="profile">Profile information</a>
           <a href="#addresses" data-view="addresses">Manage addresses</a>
-          <a href="/admin" title="Staff & Admin Portal" style="opacity:0.85;border-top:1px solid rgba(0,0,0,0.06);margin-top:6px;padding-top:10px;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5zM12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2c-2.67 0-4 1.33-4 2.5V17h8v-1.5c0-1.17-1.33-2.5-4-2.5z"/></svg>Admin Portal</a>
           <button type="button" data-logout><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 16.5 5.5 12 10 7.5M5.5 12H15"/></svg>Log out</button>
         </nav>
       </aside>
@@ -56,6 +63,20 @@
     </div>
   </main>
 
+  <!-- Shopping Bag Drawer -->
+  <div class="scrim" id="scrim"></div>
+  <aside class="drawer" id="drawer" aria-label="Your bag" aria-hidden="true">
+    <div class="d-head">
+      <h3>Your bag</h3>
+      <button class="x" id="closeBag" aria-label="Close bag">×</button>
+    </div>
+    <div class="d-list" id="dList"></div>
+    <div class="d-foot">
+      <div class="d-total"><span>Subtotal</span><b id="dTotal">₹0</b></div>
+      <button class="btn-cream" id="checkout">Checkout <i aria-hidden="true">→</i></button>
+      <p class="d-note">Free delivery on orders over ₹999. Taxes calculated at checkout.</p>
+    </div>
+  </aside>
   <div class="toast" id="toast" role="status"></div>
 
   <script type="module" src="/src/account-page.js"></script>

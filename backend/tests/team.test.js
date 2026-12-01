@@ -1,5 +1,6 @@
 // The admin panel's sign-in and team: the first owner, staff accounts and what each role may do.
 import { describe, expect, it } from 'vitest';
+import { syncFirstOwner } from '../src/modules/admin/admins.service.js';
 import { bearer, PASSWORD, STAFF_PASSWORD, useTestApi } from './helpers.js';
 
 const api = useTestApi();
@@ -116,5 +117,15 @@ describe('the team', () => {
     expect((await api.adminGet('/me', staff)).status).toBe(200);
     expect((await api.adminGet('/me', other)).status).toBe(401);
     expect((await api.post('/api/admin/login', { email:'ravi@tranzlife.in', password:'a brand new password' })).status).toBe(200);
+  });
+
+  it('syncs the configured owner on startup when no admins exist yet, and leaves existing admins alone', async () => {
+    expect(await syncFirstOwner(api.db, { email:'karthi@gmail.com', password:'' })).toBeNull();
+    const first = await syncFirstOwner(api.db, { email:'Karthi@Gmail.com', password:PASSWORD });
+    expect(first).toMatchObject({ email:'karthi@gmail.com', role:'owner', name:'Owner' });
+    expect(await syncFirstOwner(api.db, { email:'other@tranzlife.in', password:PASSWORD })).toBeNull();
+    expect(await api.db.query('SELECT email FROM admins')).toEqual([{ email:'karthi@gmail.com' }]);
+    const res = await api.json(await api.post('/api/admin/login', { email:'karthi@gmail.com', password:PASSWORD }));
+    expect(res).toMatchObject({ status:200, admin:{ email:'karthi@gmail.com', role:'owner' } });
   });
 });

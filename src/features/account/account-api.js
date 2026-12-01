@@ -48,6 +48,11 @@ function liveAccount(api){
     makeDefault:id => user(call(`/me/addresses/${encodeURIComponent(id)}/default`, {})),
     orders:async () => (await call('/me/orders')).orders,
     order:async ref => (await call(`/me/orders/${encodeURIComponent(ref)}`)).order,
+    cancelOrder:async (ref, reason = '') => (await call(`/me/orders/${encodeURIComponent(ref)}/cancel`, { reason })).order,
+    notifications:() => call('/me/notifications'),
+    markNotificationsRead:() => call('/me/notifications/read', {}),
+    saveOrderReview:(ref, review) => call(`/me/orders/${encodeURIComponent(ref)}/reviews`, review),
+    saveOrderFeedback:(ref, feedback) => call(`/me/orders/${encodeURIComponent(ref)}/feedback`, feedback),
     recordOrder(){} // the backend links orders to the account itself
   };
 }
@@ -160,6 +165,81 @@ function demoAccount(){
     order(ref){
       return withCustomer((c, s) => (s.orders?.[s.session] || []).find(o => o.ref === ref) || fail('not_found', 'We could not find that order in your account.'));
     },
+    cancelOrder(ref, reason = ''){
+      return withCustomer((c, s) => {
+        const o = (s.orders?.[s.session] || []).find(x => x.ref === ref);
+        if (!o) fail('not_found', 'We could not find that order in your account.');
+        if (o.status === 'cancelled') return o;
+        if (o.status === 'paid' && ['shipped', 'out_for_delivery', 'delivered'].includes(o.deliveryStep)){
+          fail('state', 'This order has already shipped, so it cannot be cancelled.');
+        }
+        o.status = 'cancelled';
+        o.canCancel = false;
+        o.cancelReason = String(reason ?? '').trim().replace(/\s+/g, ' ').slice(0, 200) || 'Cancelled by customer.';
+        o.cancelledAt = new Date().toISOString();
+        o.timeline = [...(o.timeline || []), { step:'cancelled', at:o.cancelledAt, reason:o.cancelReason }];
+        return o;
+      });
+    },
+    notifications(){
+      return withCustomer((c, s) => {
+        const readAt = c.notificationsReadAt ? new Date(c.notificationsReadAt).getTime() : 0;
+        const list = [];
+        for (const o of (s.orders?.[s.session] || [])){
+          for (const t of (o.timeline || [])){
+            const at = t.at || o.createdAt;
+            const title = t.step === 'paid' ? 'Payment confirmed' : t.step === 'cancelled' ? 'Order cancelled' : 'Order placed';
+            const tone = t.step === 'paid' ? 'done' : t.step === 'cancelled' ? 'bad' : 'ok';
+            const message = t.step === 'cancelled'
+              ? `Order ${o.ref} was cancelled${t.reason ? `: ${t.reason}` : '.'}`
+              : t.step === 'paid' ? `Payment confirmed for order ${o.ref}.` : `We received your order ${o.ref}.`;
+            list.push({ id:`${o.ref}-${t.step}`, orderRef:o.ref, type:t.step, title, message, tone, at, unread:new Date(at).getTime() > readAt });
+          }
+        }
+        list.sort((a, b) => new Date(b.at) - new Date(a.at));
+        return { notifications:list, unreadCount:list.filter(n => n.unread).length };
+      });
+    },
+    markNotificationsRead(){
+      return withCustomer(c => {
+        c.notificationsReadAt = new Date().toISOString();
+      }).then(() => this.notifications());
+    },
+    saveOrderReview(ref, body = {}){
+      return withCustomer((c, s) => {
+        const o = (s.orders?.[s.session] || []).find(x => x.ref === ref);
+        if (!o) fail('not_found', 'We could not find that order in your account.');
+        if (o.status !== 'paid' || o.deliveryStep !== 'delivered'){
+          fail('not_delivered', 'You can rate and review items once your order is delivered.');
+        }
+        const rating = Number(body.rating);
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5) fail('invalid', 'Pick a rating from 1 to 5 stars.', 'rating');
+        const productId = String(body.productId || '');
+        if (!(o.items || []).some(i => i.id === productId)) fail('not_found', 'That product is not in this order.');
+        const now = new Date().toISOString();
+        const rev = {
+          productId, rating,
+          title:String(body.title ?? '').trim().slice(0, 80),
+          comment:String(body.comment ?? '').trim().slice(0, 500),
+          createdAt:now, updatedAt:now
+        };
+        o.reviews = [...(o.reviews || []).filter(r => r.productId !== productId), rev];
+        return { review:rev, order:o };
+      });
+    },
+    saveOrderFeedback(ref, body = {}){
+      return withCustomer((c, s) => {
+        const o = (s.orders?.[s.session] || []).find(x => x.ref === ref);
+        if (!o) fail('not_found', 'We could not find that order in your account.');
+        if (o.status !== 'paid' || o.deliveryStep !== 'delivered'){
+          fail('not_delivered', 'You can rate and review items once your order is delivered.');
+        }
+        const rating = Number(body.rating);
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5) fail('invalid', 'Pick a rating from 1 to 5 stars.', 'rating');
+        o.orderReview = { rating, comment:String(body.comment ?? '').trim().slice(0, 500), at:new Date().toISOString() };
+        return { orderReview:o.orderReview, order:o };
+      });
+    },
 
     // a test checkout finished: keep it in My Orders, and its address in the address book (like the backend does)
     recordOrder(order, status){
@@ -167,7 +247,7 @@ function demoAccount(){
       if (!c) return;
       const now = new Date().toISOString(), paid = status === 'paid';
       const view = {
-        ref:order.ref, createdAt:now, status:paid ? 'paid' : status === 'verifying' ? 'verifying' : 'awaiting_payment', deliveryStep:null,
+        ref:order.ref, createdAt:now, status:paid ? 'paid' : status === 'verifying' ? 'verifying' : 'awaiting_payment', deliveryStep:null, canCancel:true,
         items:order.items, subtotal:order.subtotal, shipping:order.shipping, total:order.total, deliverTo:order.customer,
         payment:{ method:order.method || 'upi', utr:order.utr || null, paidAt:paid ? now : null }, rejectedReason:null,
         timeline:[{ step:'placed', at:now }, ...(paid ? [{ step:'paid', at:now }] : [])]

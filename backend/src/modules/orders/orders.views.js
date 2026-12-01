@@ -29,15 +29,21 @@ function timeline(o){
 // the customer, in My Orders: their own order in full
 function customerView(o){
   const p = firstPayment(o);
+  const canCancel = o.status !== 'cancelled' && (o.status !== 'paid' || !SHIPPED_STEPS.includes(o.deliveryStep));
+  const canReview = o.status === 'paid' && o.deliveryStep === 'delivered';
   return {
-    ref:o.ref, createdAt:o.createdAt, status:o.status, deliveryStep:o.deliveryStep,
+    ref:o.ref, createdAt:o.createdAt, status:o.status, deliveryStep:o.deliveryStep, canCancel, canReview,
     items:o.items, subtotal:o.subtotal, shipping:o.shipping, total:o.total,
     deliverTo:o.customer,
     payment:{ method:p?.method || (o.utr ? 'upi' : null), utr:o.utr || p?.rrn || null, paidAt:o.paidAt },
     rejectedReason:o.status === 'rejected' ? o.rejectedReason : null,
+    cancelledAt:o.status === 'cancelled' ? o.cancelledAt : null,
     cancelReason:o.status === 'cancelled' ? o.cancelReason : null,
+    refund:o.refundedAt ? { at:o.refundedAt, note:o.refundNote } : null,
     shipment:shipment(o),
-    timeline:timeline(o)
+    timeline:timeline(o),
+    reviews:o.reviews || [],
+    orderReview:o.orderReview || null
   };
 }
 
@@ -58,8 +64,71 @@ function adminView(o){
     cancelledAt:o.cancelledAt, cancelReason:o.cancelReason,
     refund:o.refundedAt ? { at:o.refundedAt, note:o.refundNote } : null,
     refundDue:o.status === 'cancelled' && !!o.paidAt && !o.refundedAt,
+    orderReview:o.orderReview || null,
     history:o.events.map(e => ({ type:e.type, at:e.at, by:e.detail.by || null, detail:e.detail }))
   };
 }
 
-export { publicStatus, customerView, adminView };
+const NOTIFICATION_COPY = {
+  placed: r => ({
+    title: 'Order placed', tone: 'ok',
+    message: `We received your order ${r.orderRef} for ₹${r.total}.`
+  }),
+  utr_submitted: r => ({
+    title: 'UPI payment submitted', tone: 'wait',
+    message: `UTR ${r.detail.utr} received for order ${r.orderRef}. Verification usually takes a few hours.`
+  }),
+  utr_confirmed: r => ({
+    title: 'Payment confirmed', tone: 'done',
+    message: `Payment confirmed for order ${r.orderRef} (₹${r.total}).`
+  }),
+  paid: r => ({
+    title: 'Payment confirmed', tone: 'done',
+    message: `Payment confirmed for order ${r.orderRef} (₹${r.total}).`
+  }),
+  utr_rejected: r => ({
+    title: 'Payment verification issue', tone: 'bad',
+    message: `Order ${r.orderRef}: ${r.detail.reason || 'We could not verify this payment in our bank account.'}`
+  }),
+  packed: r => ({
+    title: 'Order packed', tone: 'ok',
+    message: `Your order ${r.orderRef} has been packed and is getting ready for dispatch.`
+  }),
+  shipped: r => {
+    const courier = r.detail.courier || r.courier;
+    const trackingNo = r.detail.trackingNo || r.trackingNo;
+    const via = [courier && `via ${courier}`, trackingNo && `Tracking ${trackingNo}`].filter(Boolean).join(' · ');
+    return {
+      title: 'Order shipped', tone: 'ok',
+      message: `Your order ${r.orderRef} has shipped${via ? ` (${via})` : ''}.`
+    };
+  },
+  out_for_delivery: r => ({
+    title: 'Out for delivery', tone: 'ok',
+    message: `Your order ${r.orderRef} is out for delivery today.`
+  }),
+  delivered: r => ({
+    title: 'Order delivered', tone: 'done',
+    message: `Your order ${r.orderRef} has been delivered.`
+  }),
+  cancelled: r => ({
+    title: 'Order cancelled', tone: 'bad',
+    message: `Order ${r.orderRef} was cancelled${r.detail.reason ? `: ${r.detail.reason}` : '.'}${r.detail.refundDue ? ' Your refund will be processed shortly.' : ''}`
+  }),
+  refunded: r => ({
+    title: 'Refund completed', tone: 'done',
+    message: `Refund of ₹${r.detail.amount || r.total} recorded for order ${r.orderRef}${r.detail.note ? ` (${r.detail.note})` : ''}.`
+  })
+};
+
+function notificationView(r){
+  const build = NOTIFICATION_COPY[r.type];
+  const copy = build ? build(r) : { title: 'Order update', tone: 'ok', message: `Order ${r.orderRef} was updated.` };
+  return {
+    id: String(r.id), orderRef: r.orderRef, type: r.type,
+    title: copy.title, message: copy.message, tone: copy.tone,
+    at: r.createdAt, unread: !!r.unread
+  };
+}
+
+export { publicStatus, customerView, adminView, notificationView };

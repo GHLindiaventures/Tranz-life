@@ -7,6 +7,7 @@ import { createApp } from './app.js';
 import { ConfigError, loadSettings } from './config.js';
 import { connectDb } from './db/index.js';
 import { migrate } from './db/migrate.js';
+import { syncFirstOwner } from './modules/admin/admins.service.js';
 import { chooseCodeSender } from './modules/auth/otp.js';
 import { createRazorpay } from './modules/payments/razorpay.client.js';
 import { addBuiltInProducts } from './modules/products/products.service.js';
@@ -16,6 +17,7 @@ async function start() {
   const db = await connectDb({ url: config.databaseUrl, dir: config.localDbDir });
   await migrate(db);
   await addBuiltInProducts(db);
+  await syncFirstOwner(db, { email: config.adminEmail, password: config.adminPassword });
   const razorpay = config.razorpay ? createRazorpay(config.razorpay) : null;
   const codes = chooseCodeSender({ config, db, log: console });
   const app = createApp({ db, config, razorpay, codes });
