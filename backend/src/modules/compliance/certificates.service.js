@@ -6,7 +6,7 @@ import * as repo from './certificates.repo.js';
 const WARN_DAYS = 60;
 const MAX_DOC_BYTES = 5 * 1024 * 1024;
 const KINDS = { licence:'Licence', certificate:'Certificate', registration:'Registration', report:'Lab / test report', other:'Other' };
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RECORD_ID = /^[1-9]\d{0,18}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const PRODUCT_ID = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const line = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
@@ -60,7 +60,7 @@ function documentName(raw, type){
 
 function createCertificateService({ db }){
   const find = async id => {
-    const c = UUID.test(id || '') ? await repo.getCertificate(db, id) : null;
+    const c = RECORD_ID.test(id || '') ? await repo.getCertificate(db, id) : null;
     if (!c) throw notFound('That licence or certificate was not found.');
     return c;
   };
@@ -87,7 +87,7 @@ function createCertificateService({ db }){
       return { certificate:withStatus(await repo.saveDocument(db, id, { name:documentName(fileName, type), type, data })) };
     },
     async document(id){
-      const doc = UUID.test(id || '') ? await repo.getDocument(db, id) : null;
+      const doc = RECORD_ID.test(id || '') ? await repo.getDocument(db, id) : null;
       if (!doc) throw notFound('There is no document for this one yet.');
       return doc;
     },

@@ -1,5 +1,6 @@
 // SQL for orders and what belongs to them: items, Razorpay payments and the event history.
-// Reading always returns whole orders (row + items + payments + events) in one shape, built by toOrder().
+// In PostgreSQL: orders.id is the numeric primary key (1, 2, 3...) and orders.order_ref is the customer-facing code ('TL-...').
+// Child tables (order_items, payments, order_events) link cleanly via order_id -> orders(id).
 import { likeText } from '../../lib/sql.js';
 
 // The admin panel's order tabs, as SQL conditions (constants: never built from what a browser sends)
@@ -19,17 +20,18 @@ const ADMIN_VIEWS = {
 
 function toOrder(row, items = [], payments = [], events = []){
   return {
-    ref:row.ref, customerId:row.customer_id, status:row.status, deliveryStep:row.delivery_step,
+    ref:row.order_ref, dbId:String(row.id), customerId:row.customer_id === null ? null : String(row.customer_id),
+    status:row.status, deliveryStep:row.delivery_step,
     customer:{ name:row.ship_name, phone:row.ship_phone, email:row.ship_email, address:row.ship_address,
       city:row.ship_city, state:row.ship_state, pincode:row.ship_pincode },
-    items:items.map(i => ({ id:i.product_id, name:i.name, price:i.price, qty:i.qty, total:i.price * i.qty })),
+    items:items.map(i => ({ id:i.product_slug, name:i.product_name, price:i.unit_price, qty:i.qty, total:i.unit_price * i.qty })),
     subtotal:row.subtotal, shipping:row.shipping, total:row.total, currency:row.currency,
     upiId:row.upi_id, razorpayOrderId:row.razorpay_order_id,
     utr:row.utr, utrSubmittedAt:row.utr_submitted_at, rejectedReason:row.rejected_reason, reviewedAt:row.reviewed_at,
     paidAt:row.paid_at, createdAt:row.created_at,
     courier:row.courier, trackingNo:row.tracking_no, cancelledAt:row.cancelled_at, cancelReason:row.cancel_reason,
     refundedAt:row.refunded_at, refundNote:row.refund_note, stockTaken:row.stock_taken,
-    payments:payments.map(p => ({ id:p.id, method:p.method, vpa:p.vpa, rrn:p.rrn, amount:p.amount, source:p.source, at:p.created_at })),
+    payments:payments.map(p => ({ id:p.razorpay_payment_id, method:p.method, vpa:p.vpa, rrn:p.rrn, amount:p.amount, source:p.source, at:p.created_at })),
     events:events.map(e => ({ type:e.type, detail:e.detail, at:e.created_at }))
   };
 }
@@ -37,19 +39,21 @@ function toOrder(row, items = [], payments = [], events = []){
 // loads the items, payments and events for many order rows at once (three queries, however many orders)
 async function withDetails(db, rows){
   if (!rows.length) return [];
-  const refs = rows.map(r => r.ref);
+  const ids = rows.map(r => r.id);
   const [items, payments, events] = await Promise.all([
-    db.query('SELECT * FROM order_items WHERE order_ref = ANY($1) ORDER BY product_id', [refs]),
-    db.query('SELECT * FROM payments WHERE order_ref = ANY($1) ORDER BY created_at', [refs]),
-    db.query('SELECT * FROM order_events WHERE order_ref = ANY($1) ORDER BY id', [refs])
+    db.query(
+      `SELECT oi.*, p.slug AS product_slug FROM order_items oi JOIN products p ON p.id = oi.product_id
+       WHERE oi.order_id = ANY($1) ORDER BY p.slug`, [ids]),
+    db.query('SELECT * FROM payments WHERE order_id = ANY($1) ORDER BY created_at', [ids]),
+    db.query('SELECT * FROM order_events WHERE order_id = ANY($1) ORDER BY id', [ids])
   ]);
-  const of = (list, ref) => list.filter(x => x.order_ref === ref);
-  return rows.map(r => toOrder(r, of(items, r.ref), of(payments, r.ref), of(events, r.ref)));
+  const of = (list, id) => list.filter(x => x.order_id === id);
+  return rows.map(r => toOrder(r, of(items, r.id), of(payments, r.id), of(events, r.id)));
 }
 
 // ---------- reading ----------
 async function getOrder(db, ref){
-  const row = await db.one('SELECT * FROM orders WHERE ref = $1', [ref]);
+  const row = await db.one('SELECT * FROM orders WHERE order_ref = $1', [ref]);
   return row ? (await withDetails(db, [row]))[0] : null;
 }
 
@@ -68,7 +72,7 @@ async function listCustomerOrders(db, customerId){
 function adminFilter({ view = 'all', q = '', from = '', to = '' }){
   const where = [ADMIN_VIEWS[view] || 'false'], params = [];
   const add = (sql, value) => { params.push(value); where.push(sql.replaceAll('?', `$${params.length}`)); };
-  if (q) add('(ref ILIKE ? OR ship_name ILIKE ? OR ship_phone LIKE ? OR ship_email ILIKE ?)', likeText(q));
+  if (q) add('(order_ref ILIKE ? OR ship_name ILIKE ? OR ship_phone LIKE ? OR ship_email ILIKE ?)', likeText(q));
   if (from) add("created_at >= (?::date)::timestamp AT TIME ZONE 'Asia/Kolkata'", from);
   if (to) add("created_at < (?::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'", to);
   return { where:where.join(' AND '), params };
@@ -94,8 +98,8 @@ async function countOrdersByView(db){
 // orders placed after `since`, newest first (the panel's new-order alert): only what the alert shows
 async function ordersPlacedSince(db, since, limit = 20){
   const rows = await db.query(
-    'SELECT ref, ship_name, total, status, created_at FROM orders WHERE created_at > $1 ORDER BY created_at DESC LIMIT $2', [since, limit]);
-  return rows.map(r => ({ ref:r.ref, name:r.ship_name, total:r.total, status:r.status, createdAt:r.created_at }));
+    'SELECT order_ref, ship_name, total, status, created_at FROM orders WHERE created_at > $1 ORDER BY created_at DESC LIMIT $2', [since, limit]);
+  return rows.map(r => ({ ref:r.order_ref, name:r.ship_name, total:r.total, status:r.status, createdAt:r.created_at }));
 }
 
 // how many orders an account has placed, and how much it has paid in all
@@ -114,78 +118,87 @@ async function recentUnpaidRazorpayOrders(db, days, limit){
 
 // is this UTR already on another order that is being checked or is paid?
 async function utrInUse(db, utr, exceptRef){
-  return !!await db.one("SELECT 1 FROM orders WHERE utr = $1 AND ref <> $2 AND status IN ('verifying', 'paid')", [utr, exceptRef]);
+  return !!await db.one("SELECT 1 FROM orders WHERE utr = $1 AND order_ref <> $2 AND status IN ('verifying', 'paid')", [utr, exceptRef]);
 }
 
 // was this UTR checked and turned down for this order before?
 async function utrRejectedBefore(db, ref, utr){
-  return !!await db.one("SELECT 1 FROM order_events WHERE order_ref = $1 AND type = 'utr_rejected' AND detail->>'utr' = $2", [ref, utr]);
+  return !!await db.one(
+    "SELECT 1 FROM order_events e JOIN orders o ON o.id = e.order_id WHERE o.order_ref = $1 AND e.type = 'utr_rejected' AND e.detail->>'utr' = $2",
+    [ref, utr]);
 }
 
 // ---------- writing ----------
 async function insertOrder(db, { ref, customerId, customer:c, priced, upiId, razorpayOrderId }){
-  await db.query(
-    `INSERT INTO orders (ref, customer_id, ship_name, ship_phone, ship_email, ship_address, ship_city, ship_state, ship_pincode,
+  const { id: orderId } = await db.one(
+    `INSERT INTO orders (order_ref, customer_id, ship_name, ship_phone, ship_email, ship_address, ship_city, ship_state, ship_pincode,
        subtotal, shipping, total, currency, upi_id, razorpay_order_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+     RETURNING id`,
     [ref, customerId, c.name, c.phone, c.email, c.address, c.city, c.state, c.pincode,
       priced.subtotal, priced.shipping, priced.total, priced.currency, upiId, razorpayOrderId]);
   for (const i of priced.items){
-    await db.query('INSERT INTO order_items (order_ref, product_id, name, price, qty) VALUES ($1, $2, $3, $4, $5)', [ref, i.id, i.name, i.price, i.qty]);
+    await db.query(
+      `INSERT INTO order_items (order_id, product_id, product_name, unit_price, qty)
+       SELECT $1, id, $3, $4, $5 FROM products WHERE slug = $2`,
+      [orderId, i.id, i.name, i.price, i.qty]);
   }
 }
 
 // the order's status, locked until the transaction ends (so two payment reports cannot both mark it paid)
 async function lockOrderStatus(db, ref){
-  return (await db.one('SELECT status FROM orders WHERE ref = $1 FOR UPDATE', [ref]))?.status ?? null;
+  return (await db.one('SELECT status FROM orders WHERE order_ref = $1 FOR UPDATE', [ref]))?.status ?? null;
 }
 
 async function saveUtr(db, ref, utr){
-  await db.query("UPDATE orders SET status = 'verifying', utr = $2, utr_submitted_at = now(), rejected_reason = NULL WHERE ref = $1", [ref, utr]);
+  await db.query("UPDATE orders SET status = 'verifying', utr = $2, utr_submitted_at = now(), rejected_reason = NULL WHERE order_ref = $1", [ref, utr]);
 }
 
 async function markPaid(db, ref, { utr = null, reviewed = false } = {}){
   await db.query(
     `UPDATE orders SET status = 'paid', paid_at = now(), rejected_reason = NULL, utr = coalesce($2, utr),
-       reviewed_at = CASE WHEN $3 THEN now() ELSE reviewed_at END WHERE ref = $1`, [ref, utr, reviewed]);
+       reviewed_at = CASE WHEN $3 THEN now() ELSE reviewed_at END WHERE order_ref = $1`, [ref, utr, reviewed]);
 }
 
 // money arrived for an order that was already cancelled: it stays cancelled, and paid_at makes its refund due
 async function markPaidAfterCancel(db, ref){
-  await db.query('UPDATE orders SET paid_at = coalesce(paid_at, now()) WHERE ref = $1', [ref]);
+  await db.query('UPDATE orders SET paid_at = coalesce(paid_at, now()) WHERE order_ref = $1', [ref]);
 }
 
 async function markRejected(db, ref, reason){
-  await db.query("UPDATE orders SET status = 'rejected', rejected_reason = $2, reviewed_at = now() WHERE ref = $1", [ref, reason]);
+  await db.query("UPDATE orders SET status = 'rejected', rejected_reason = $2, reviewed_at = now() WHERE order_ref = $1", [ref, reason]);
 }
 
 async function saveDeliveryStep(db, ref, step){
-  await db.query('UPDATE orders SET delivery_step = $2 WHERE ref = $1', [ref, step]);
+  await db.query('UPDATE orders SET delivery_step = $2 WHERE order_ref = $1', [ref, step]);
 }
 
 async function saveShipment(db, ref, { courier, trackingNo }){
-  await db.query("UPDATE orders SET delivery_step = 'shipped', courier = $2, tracking_no = $3 WHERE ref = $1", [ref, courier, trackingNo]);
+  await db.query("UPDATE orders SET delivery_step = 'shipped', courier = $2, tracking_no = $3 WHERE order_ref = $1", [ref, courier, trackingNo]);
 }
 
 async function markCancelled(db, ref, reason){
-  await db.query("UPDATE orders SET status = 'cancelled', cancel_reason = $2, cancelled_at = now() WHERE ref = $1", [ref, reason]);
+  await db.query("UPDATE orders SET status = 'cancelled', cancel_reason = $2, cancelled_at = now() WHERE order_ref = $1", [ref, reason]);
 }
 
 async function markRefunded(db, ref, note){
-  await db.query('UPDATE orders SET refunded_at = now(), refund_note = $2 WHERE ref = $1', [ref, note]);
+  await db.query('UPDATE orders SET refunded_at = now(), refund_note = $2 WHERE order_ref = $1', [ref, note]);
 }
 
 // returns true when the payment is new (false when this Razorpay payment was already recorded)
 async function addPayment(db, ref, p, source){
   const row = await db.one(
-    `INSERT INTO payments (id, order_ref, method, vpa, rrn, amount, source) VALUES ($1, $2, $3, $4, $5, $6, $7)
-     ON CONFLICT (id) DO NOTHING RETURNING id`,
-    [p.id, ref, p.method || 'upi', p.vpa || null, p.acquirer_data?.rrn || null, p.amount, source]);
+    `INSERT INTO payments (order_id, razorpay_payment_id, method, vpa, rrn, amount, source)
+     SELECT id, $2, $3, $4, $5, $6, $7 FROM orders WHERE order_ref = $1
+     ON CONFLICT (razorpay_payment_id) DO NOTHING RETURNING id`,
+    [ref, p.id, p.method || 'upi', p.vpa || null, p.acquirer_data?.rrn || null, p.amount, source]);
   return !!row;
 }
 
-async function addEvent(db, ref, type, detail = {}){
-  await db.query('INSERT INTO order_events (order_ref, type, detail) VALUES ($1, $2, $3)', [ref, type, JSON.stringify(detail)]);
+async function addEvent(db, ref, type, detail = {}, adminId = null){
+  await db.query(
+    'INSERT INTO order_events (order_id, admin_id, type, detail) SELECT id, $2, $3, $4 FROM orders WHERE order_ref = $1',
+    [ref, adminId, type, JSON.stringify(detail)]);
 }
 
 export {

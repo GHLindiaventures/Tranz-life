@@ -1,10 +1,12 @@
-// SQL for messages from the website's contact form (table enquiries, migration 004).
+// SQL for messages from the website's contact form (table enquiries).
+// Each handled/spam enquiry links directly to admin_id -> admins(id).
 import { likeText } from '../../lib/sql.js';
 
 const STATUSES = ['new', 'handled', 'spam'];
 
 const toEnquiry = r => r && ({
-  id:r.id, name:r.name, email:r.email, topic:r.topic, message:r.message, status:r.status,
+  id:String(r.id), adminId:r.admin_id === null ? null : String(r.admin_id),
+  name:r.name, email:r.email, topic:r.topic, message:r.message, status:r.status,
   handledBy:r.handled_by, handledAt:r.handled_at, createdAt:r.created_at
 });
 
@@ -31,12 +33,15 @@ async function countEnquiries(db){
   return Object.fromEntries(Object.entries(row).map(([k, v]) => [k, Number(v)]));
 }
 
-async function setEnquiryStatus(db, id, status, byName){
+async function setEnquiryStatus(db, id, status, admin){
+  const byName = typeof admin === 'string' ? admin : (admin?.name || '');
+  const adminId = typeof admin === 'object' ? (admin?.id || null) : null;
   return toEnquiry(await db.one(
     `UPDATE enquiries SET status = $2,
+       admin_id = CASE WHEN $2 = 'new' THEN NULL ELSE $4::bigint END,
        handled_by = CASE WHEN $2 = 'new' THEN '' ELSE $3 END,
        handled_at = CASE WHEN $2 = 'new' THEN NULL ELSE now() END
-     WHERE id = $1 RETURNING *`, [id, status, byName]));
+     WHERE id = $1 RETURNING *`, [id, status, byName, adminId]));
 }
 
 export { STATUSES, insertEnquiry, searchEnquiries, countEnquiries, setEnquiryStatus };

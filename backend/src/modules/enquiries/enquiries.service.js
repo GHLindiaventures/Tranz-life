@@ -5,7 +5,7 @@ import { validEmail } from '../../lib/shared.js';
 import * as repo from './enquiries.repo.js';
 
 const PAGE_SIZE = 30;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RECORD_ID = /^[1-9]\d{0,18}$/;
 const line = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 const text = (v, max) => String(v ?? '').trim().replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').slice(0, max);
 
@@ -35,7 +35,7 @@ function createEnquiryService({ db }){
 
   async function setStatus(id, status, admin){
     if (!repo.STATUSES.includes(status)) throw badRequest('Choose new, handled or spam.');
-    const enquiry = UUID.test(id || '') ? await repo.setEnquiryStatus(db, id, status, admin.name) : null;
+    const enquiry = RECORD_ID.test(id || '') ? await repo.setEnquiryStatus(db, id, status, admin) : null;
     if (!enquiry) throw notFound('That enquiry was not found.');
     return { enquiry };
   }

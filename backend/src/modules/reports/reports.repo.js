@@ -28,21 +28,23 @@ async function customerCounts(db, since){
 // the products sold most (in units) in paid orders placed since `since`
 async function topProducts(db, since, limit = 5){
   const rows = await db.query(
-    `SELECT oi.product_id AS id, max(oi.name) AS name, sum(oi.qty) AS units, sum(oi.qty * oi.price) AS revenue
-     FROM order_items oi JOIN orders o ON o.ref = oi.order_ref
+    `SELECT p.slug AS id, max(oi.product_name) AS name, sum(oi.qty) AS units, sum(oi.qty * oi.unit_price) AS revenue
+     FROM order_items oi
+     JOIN orders o ON o.id = oi.order_id
+     JOIN products p ON p.id = oi.product_id
      WHERE o.status = 'paid' AND o.created_at >= $1
-     GROUP BY oi.product_id ORDER BY units DESC, revenue DESC LIMIT $2`, [since, limit]);
+     GROUP BY p.id, p.slug ORDER BY units DESC, revenue DESC LIMIT $2`, [since, limit]);
   return rows.map(r => ({ id:r.id, name:r.name, units:Number(r.units), revenue:Number(r.revenue) }));
 }
 
 // the latest orders, with just what the dashboard's list shows
 async function latestOrders(db, limit = 8){
   const rows = await db.query(
-    `SELECT o.ref, o.ship_name, o.total, o.status, o.delivery_step, o.created_at,
-       (SELECT sum(qty) FROM order_items WHERE order_ref = o.ref) AS units
+    `SELECT o.order_ref, o.ship_name, o.total, o.status, o.delivery_step, o.created_at,
+       (SELECT coalesce(sum(qty), 0) FROM order_items WHERE order_id = o.id) AS units
      FROM orders o ORDER BY o.created_at DESC LIMIT $1`, [limit]);
   return rows.map(r => ({
-    ref:r.ref, name:r.ship_name, total:r.total, status:r.status, deliveryStep:r.delivery_step, createdAt:r.created_at, units:Number(r.units)
+    ref:r.order_ref, name:r.ship_name, total:r.total, status:r.status, deliveryStep:r.delivery_step, createdAt:r.created_at, units:Number(r.units)
   }));
 }
 
@@ -50,7 +52,7 @@ async function latestOrders(db, limit = 8){
 // A buyer is a customer account, or the mobile number on a guest order.
 const BUYER = 'coalesce(customer_id::text, ship_phone)';
 // each paid order with its place in its buyer's paid orders (1 = their first)
-const PAID_WITH_NTH = `SELECT ref, total, created_at, ship_name, ship_phone, customer_id, ${BUYER} AS buyer,
+const PAID_WITH_NTH = `SELECT id, order_ref, total, created_at, ship_name, ship_phone, customer_id, ${BUYER} AS buyer,
   row_number() OVER (PARTITION BY ${BUYER} ORDER BY created_at) AS nth FROM orders WHERE status = 'paid'`;
 
 async function newCustomersBetween(db, from, to){
@@ -75,11 +77,13 @@ async function pipelineBetween(db, from, to){
 // products in paid orders placed in a span, by revenue
 async function productSalesBetween(db, from, to, limit = 50){
   const rows = await db.query(
-    `SELECT oi.product_id AS id, max(oi.name) AS name, sum(oi.qty) AS units, count(DISTINCT o.ref) AS orders,
-       sum(oi.qty * oi.price) AS revenue
-     FROM order_items oi JOIN orders o ON o.ref = oi.order_ref
+    `SELECT p.slug AS id, max(oi.product_name) AS name, sum(oi.qty) AS units, count(DISTINCT o.id) AS orders,
+       sum(oi.qty * oi.unit_price) AS revenue
+     FROM order_items oi
+     JOIN orders o ON o.id = oi.order_id
+     JOIN products p ON p.id = oi.product_id
      WHERE o.status = 'paid' AND o.created_at >= $1 AND o.created_at < $2
-     GROUP BY oi.product_id ORDER BY revenue DESC, units DESC LIMIT $3`, [from, to, limit]);
+     GROUP BY p.id, p.slug ORDER BY revenue DESC, units DESC LIMIT $3`, [from, to, limit]);
   return rows.map(r => ({ id:r.id, name:r.name, units:Number(r.units), orders:Number(r.orders), revenue:Number(r.revenue) }));
 }
 
@@ -122,7 +126,7 @@ async function topCustomersBetween(db, from, to, limit = 8){
 // how paid orders were paid: the method Razorpay reported, or "upi_qr" (TranzLife's own QR code, with a UTR)
 async function paymentMixBetween(db, from, to){
   const rows = await db.query(
-    `SELECT coalesce((SELECT method FROM payments p WHERE p.order_ref = o.ref ORDER BY created_at LIMIT 1), 'upi_qr') AS method,
+    `SELECT coalesce((SELECT method FROM payments p WHERE p.order_id = o.id ORDER BY created_at LIMIT 1), 'upi_qr') AS method,
        count(*) AS orders, sum(total) AS revenue
      FROM orders o WHERE status = 'paid' AND created_at >= $1 AND created_at < $2 GROUP BY 1 ORDER BY orders DESC`, [from, to]);
   return rows.map(r => ({ method:r.method, orders:Number(r.orders), revenue:Number(r.revenue) }));

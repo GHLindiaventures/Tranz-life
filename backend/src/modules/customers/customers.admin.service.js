@@ -8,7 +8,7 @@ import * as repo from './customers.repo.js';
 
 const PAGE_SIZE = 50;
 const EXPORT_LIMIT = 10000;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RECORD_ID = /^[1-9]\d{0,18}$/;
 const tidy = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 
 function createCustomerAdminService({ db }){
@@ -19,7 +19,7 @@ function createCustomerAdminService({ db }){
   }
 
   async function detail(id){
-    const customer = UUID.test(id || '') ? await repo.getCustomerForAdmin(db, id) : null;
+    const customer = RECORD_ID.test(id || '') ? await repo.getCustomerForAdmin(db, id) : null;
     if (!customer) throw notFound('That customer was not found.');
     const orders = (await listCustomerOrders(db, id)).map(o => ({
       ref:o.ref, createdAt:o.createdAt, status:o.status, deliveryStep:o.deliveryStep, total:o.total,

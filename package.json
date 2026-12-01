@@ -12,6 +12,8 @@
     "build": "npm --prefix frontend run build",
     "build:single": "npm --prefix frontend run build:single",
     "preview": "npm --prefix frontend run preview",
+    "deploy": "node deployments/scripts/deploy-vercel.mjs",
+    "deploy:preview": "node deployments/scripts/deploy-vercel.mjs --preview",
     "test": "npm --prefix frontend test",
     "frontend:install": "npm --prefix frontend install",
     "backend": "npm --prefix backend run dev",

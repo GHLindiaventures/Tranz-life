@@ -6,20 +6,20 @@ const KINDS = ['all', 'razorpay', 'utr'];
 
 // one list from both sources; amounts in whole rupees (Razorpay reports paise)
 const RECEIVED = `
-  SELECT 'razorpay' AS kind, p.id AS reference, p.order_ref, o.ship_name AS name, p.method, p.vpa, p.rrn,
+  SELECT 'razorpay' AS kind, p.razorpay_payment_id AS reference, o.order_ref, o.ship_name AS name, p.method, p.vpa, p.rrn,
     round(p.amount / 100.0)::int AS amount, p.created_at,
-    row_number() OVER (PARTITION BY p.order_ref ORDER BY p.created_at) > 1 AS duplicate
-  FROM payments p JOIN orders o ON o.ref = p.order_ref
+    row_number() OVER (PARTITION BY p.order_id ORDER BY p.created_at) > 1 AS duplicate
+  FROM payments p JOIN orders o ON o.id = p.order_id
   UNION ALL
-  SELECT 'utr', o.utr, o.ref, o.ship_name, 'upi_qr', NULL, o.utr, o.total, o.paid_at, false
+  SELECT 'utr', o.utr, o.order_ref, o.ship_name, 'upi_qr', NULL, o.utr, o.total, o.paid_at, false
   FROM orders o
-  WHERE o.utr IS NOT NULL AND o.paid_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_ref = o.ref)`;
+  WHERE o.utr IS NOT NULL AND o.paid_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id)`;
 
 const toPayment = r => ({
   kind:r.kind, reference:r.reference, orderRef:r.order_ref, name:r.name, method:r.method, vpa:r.vpa, rrn:r.rrn,
   amount:Number(r.amount), at:r.created_at, duplicate:r.duplicate
 });
-const toRefund = r => ({ ref:r.ref, name:r.ship_name, total:r.total, reason:r.cancel_reason, cancelledAt:r.cancelled_at, refundedAt:r.refunded_at, note:r.refund_note });
+const toRefund = r => ({ ref:r.order_ref, name:r.ship_name, total:r.total, reason:r.cancel_reason, cancelledAt:r.cancelled_at, refundedAt:r.refunded_at, note:r.refund_note });
 
 function createPaymentAdminService({ db, razorpay }){
   async function list(query = {}){

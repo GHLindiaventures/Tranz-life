@@ -4,10 +4,10 @@ import { likeText } from '../../lib/sql.js';
 
 // phone and loginEmail are how the customer logs in (either can be null, not both); email is their contact email
 const toCustomer = r => r && ({
-  id:r.id, phone:r.phone, loginEmail:r.login_email, name:r.name, email:r.email, gender:r.gender, memberSince:r.created_at
+  id:String(r.id), phone:r.phone, loginEmail:r.login_email, name:r.name, email:r.email, gender:r.gender, memberSince:r.created_at
 });
 const toAddress = r => r && ({
-  id:r.id, name:r.name, phone:r.phone, address:r.address, landmark:r.landmark, city:r.city, state:r.state,
+  id:String(r.id), name:r.name, phone:r.phone, address:r.address, landmark:r.landmark, city:r.city, state:r.state,
   pincode:r.pincode, label:r.label, isDefault:r.is_default
 });
 const ADDRESS_COLUMNS = 'id, name, phone, address, landmark, city, state, pincode, label, is_default';
@@ -92,7 +92,7 @@ async function findSameAddress(db, customerId, { address, pincode }){
 // ---------- the admin panel ----------
 // a customer with their order count, what they have paid in all and when they last ordered
 const WITH_ORDERS = `
-  SELECT c.*, count(o.ref) AS orders, coalesce(sum(o.total) FILTER (WHERE o.status = 'paid'), 0) AS spent,
+  SELECT c.*, count(o.id) AS orders, coalesce(sum(o.total) FILTER (WHERE o.status = 'paid'), 0) AS spent,
     max(o.created_at) AS last_order_at
   FROM customers c LEFT JOIN orders o ON o.customer_id = c.id`;
 const toAdminCustomer = r => r && ({

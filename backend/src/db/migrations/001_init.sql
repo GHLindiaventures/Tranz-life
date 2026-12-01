@@ -1,25 +1,39 @@
--- TranzLife database, version 1: customers, their addresses and logins, orders, payments and order history.
--- Money is in whole rupees (integer), the same as the product catalogue. Times are timestamptz (stored in UTC).
+-- =============================================================================
+-- TranzLife Biosciences — Clean Relational Database Schema (PostgreSQL)
+-- =============================================================================
+-- Conventions used across EVERY table:
+--   1. Every entity table has a simple integer primary key: `id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY`.
+--   2. Every foreign key clearly matches the table it points to: `customer_id -> customers(id)`,
+--      `admin_id -> admins(id)`, `product_id -> products(id)`, `order_id -> orders(id)`, `certificate_id -> certificates(id)`.
+--   3. Human-facing codes (`products.slug`, `orders.order_ref`, `payments.razorpay_payment_id`) are UNIQUE business keys.
+--   4. Money is whole rupees (`integer`), except Razorpay's raw `payments.amount` which is paise (`integer`).
+--   5. All timestamps are `timestamptz` stored in UTC.
+-- =============================================================================
 
--- ---------- customers ----------
--- A customer is a mobile number. They log in with a one-time code by SMS, so there is no password to store.
+-- =============================================================================
+-- 1. CUSTOMERS & AUTHENTICATION
+-- =============================================================================
+
+-- Registered shoppers. Each logs in via OTP (mobile phone or email; at least one required).
 CREATE TABLE customers (
-  id             uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-  phone          text        NOT NULL UNIQUE CHECK (phone ~ '^[6-9][0-9]{9}$'),   -- 10 digits, without +91
+  id             bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  phone          text        UNIQUE CHECK (phone ~ '^[6-9][0-9]{9}$'),
+  login_email    text        UNIQUE CHECK (login_email = lower(login_email)),
   name           text        NOT NULL DEFAULT '',
   email          text        NOT NULL DEFAULT '',
   gender         text        NOT NULL DEFAULT '' CHECK (gender IN ('', 'female', 'male')),
+  last_login_at  timestamptz,
   created_at     timestamptz NOT NULL DEFAULT now(),
-  last_login_at  timestamptz
+  CHECK (phone IS NOT NULL OR login_email IS NOT NULL)
 );
 
--- The customer's address book. At most one address per customer is the default (the partial unique index).
+-- Saved delivery addresses belonging to a customer (at most one default per customer).
 CREATE TABLE addresses (
-  id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-  customer_id  uuid        NOT NULL REFERENCES customers (id) ON DELETE CASCADE,
+  id           bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  customer_id  bigint      NOT NULL REFERENCES customers (id) ON DELETE CASCADE,
   name         text        NOT NULL,
   phone        text        NOT NULL,
-  address      text        NOT NULL,                     -- house number, street, area
+  address      text        NOT NULL,
   landmark     text        NOT NULL DEFAULT '',
   city         text        NOT NULL,
   state        text        NOT NULL,
@@ -31,45 +45,125 @@ CREATE TABLE addresses (
 CREATE INDEX addresses_by_customer ON addresses (customer_id);
 CREATE UNIQUE INDEX addresses_one_default ON addresses (customer_id) WHERE is_default;
 
--- ---------- logins ----------
--- One row per logged-in browser. The browser holds a random token in an HttpOnly cookie; only its SHA-256 hash is
--- stored here, so someone reading the database still cannot log in as anybody.
-CREATE TABLE sessions (
-  token_hash   text        PRIMARY KEY,
-  kind         text        NOT NULL CHECK (kind IN ('customer', 'admin')),
-  customer_id  uuid        REFERENCES customers (id) ON DELETE CASCADE,
-  created_at   timestamptz NOT NULL DEFAULT now(),
+-- Active customer login sessions (browser keeps random token in HttpOnly cookie; DB stores SHA-256 hash).
+CREATE TABLE customer_sessions (
+  id           bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  customer_id  bigint      NOT NULL REFERENCES customers (id) ON DELETE CASCADE,
+  token_hash   text        NOT NULL UNIQUE,
   expires_at   timestamptz NOT NULL,
-  CHECK ((kind = 'customer') = (customer_id IS NOT NULL))
+  created_at   timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX sessions_by_expiry ON sessions (expires_at);
+CREATE INDEX customer_sessions_by_customer ON customer_sessions (customer_id);
+CREATE INDEX customer_sessions_by_expiry ON customer_sessions (expires_at);
 
--- Every login code sent, so one number or one visitor cannot ask for codes again and again (it costs an SMS each).
+-- Rate-limit log for OTP requests per phone/email and visitor IP.
 CREATE TABLE otp_requests (
   id          bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  phone       text        NOT NULL,
+  target      text        NOT NULL,
   ip          text        NOT NULL,
   created_at  timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX otp_requests_by_phone ON otp_requests (phone, created_at);
+CREATE INDEX otp_requests_by_target ON otp_requests (target, created_at);
 CREATE INDEX otp_requests_by_ip ON otp_requests (ip, created_at);
 
--- Test mode only (OTP_TEST_MODE=true): the code we made, hashed. With Twilio, Twilio keeps the codes instead.
-CREATE TABLE test_codes (
-  phone       text        PRIMARY KEY,
+-- Test-mode OTP codes (only used when OTP_TEST_MODE=true; Twilio stores codes otherwise).
+CREATE TABLE otp_codes (
+  id          bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  target      text        NOT NULL UNIQUE,
   code_hash   text        NOT NULL,
   attempts    integer     NOT NULL DEFAULT 0,
   expires_at  timestamptz NOT NULL
 );
 
--- ---------- orders ----------
--- One row per order. The delivery details are copied in as typed at checkout, so the order stays the same even if the
--- customer later edits their address book. customer_id is empty for a guest order (placed without logging in).
+-- =============================================================================
+-- 2. ADMIN STAFF & AUDIT LOG
+-- =============================================================================
+
+-- Owner and staff accounts for the admin panel.
+CREATE TABLE admins (
+  id             bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  email          text        NOT NULL UNIQUE CHECK (email = lower(email)),
+  name           text        NOT NULL,
+  role           text        NOT NULL CHECK (role IN ('owner', 'staff')),
+  password_hash  text        NOT NULL,
+  active         boolean     NOT NULL DEFAULT true,
+  last_login_at  timestamptz,
+  created_at     timestamptz NOT NULL DEFAULT now()
+);
+
+-- Active admin bearer-token sessions.
+CREATE TABLE admin_sessions (
+  id          bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  admin_id    bigint      NOT NULL REFERENCES admins (id) ON DELETE CASCADE,
+  token_hash  text        NOT NULL UNIQUE,
+  expires_at  timestamptz NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX admin_sessions_by_admin ON admin_sessions (admin_id);
+CREATE INDEX admin_sessions_by_expiry ON admin_sessions (expires_at);
+
+-- Audit log of every write action performed inside the admin panel.
+CREATE TABLE activity_log (
+  id          bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  admin_id    bigint      REFERENCES admins (id) ON DELETE SET NULL,
+  admin_name  text        NOT NULL DEFAULT '',
+  action      text        NOT NULL,
+  entity      text        NOT NULL,
+  entity_id   text        NOT NULL DEFAULT '',
+  detail      jsonb       NOT NULL DEFAULT '{}',
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX activity_log_by_admin ON activity_log (admin_id, id DESC);
+CREATE INDEX activity_log_by_entity ON activity_log (entity, id DESC);
+
+-- =============================================================================
+-- 3. PRODUCTS & INVENTORY
+-- =============================================================================
+
+-- Storefront product catalogue and current warehouse stock.
+CREATE TABLE products (
+  id            bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  slug          text        NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9][a-z0-9-]{1,39}$'),
+  name          text        NOT NULL,
+  short_name    text        NOT NULL DEFAULT '',
+  category      text        NOT NULL,
+  tag           text        NOT NULL DEFAULT '',
+  price         integer     NOT NULL CHECK (price BETWEEN 1 AND 100000),
+  size          text        NOT NULL DEFAULT '',
+  description   text        NOT NULL DEFAULT '',
+  ingredients   jsonb       NOT NULL DEFAULT '[]',
+  directions    text        NOT NULL DEFAULT '',
+  barcode       text        NOT NULL DEFAULT '',
+  status        text        NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'hidden')),
+  built_in      boolean     NOT NULL DEFAULT false,
+  sort_order    integer     NOT NULL DEFAULT 100,
+  track_stock   boolean     NOT NULL DEFAULT true,
+  stock         integer     NOT NULL DEFAULT 0,
+  low_stock_at  integer     NOT NULL DEFAULT 20 CHECK (low_stock_at >= 0),
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- Uploaded product photos for admin-added products (one photo per product).
+CREATE TABLE product_images (
+  id            bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  product_id    bigint      NOT NULL UNIQUE REFERENCES products (id) ON DELETE CASCADE,
+  content_type  text        NOT NULL CHECK (content_type IN ('image/jpeg', 'image/png', 'image/webp')),
+  data          bytea       NOT NULL,
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- =============================================================================
+-- 4. ORDERS, PAYMENTS & STOCK MOVEMENTS
+-- =============================================================================
+
+-- Customer orders. Shipping details are snapshotted at checkout so history never mutates.
 CREATE TABLE orders (
-  ref                text        PRIMARY KEY CHECK (ref ~ '^TL-[0-9]{6}-[2-9A-HJ-NP-Z]{8}$'),   -- TL-261126-7K3QXM2A
-  customer_id        uuid        REFERENCES customers (id) ON DELETE SET NULL,
+  id                 bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_ref          text        NOT NULL UNIQUE CHECK (order_ref ~ '^TL-[0-9]{6}-[2-9A-HJ-NP-Z]{8}$'),
+  customer_id        bigint      REFERENCES customers (id) ON DELETE SET NULL,
   status             text        NOT NULL DEFAULT 'awaiting_payment'
-                                 CHECK (status IN ('awaiting_payment', 'verifying', 'paid', 'rejected')),
+                                 CHECK (status IN ('awaiting_payment', 'verifying', 'paid', 'rejected', 'cancelled')),
   delivery_step      text        CHECK (delivery_step IN ('packed', 'shipped', 'out_for_delivery', 'delivered')),
   ship_name          text        NOT NULL,
   ship_phone         text        NOT NULL,
@@ -82,51 +176,124 @@ CREATE TABLE orders (
   shipping           integer     NOT NULL CHECK (shipping >= 0),
   total              integer     NOT NULL CHECK (total = subtotal + shipping),
   currency           text        NOT NULL DEFAULT 'INR',
-  upi_id             text,                    -- TranzLife's own UPI ID, when its QR code was offered
-  razorpay_order_id  text        UNIQUE,      -- order_…, when the order can be paid through Razorpay
-  utr                text,                    -- UPI reference the customer sent (own-QR payments)
+  upi_id             text,
+  razorpay_order_id  text        UNIQUE,
+  utr                text,
   utr_submitted_at   timestamptz,
-  rejected_reason    text,                    -- shown to the customer when their UTR was not found
+  rejected_reason    text,
   reviewed_at        timestamptz,
   paid_at            timestamptz,
+  courier            text,
+  tracking_no        text,
+  cancelled_at       timestamptz,
+  cancel_reason      text,
+  refunded_at        timestamptz,
+  refund_note        text,
+  stock_taken        boolean     NOT NULL DEFAULT false,
   created_at         timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX orders_by_customer ON orders (customer_id, created_at DESC);
 CREATE INDEX orders_by_status ON orders (status, created_at DESC);
--- a UTR can pay for only one order (among orders being checked or paid)
+CREATE INDEX orders_by_date ON orders (created_at DESC);
 CREATE UNIQUE INDEX orders_one_order_per_utr ON orders (utr) WHERE status IN ('verifying', 'paid');
 
--- The products in an order, with the price they were sold at.
+-- Products included in each order (snapshotted name & unit price at purchase time).
 CREATE TABLE order_items (
-  order_ref   text    NOT NULL REFERENCES orders (ref) ON DELETE CASCADE,
-  product_id  text    NOT NULL,
-  name        text    NOT NULL,
-  price       integer NOT NULL CHECK (price >= 0),
-  qty         integer NOT NULL CHECK (qty BETWEEN 1 AND 99),
-  PRIMARY KEY (order_ref, product_id)
+  id            bigint   GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id      bigint   NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  product_id    bigint   NOT NULL REFERENCES products (id) ON DELETE RESTRICT,
+  product_name  text     NOT NULL,
+  unit_price    integer  NOT NULL CHECK (unit_price >= 0),
+  qty           integer  NOT NULL CHECK (qty BETWEEN 1 AND 99),
+  UNIQUE (order_id, product_id)
 );
+CREATE INDEX order_items_by_order ON order_items (order_id);
+CREATE INDEX order_items_by_product ON order_items (product_id);
 
--- Payments Razorpay reported for an order. The first one paid it; any later one means the customer paid twice and
--- should get a refund.
+-- Captured Razorpay payments linked to an order.
 CREATE TABLE payments (
-  id          text        PRIMARY KEY,                -- Razorpay payment ID, pay_…
-  order_ref   text        NOT NULL REFERENCES orders (ref) ON DELETE CASCADE,
-  method      text        NOT NULL,                   -- upi, card, …
-  vpa         text,                                   -- the payer's UPI ID
-  rrn         text,                                   -- the bank's UPI reference (UTR)
-  amount      integer     NOT NULL,                   -- paise, as Razorpay reports it
-  source      text        NOT NULL CHECK (source IN ('checkout', 'webhook', 'check')),
-  created_at  timestamptz NOT NULL DEFAULT now()
+  id                   bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id             bigint      NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  razorpay_payment_id  text        NOT NULL UNIQUE,
+  method               text        NOT NULL,
+  vpa                  text,
+  rrn                  text,
+  amount               integer     NOT NULL,
+  source               text        NOT NULL CHECK (source IN ('checkout', 'webhook', 'check')),
+  created_at           timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX payments_by_order ON payments (order_ref, created_at);
+CREATE INDEX payments_by_order ON payments (order_id, created_at);
 
--- Everything that happened to an order, in order: placed, utr_submitted, utr_confirmed, utr_rejected, paid, packed,
--- shipped, out_for_delivery, delivered. Customers see it as the tracking timeline; the admin page shows the UTR history.
+-- Chronological timeline of events on an order.
 CREATE TABLE order_events (
   id          bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  order_ref   text        NOT NULL REFERENCES orders (ref) ON DELETE CASCADE,
+  order_id    bigint      NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  admin_id    bigint      REFERENCES admins (id) ON DELETE SET NULL,
   type        text        NOT NULL,
   detail      jsonb       NOT NULL DEFAULT '{}',
   created_at  timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX order_events_by_order ON order_events (order_ref, id);
+CREATE INDEX order_events_by_order ON order_events (order_id, id);
+
+-- Full stock change ledger linking product, order (when sale/cancel), and admin (when manual).
+CREATE TABLE stock_movements (
+  id           bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  product_id   bigint      NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+  order_id     bigint      REFERENCES orders (id) ON DELETE SET NULL,
+  admin_id     bigint      REFERENCES admins (id) ON DELETE SET NULL,
+  change       integer     NOT NULL,
+  stock_after  integer     NOT NULL,
+  reason       text        NOT NULL CHECK (reason IN ('count', 'restock', 'adjust', 'sale', 'cancel')),
+  note         text        NOT NULL DEFAULT '',
+  by_name      text        NOT NULL DEFAULT '',
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX stock_movements_by_product ON stock_movements (product_id, id DESC);
+CREATE INDEX stock_movements_by_order ON stock_movements (order_id) WHERE order_id IS NOT NULL;
+
+-- =============================================================================
+-- 5. ENQUIRIES & COMPLIANCE CERTIFICATES
+-- =============================================================================
+
+-- Messages submitted via the website contact form.
+CREATE TABLE enquiries (
+  id          bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  admin_id    bigint      REFERENCES admins (id) ON DELETE SET NULL,
+  name        text        NOT NULL,
+  email       text        NOT NULL,
+  topic       text        NOT NULL DEFAULT '',
+  message     text        NOT NULL DEFAULT '',
+  status      text        NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'handled', 'spam')),
+  handled_by  text        NOT NULL DEFAULT '',
+  handled_at  timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX enquiries_by_status ON enquiries (status, created_at DESC);
+
+-- Business licences and lab certificates held by TranzLife.
+CREATE TABLE certificates (
+  id              bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name            text        NOT NULL,
+  kind            text        NOT NULL DEFAULT 'licence'
+                              CHECK (kind IN ('licence', 'certificate', 'registration', 'report', 'other')),
+  number          text        NOT NULL DEFAULT '',
+  issuer          text        NOT NULL DEFAULT '',
+  issued_on       date,
+  expires_on      date,
+  notes           text        NOT NULL DEFAULT '',
+  doc_name        text,
+  doc_type        text        CHECK (doc_type IN ('application/pdf', 'image/jpeg', 'image/png')),
+  doc_data        bytea,
+  doc_updated_at  timestamptz,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX certificates_by_expiry ON certificates (expires_on);
+
+-- Links each certificate/licence to the specific products it covers (empty = company-wide).
+CREATE TABLE certificate_products (
+  certificate_id  bigint NOT NULL REFERENCES certificates (id) ON DELETE CASCADE,
+  product_id      bigint NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+  PRIMARY KEY (certificate_id, product_id)
+);
+CREATE INDEX certificate_products_by_product ON certificate_products (product_id);
