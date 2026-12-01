@@ -1,0 +1,68 @@
+{
+  "cleanUrls": true,
+  "installCommand": "npm --prefix frontend install",
+  "buildCommand": "npm --prefix frontend run build",
+  "outputDirectory": "frontend/dist",
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)\\.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/admin/assets/:path*",
+      "destination": "/assets/:path*"
+    },
+    {
+      "source": "/admin",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/admin/",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/api/admin",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/api/admin/",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/api/admin/:path*",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/products",
+      "destination": "/products.html"
+    },
+    {
+      "source": "/product-details",
+      "destination": "/product-details.html"
+    },
+    {
+      "source": "/account",
+      "destination": "/account.html"
+    }
+  ]
+}

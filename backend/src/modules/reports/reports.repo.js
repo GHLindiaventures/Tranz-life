@@ -46,4 +46,96 @@ async function latestOrders(db, limit = 8){
   }));
 }
 
-export { totalsByBar, totalsBetween, customerCounts, topProducts, latestOrders };
+// ---------- the dashboard's and analytics pages' ranges (ranges.js) ----------
+// A buyer is a customer account, or the mobile number on a guest order.
+const BUYER = 'coalesce(customer_id::text, ship_phone)';
+// each paid order with its place in its buyer's paid orders (1 = their first)
+const PAID_WITH_NTH = `SELECT ref, total, created_at, ship_name, ship_phone, customer_id, ${BUYER} AS buyer,
+  row_number() OVER (PARTITION BY ${BUYER} ORDER BY created_at) AS nth FROM orders WHERE status = 'paid'`;
+
+async function newCustomersBetween(db, from, to){
+  return Number((await db.one('SELECT count(*) AS n FROM customers WHERE created_at >= $1 AND created_at < $2', [from, to])).n);
+}
+
+// the orders placed in a span, by where they are now
+async function pipelineBetween(db, from, to){
+  const row = await db.one(
+    `SELECT count(*) FILTER (WHERE status = 'awaiting_payment') AS awaiting_payment,
+            count(*) FILTER (WHERE status = 'verifying') AS verifying,
+            count(*) FILTER (WHERE status = 'paid' AND delivery_step IS NULL) AS to_pack,
+            count(*) FILTER (WHERE status = 'paid' AND delivery_step = 'packed') AS to_ship,
+            count(*) FILTER (WHERE status = 'paid' AND delivery_step IN ('shipped', 'out_for_delivery')) AS shipped,
+            count(*) FILTER (WHERE status = 'paid' AND delivery_step = 'delivered') AS delivered,
+            count(*) FILTER (WHERE status = 'rejected') AS rejected,
+            count(*) FILTER (WHERE status = 'cancelled') AS cancelled
+     FROM orders WHERE created_at >= $1 AND created_at < $2`, [from, to]);
+  return Object.fromEntries(Object.entries(row).map(([k, v]) => [k, Number(v)]));
+}
+
+// products in paid orders placed in a span, by revenue
+async function productSalesBetween(db, from, to, limit = 50){
+  const rows = await db.query(
+    `SELECT oi.product_id AS id, max(oi.name) AS name, sum(oi.qty) AS units, count(DISTINCT o.ref) AS orders,
+       sum(oi.qty * oi.price) AS revenue
+     FROM order_items oi JOIN orders o ON o.ref = oi.order_ref
+     WHERE o.status = 'paid' AND o.created_at >= $1 AND o.created_at < $2
+     GROUP BY oi.product_id ORDER BY revenue DESC, units DESC LIMIT $3`, [from, to, limit]);
+  return rows.map(r => ({ id:r.id, name:r.name, units:Number(r.units), orders:Number(r.orders), revenue:Number(r.revenue) }));
+}
+
+// first orders and orders from returning buyers, per bucket
+async function buyerMixByBar(db, format, from, to){
+  const rows = await db.query(
+    `SELECT to_char(created_at AT TIME ZONE 'Asia/Kolkata', $1) AS key,
+       count(*) FILTER (WHERE nth = 1) AS first, count(*) FILTER (WHERE nth > 1) AS repeat
+     FROM (${PAID_WITH_NTH}) p WHERE created_at >= $2 AND created_at < $3 GROUP BY 1`, [format, from, to]);
+  return new Map(rows.map(r => [r.key, { first:Number(r.first), repeat:Number(r.repeat) }]));
+}
+
+// buyers with a paid order in the span, and how many of them have bought more than once (up to the span's end)
+async function buyerStatsBetween(db, from, to){
+  const row = await db.one(
+    `SELECT count(*) AS buyers, count(*) FILTER (WHERE paid_orders > 1) AS repeat FROM (
+       SELECT ${BUYER} AS buyer, count(*) AS paid_orders FROM orders WHERE status = 'paid' AND created_at < $2
+       GROUP BY 1 HAVING max(created_at) >= $1) b`, [from, to]);
+  return { buyers:Number(row.buyers), repeat:Number(row.repeat) };
+}
+
+// where paid orders went: by state or by city, by revenue
+async function placesBetween(db, from, to, by, limit = 8){
+  const column = by === 'city' ? 'initcap(lower(trim(ship_city)))' : 'initcap(lower(trim(ship_state)))';
+  const rows = await db.query(
+    `SELECT ${column} AS name, count(*) AS orders, sum(total) AS revenue FROM orders
+     WHERE status = 'paid' AND created_at >= $1 AND created_at < $2 GROUP BY 1 ORDER BY revenue DESC LIMIT $3`, [from, to, limit]);
+  return rows.map(r => ({ name:r.name, orders:Number(r.orders), revenue:Number(r.revenue) }));
+}
+
+async function topCustomersBetween(db, from, to, limit = 8){
+  const rows = await db.query(
+    `SELECT ${BUYER} AS buyer, max(customer_id::text) AS customer_id, max(ship_name) AS name, max(ship_phone) AS phone,
+       count(*) AS orders, sum(total) AS spent
+     FROM orders WHERE status = 'paid' AND created_at >= $1 AND created_at < $2
+     GROUP BY 1 ORDER BY spent DESC LIMIT $3`, [from, to, limit]);
+  return rows.map(r => ({ id:r.customer_id, name:r.name, phone:r.phone, orders:Number(r.orders), spent:Number(r.spent) }));
+}
+
+// how paid orders were paid: the method Razorpay reported, or "upi_qr" (TranzLife's own QR code, with a UTR)
+async function paymentMixBetween(db, from, to){
+  const rows = await db.query(
+    `SELECT coalesce((SELECT method FROM payments p WHERE p.order_ref = o.ref ORDER BY created_at LIMIT 1), 'upi_qr') AS method,
+       count(*) AS orders, sum(total) AS revenue
+     FROM orders o WHERE status = 'paid' AND created_at >= $1 AND created_at < $2 GROUP BY 1 ORDER BY orders DESC`, [from, to]);
+  return rows.map(r => ({ method:r.method, orders:Number(r.orders), revenue:Number(r.revenue) }));
+}
+
+// refunds recorded in a span (cancelled orders that had been paid)
+async function refundsBetween(db, from, to){
+  const row = await db.one(
+    'SELECT count(*) AS n, coalesce(sum(total), 0) AS amount FROM orders WHERE refunded_at >= $1 AND refunded_at < $2', [from, to]);
+  return { count:Number(row.n), amount:Number(row.amount) };
+}
+
+export {
+  totalsByBar, totalsBetween, customerCounts, topProducts, latestOrders, newCustomersBetween, pipelineBetween,
+  productSalesBetween, buyerMixByBar, buyerStatsBetween, placesBetween, topCustomersBetween, paymentMixBetween, refundsBetween
+};

@@ -11,6 +11,7 @@
 //   POST /api/admin/products/:id/untrack          stop counting its stock (it never sells out)                   (owner)
 //   GET  /api/admin/stock?product=id              -> { movements }  the stock history, newest first
 import express, { Router } from 'express';
+import { recordActivity } from '../activity/activity.middleware.js';
 import { requireAdmin, requireOwner } from '../auth/auth.middleware.js';
 
 function productsAdminRoutes({ products }){
@@ -34,7 +35,7 @@ function productsAdminRoutes({ products }){
 function productImageRoutes({ db, products }){
   const r = Router();
   const photo = express.raw({ type:() => true, limit:'2mb' });
-  r.post('/admin/products/:id/image', requireAdmin(db), requireOwner, photo, async (req, res) => {
+  r.post('/admin/products/:id/image', requireAdmin(db), requireOwner, recordActivity(db, { base:'/admin' }), photo, async (req, res) => {
     res.json(await products.saveImage(req.params.id, Buffer.isBuffer(req.body) ? req.body : null));
   });
   return r;

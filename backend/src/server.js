@@ -31,7 +31,7 @@ async function start() {
 // one line per part, saying what is on and what to set to turn the rest on
 function printSummary({ config, db, razorpay, codes }) {
   const say = line => console.log(`  ${line}`);
-  const hasWeb = existsSync(fileURLToPath(new URL('../../dist/index.html', import.meta.url)));
+  const hasWeb = existsSync(fileURLToPath(new URL('../../frontend/dist/index.html', import.meta.url)));
   if (hasWeb) {
     console.log(`TranzLife Website & API running on http://localhost:${config.port}/`);
     say(`Website: http://localhost:${config.port}/`);

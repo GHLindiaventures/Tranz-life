@@ -10,30 +10,55 @@
 //   GET  /api/admin/team                 -> { team }                                                    (owner)
 //   POST /api/admin/team                 { name, email, role, password } -> { admin }                   (owner)
 //   POST /api/admin/team/:id             { name?, email?, role?, active?, password? } -> { admin }      (owner)
+//   GET  /api/admin/search?q=            -> { orders, customers, products }   the search box (Ctrl+K)
+//   GET  /api/admin/alerts               -> { items }                         the bell: work waiting, stock, enquiries, licences
+//   GET  /api/admin/system               -> { checks, database, counts, server }   System health
+// and the routes of each area: reports, orders, products, customers, payments, enquiries, certificates, activity.
+// Every change made behind the sign-in is written to the activity log (activity.middleware.js).
+//
+// The panel is the website's own admin page (admin.html + src/admin/, built by Vite and served
+// at /admin). The backend also serves the same scripts at /api/admin, straight from src/admin/, under a strict CSP,
+// so the panel works from the API server alone too.
 import { readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { Router } from 'express';
 import { notFound } from '../../lib/errors.js';
 import { rateLimit } from '../../lib/http.js';
+import { recordActivity } from '../activity/activity.middleware.js';
+import { insertActivity } from '../activity/activity.repo.js';
+import { activityRoutes } from '../activity/activity.routes.js';
 import { requireAdmin, requireOwner } from '../auth/auth.middleware.js';
 import { endSession } from '../auth/sessions.js';
+import { certificatesAdminRoutes } from '../compliance/certificates.routes.js';
 import { customersAdminRoutes } from '../customers/customers.admin.routes.js';
+import { enquiriesAdminRoutes } from '../enquiries/enquiries.routes.js';
 import { ordersAdminRoutes } from '../orders/orders.admin.routes.js';
+import { paymentsAdminRoutes } from '../payments/payments.admin.routes.js';
 import { productsAdminRoutes } from '../products/products.admin.routes.js';
 import { reportsRoutes } from '../reports/reports.routes.js';
 
-const PANEL = new URL('./panel/', import.meta.url);
+const PAGE = new URL('../../../../frontend/admin.html', import.meta.url);
+const SCRIPTS = new URL('../../../../frontend/src/admin/', import.meta.url);
 const TYPES = { js:'text/javascript; charset=utf-8', css:'text/css; charset=utf-8', svg:'image/svg+xml' };
 const ASSET_NAME = /^[a-z0-9-]+\.(js|css|svg)$/;
 // the panel's files, listed once at start: only these names are ever read from disk
-const ASSETS = new Set(readdirSync(new URL('assets/', PANEL)).filter(f => ASSET_NAME.test(f)));
+const ASSETS = new Set(readdirSync(SCRIPTS).filter(f => ASSET_NAME.test(f)));
 // the page runs only its own files and talks only to this server
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; "
   + "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+// the website's admin.html, pointed at /api/admin/assets/ and without the web font (the CSP allows this server only)
+let page = null;
+async function panelPage(){
+  page ??= (await readFile(PAGE, 'utf8'))
+    .replaceAll('./src/admin/', '/api/admin/assets/')
+    .replace(/^\s*<link rel="(?:preconnect|stylesheet)" href="https:\/\/fonts\.[^>]*>\r?\n/gm, '');
+  return page;
+}
+
 async function sendPage(res){
   res.set({ 'Content-Type':'text/html; charset=utf-8', 'Content-Security-Policy':CSP, 'X-Frame-Options':'DENY', 'X-Robots-Tag':'noindex, nofollow' });
-  res.send(await readFile(new URL('index.html', PANEL), 'utf8'));
+  res.send(await panelPage());
 }
 
 // a panel file; no-cache lets the browser keep it but ask whether it changed (the answer is a quick 304)
@@ -41,10 +66,10 @@ async function sendAsset(req, res){
   const name = req.params.file;
   if (!ASSETS.has(name)) throw notFound();
   res.set({ 'Content-Type':TYPES[name.split('.').pop()], 'Cache-Control':'no-cache' });
-  res.send(await readFile(new URL(`assets/${name}`, PANEL)));
+  res.send(await readFile(new URL(name, SCRIPTS)));
 }
 
-function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports }){
+function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports, paymentAdmin, enquiries, certificates, workspace, log = console }){
   const r = Router();
   const limitLogin = rateLimit(10, 15 * 60e3, 'Too many sign-in attempts. Wait 15 minutes and try again.');
 
@@ -52,12 +77,14 @@ function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports 
   r.get('/admin/assets/:file', sendAsset);
   r.post('/admin/login', async (req, res) => {
     limitLogin(req.ip);
-    res.json(await admins.signIn(req.body.email, req.body.password));
+    const signedIn = await admins.signIn(req.body.email, req.body.password);
+    await insertActivity(db, signedIn.admin, { action:'staff.login', entity:'staff', entityId:signedIn.admin.email }).catch(err => log.error('[activity]', err));
+    res.json(signedIn);
   });
 
-  // everything below needs a signed-in staff member (req.admin)
+  // everything below needs a signed-in staff member (req.admin), and every change is logged
   const panel = Router();
-  panel.use(requireAdmin(db));
+  panel.use(requireAdmin(db), recordActivity(db, { log }));
   panel.post('/logout', async (req, res) => {
     await endSession(db, req.adminToken);
     res.json({ ok:true });
@@ -71,7 +98,11 @@ function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports 
   panel.post('/team/:id', requireOwner, async (req, res) => {
     res.json({ admin:await admins.updateStaff(req.admin, req.params.id, req.body, req.adminToken) });
   });
-  panel.use(reportsRoutes({ reports }), ordersAdminRoutes({ orderAdmin }), productsAdminRoutes({ products }), customersAdminRoutes({ customerAdmin }));
+  panel.get('/search', async (req, res) => res.json(await workspace.search(req.query.q)));
+  panel.get('/alerts', async (req, res) => res.json(await workspace.alerts()));
+  panel.get('/system', async (req, res) => res.json(await workspace.system()));
+  panel.use(reportsRoutes({ reports }), ordersAdminRoutes({ orderAdmin }), productsAdminRoutes({ products }), customersAdminRoutes({ customerAdmin }),
+    paymentsAdminRoutes({ paymentAdmin }), enquiriesAdminRoutes({ enquiries }), certificatesAdminRoutes({ certificates }), activityRoutes({ db }));
   r.use('/admin', panel);
 
   return r;

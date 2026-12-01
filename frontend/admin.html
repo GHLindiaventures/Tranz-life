@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/webp" href="/assets/logo-emblem.webp">
+  <title>TranzLife Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
+  <link rel="stylesheet" href="./src/admin/panel.css">
+  <script type="module" src="./src/admin/app.js"></script>
+</head>
+
+<body>
+  <!-- Sign in -->
+  <main id="signin" class="signin" hidden>
+    <form id="signinForm" class="card signin-card" novalidate>
+      <a href="/" class="brand" title="Back to the website">
+        <img src="/assets/logo-emblem.webp" alt="" width="36" height="36">
+        <span>TranzLife <small>Admin</small></span>
+      </a>
+      <div>
+        <h1>Welcome back</h1>
+        <p class="muted">Sign in to manage orders, products and customers.</p>
+      </div>
+      <label class="field"><span>Email</span>
+        <input id="signinEmail" type="text" autocomplete="username" inputmode="email" placeholder="you@tranzlife.in">
+      </label>
+      <label class="field"><span>Password</span>
+        <input id="signinPassword" type="password" autocomplete="current-password" required>
+      </label>
+      <label class="check small"><input id="signinRemember" type="checkbox" checked> <span>Stay signed in on this device</span></label>
+      <button class="btn primary wide" type="submit">Sign in</button>
+      <p id="signinError" class="form-error" role="alert" hidden></p>
+      <p class="hint">The first time, the owner signs in with the email and password set on the server (ADMIN_EMAIL and
+        ADMIN_PASSWORD). If ADMIN_EMAIL is not set, leave the email empty.</p>
+      <a href="/" class="back-link">← Back to the TranzLife website</a>
+    </form>
+  </main>
+
+  <!-- The panel -->
+  <div id="shell" class="shell" hidden>
+    <aside id="sidebar" class="sidebar" aria-label="Main menu">
+      <div class="side-head">
+        <a href="#/dashboard" class="brand">
+          <img src="/assets/logo-emblem.webp" alt="" width="32" height="32">
+          <span>TranzLife <small>Admin</small></span>
+        </a>
+        <button id="menuClose" class="icon-btn only-mobile" type="button" aria-label="Close menu">✕</button>
+      </div>
+      <nav id="nav" class="nav" aria-label="Admin sections"></nav>
+      <div class="side-foot">
+        <a id="meLink" class="me" href="#/account">
+          <span id="meAvatar" class="avatar" aria-hidden="true"></span>
+          <span><b id="meName"></b><small id="meRole"></small></span>
+        </a>
+        <div class="side-actions">
+          <a href="/" class="btn ghost small" title="Open the live website">Website ↗</a>
+          <button id="signOut" class="btn ghost small" type="button">Sign out</button>
+        </div>
+      </div>
+    </aside>
+    <div id="scrim" class="scrim" hidden></div>
+    <div class="main-col">
+      <header class="topbar">
+        <button id="menuOpen" class="icon-btn only-mobile" type="button" aria-label="Open menu" aria-controls="sidebar">☰</button>
+        <button id="searchOpen" class="search-btn" type="button" aria-label="Search orders, customers and products">
+          <span aria-hidden="true">⌕</span> <span class="search-text">Search orders, customers, products…</span> <kbd>Ctrl K</kbd>
+        </button>
+        <div class="top-actions">
+          <button id="newOrders" class="new-orders" type="button" hidden><span id="newCount">0</span> new</button>
+          <button id="themeToggle" class="icon-btn" type="button" aria-label="Switch to dark mode" title="Dark mode">☾</button>
+          <button id="soundToggle" class="icon-btn" type="button" aria-pressed="true" title="Sound for new orders">♪</button>
+          <div class="bell-wrap">
+            <button id="bell" class="icon-btn" type="button" aria-label="Alerts" aria-expanded="false" aria-controls="alerts">🔔<span id="bellCount" class="dot" hidden></span></button>
+            <div id="alerts" class="popover alerts" role="dialog" aria-label="Needs your attention" hidden></div>
+          </div>
+        </div>
+      </header>
+      <main id="view" class="view" tabindex="-1"></main>
+    </div>
+    <nav id="tabbar" class="tabbar" aria-label="Quick links">
+      <a href="#/dashboard" data-section="Dashboard"><span aria-hidden="true">⌂</span>Home</a>
+      <a href="#/orders" data-section="Orders"><span aria-hidden="true">▤</span>Orders<span id="tabCount" class="dot" hidden></span></a>
+      <a href="#/products" data-section="Products"><span aria-hidden="true">◫</span>Products</a>
+      <button id="tabAlerts" type="button"><span aria-hidden="true">!</span>Alerts</button>
+      <button id="tabMore" type="button"><span aria-hidden="true">⋯</span>More</button>
+    </nav>
+  </div>
+
+  <div id="palette" class="palette-wrap" hidden>
+    <div class="palette-scrim" data-close="1"></div>
+    <div class="palette" role="dialog" aria-label="Search">
+      <div class="palette-input">
+        <span aria-hidden="true">⌕</span>
+        <input id="paletteInput" type="search" placeholder="Order number, customer name or phone, product, page…" autocomplete="off"
+          role="combobox" aria-expanded="true" aria-controls="paletteList" aria-label="Search">
+        <kbd>Esc</kbd>
+      </div>
+      <div id="paletteList" class="palette-list" role="listbox"></div>
+    </div>
+  </div>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+  <dialog id="dialog" class="dialog"></dialog>
+</body>
+
+</html>

@@ -1,0 +1,42 @@
+// SQL for messages from the website's contact form (table enquiries, migration 004).
+import { likeText } from '../../lib/sql.js';
+
+const STATUSES = ['new', 'handled', 'spam'];
+
+const toEnquiry = r => r && ({
+  id:r.id, name:r.name, email:r.email, topic:r.topic, message:r.message, status:r.status,
+  handledBy:r.handled_by, handledAt:r.handled_at, createdAt:r.created_at
+});
+
+async function insertEnquiry(db, { name, email, topic, message }){
+  return toEnquiry(await db.one(
+    'INSERT INTO enquiries (name, email, topic, message) VALUES ($1, $2, $3, $4) RETURNING *', [name, email, topic, message]));
+}
+
+// one page, newest first. status: new | handled | spam | all; q: name, email, topic or message
+async function searchEnquiries(db, { status = 'new', q = '' }, { limit, offset }){
+  const where = [], params = [];
+  if (STATUSES.includes(status)){ params.push(status); where.push(`status = $${params.length}`); }
+  if (q){ params.push(likeText(q)); where.push(`(name ILIKE $${params.length} OR email ILIKE $${params.length} OR topic ILIKE $${params.length} OR message ILIKE $${params.length})`); }
+  const sql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const rows = await db.query(
+    `SELECT * FROM enquiries ${sql} ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+    [...params, limit, offset]);
+  const { n } = await db.one(`SELECT count(*) AS n FROM enquiries ${sql}`, params);
+  return { enquiries:rows.map(toEnquiry), total:Number(n) };
+}
+
+async function countEnquiries(db){
+  const row = await db.one(`SELECT count(*) AS all, ${STATUSES.map(s => `count(*) FILTER (WHERE status = '${s}') AS ${s}`).join(', ')} FROM enquiries`);
+  return Object.fromEntries(Object.entries(row).map(([k, v]) => [k, Number(v)]));
+}
+
+async function setEnquiryStatus(db, id, status, byName){
+  return toEnquiry(await db.one(
+    `UPDATE enquiries SET status = $2,
+       handled_by = CASE WHEN $2 = 'new' THEN '' ELSE $3 END,
+       handled_at = CASE WHEN $2 = 'new' THEN NULL ELSE now() END
+     WHERE id = $1 RETURNING *`, [id, status, byName]));
+}
+
+export { STATUSES, insertEnquiry, searchEnquiries, countEnquiries, setEnquiryStatus };
