@@ -222,7 +222,7 @@ function onPaletteKey(e) {
 function showTheme(theme) {
   setTheme(theme);
   const dark = theme === 'dark';
-  $('themeToggle').textContent = dark ? '☀' : '☾';
+  // the button holds a moon and a sun; panel.css shows the one for the theme you would switch to
   $('themeToggle').setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
   $('themeToggle').title = dark ? 'Light mode' : 'Dark mode';
 }
