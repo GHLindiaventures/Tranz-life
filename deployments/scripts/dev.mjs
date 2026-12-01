@@ -8,9 +8,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const BACKEND = fileURLToPath(new URL('../backend/', import.meta.url));
-const VITE = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url));
+const FRONTEND = fileURLToPath(new URL('../../frontend/', import.meta.url));
+const BACKEND = fileURLToPath(new URL('../../backend/', import.meta.url));
+const VITE = fileURLToPath(new URL('../../frontend/node_modules/vite/bin/vite.js', import.meta.url));
 const COLOURS = { api: '\x1b[35m', web: '\x1b[36m' };
 const children = [];
 let stopping = false;
@@ -22,7 +22,7 @@ function envFile(path) {
 
 // what the website needs to reach the backend, unless it is already set
 function websiteEnv() {
-  const files = ['.env', '.env.local', '.env.development', '.env.development.local'].map(f => envFile(ROOT + f));
+  const files = ['.env', '.env.local', '.env.development', '.env.development.local'].map(f => envFile(FRONTEND + f));
   const set = key => process.env[key] !== undefined || files.some(f => f[key] !== undefined);
   const backendPort = process.env.PORT || envFile(BACKEND + '.env').PORT || '8787';
   return {
@@ -76,4 +76,4 @@ console.log('  ➜ \x1b[35mAdmin Panel:\x1b[0m http://localhost:5173/admin (or /
 console.log(`  ➜ \x1b[33mBackend API:\x1b[0m http://localhost:${backendPort}/api\n`);
 
 start('api', ['--watch', 'src/server.js'], { cwd: BACKEND });
-start('web', [VITE, ...process.argv.slice(2)], { cwd: ROOT, env: websiteEnv(), stdin: 'inherit' });
+start('web', [VITE, ...process.argv.slice(2)], { cwd: FRONTEND, env: websiteEnv(), stdin: 'inherit' });

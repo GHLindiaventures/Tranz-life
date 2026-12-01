@@ -1,5 +1,8 @@
 {
   "cleanUrls": true,
+  "installCommand": "npm --prefix frontend install",
+  "buildCommand": "npm --prefix frontend run build",
+  "outputDirectory": "frontend/dist",
   "headers": [
     {
       "source": "/assets/(.*)",

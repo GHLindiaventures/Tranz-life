@@ -37,8 +37,8 @@ import { paymentsAdminRoutes } from '../payments/payments.admin.routes.js';
 import { productsAdminRoutes } from '../products/products.admin.routes.js';
 import { reportsRoutes } from '../reports/reports.routes.js';
 
-const PAGE = new URL('../../../../admin.html', import.meta.url);
-const SCRIPTS = new URL('../../../../src/admin/', import.meta.url);
+const PAGE = new URL('../../../../frontend/admin.html', import.meta.url);
+const SCRIPTS = new URL('../../../../frontend/src/admin/', import.meta.url);
 const TYPES = { js:'text/javascript; charset=utf-8', css:'text/css; charset=utf-8', svg:'image/svg+xml' };
 const ASSET_NAME = /^[a-z0-9-]+\.(js|css|svg)$/;
 // the panel's files, listed once at start: only these names are ever read from disk

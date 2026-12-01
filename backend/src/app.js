@@ -83,7 +83,7 @@ function createApp({ db, config, razorpay = null, codes = null, log = console })
   app.use('/api', adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports, paymentAdmin, enquiries, certificates, workspace, log }));
   app.use('/api', (req, res) => res.status(404).json({ code: 'not_found', error: 'Not found.' }));
 
-  const staticDir = config.staticDir ?? fileURLToPath(new URL('../../dist', import.meta.url));
+  const staticDir = config.staticDir ?? fileURLToPath(new URL('../../frontend/dist', import.meta.url));
   if (staticDir && existsSync(join(staticDir, 'index.html'))) {
     app.use('/assets', express.static(join(staticDir, 'assets'), { immutable: true, maxAge: '1y' }));
     const cleanPages = new Map([
