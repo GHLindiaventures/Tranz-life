@@ -13,7 +13,13 @@ import express from 'express';
 import { allowOrigin, errorHandler, securityHeaders } from './lib/http.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
 import { createAdminService } from './modules/admin/admins.service.js';
+import { createWorkspaceService } from './modules/admin/workspace.service.js';
 import { loadCustomer } from './modules/auth/auth.middleware.js';
+import { certificateDocumentRoutes } from './modules/compliance/certificates.routes.js';
+import { createCertificateService } from './modules/compliance/certificates.service.js';
+import { enquiriesRoutes } from './modules/enquiries/enquiries.routes.js';
+import { createEnquiryService } from './modules/enquiries/enquiries.service.js';
+import { createPaymentAdminService } from './modules/payments/payments.admin.service.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createCustomerAdminService } from './modules/customers/customers.admin.service.js';
@@ -50,7 +56,11 @@ function createApp({ db, config, razorpay = null, codes = null, log = console })
   const orderAdmin = createOrderAdminService({ db, payments, log });
   const customerAdmin = createCustomerAdminService({ db });
   const reports = createReportService({ db, products });
+  const paymentAdmin = createPaymentAdminService({ db, razorpay });
+  const enquiries = createEnquiryService({ db });
+  const certificates = createCertificateService({ db });
   const loginMode = codes?.name || null;
+  const workspace = createWorkspaceService({ db, products, enquiries, certificates, config, razorpay, loginMode });
 
   const app = express();
   app.disable('x-powered-by');
@@ -62,14 +72,15 @@ function createApp({ db, config, razorpay = null, codes = null, log = console })
     payments: !!(config.merchant.upiId || razorpay), upiApps: !!razorpay, qr: !!config.merchant.upiId
   }));
   app.use('/api', paymentsWebhookRoutes({ payments }));
-  app.use('/api', productImageRoutes({ db, products }));
+  app.use('/api', productImageRoutes({ db, products }), certificateDocumentRoutes({ db, certificates }));
   app.use('/api', express.json({ limit: '64kb' }), jsonOnly);
   app.use('/api', loadCustomer(db));
   app.use('/api', authRoutes({ auth, customers, crossSite: !!config.allowedOrigin }));
   app.use('/api', customersRoutes({ customers, loginMode, emailLogin: !!codes?.email }));
   app.use('/api', productsRoutes({ products }));
   app.use('/api', ordersRoutes({ orders }));
-  app.use('/api', adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports }));
+  app.use('/api', enquiriesRoutes({ enquiries }));
+  app.use('/api', adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports, paymentAdmin, enquiries, certificates, workspace, log }));
   app.use('/api', (req, res) => res.status(404).json({ code: 'not_found', error: 'Not found.' }));
 
   const staticDir = config.staticDir ?? fileURLToPath(new URL('../../dist', import.meta.url));

@@ -1,6 +1,5 @@
 // Shared pieces of the admin panel: talking to the API, building the page safely, formatting, dialogs and toasts.
 // Pages build their HTML with h(), which only ever adds text as text, so nothing typed by a customer can run as code.
-import { handleDemoApi } from './demo.js';
 
 // Dynamic API endpoints: respects VITE_PAYMENT_API when deploying live frontend separately from backend
 const rawApi = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PAYMENT_API) || '';
@@ -39,9 +38,6 @@ export function onSignedOut(fn) { signedOut = fn; }
 // GET when there is no body, POST otherwise. body: an object (sent as JSON) or a Blob (sent as itself, e.g. a photo).
 // Errors carry the server's message (err.message) and the form field it is about (err.field).
 export async function api(path, body) {
-  if (token === 'demo-admin-token') {
-    return handleDemoApi(path, body);
-  }
   const headers = token ? { Authorization: `Bearer ${token}` } : {};
   const isBlob = body instanceof Blob;
   if (body !== undefined) headers['Content-Type'] = isBlob ? (body.type || 'application/octet-stream') : 'application/json';
@@ -52,7 +48,9 @@ export async function api(path, body) {
       body: body === undefined ? undefined : isBlob ? body : JSON.stringify(body)
     });
   } catch (e) { throw new Error('Could not reach backend server at ' + API + '. Check your backend status.'); }
-  const data = await res.json().catch(() => ({}));
+  const data = await res.json().catch(() => null);
+  // not JSON: there is no API behind this address (a static copy of the website), whatever the status says
+  if (data === null) throw new Error('The admin server is not connected on this website.');
   if (res.status === 401 && path !== '/login') { signedOut(data.error); }
   if (!res.ok) {
     const err = new Error(data.error || `Something went wrong (${res.status}).`);
@@ -62,8 +60,29 @@ export async function api(path, body) {
   return data;
 }
 
-export function loginWithDemo(email = 'karthi@gmail.com') {
-  return handleDemoApi('/login', { email });
+// sends a file itself (a PDF or photo), with its name in X-File-Name
+export async function uploadFile(path, file) {
+  let res;
+  try {
+    res = await fetch(API + path, {
+      method: 'POST', cache: 'no-store', body: file,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': file.name.replace(/[^\w.\- ]+/g, '') }
+    });
+  } catch (e) { throw new Error('Could not reach the server. Check your connection and try again.'); }
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) signedOut(data.error);
+  if (!res.ok) throw new Error(data.error || `The upload failed (${res.status}).`);
+  return data;
+}
+
+// opens a private file from the API (a licence's document) in a new tab, with the sign-in token
+export async function openFile(path) {
+  const tab = window.open('', '_blank');
+  const res = await fetch(API + path, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+  if (!res.ok) { tab?.close(); const data = await res.json().catch(() => ({})); throw new Error(data.error || 'Could not open the file.'); }
+  const url = URL.createObjectURL(await res.blob());
+  if (tab) tab.location.href = url; else window.location.href = url;
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 // downloads a file the API makes (a CSV export) with the sign-in token
@@ -152,6 +171,105 @@ export function ago(iso) {
 }
 export const utrText = u => u ? String(u).replace(/(\d{4})(?=\d)/g, '$1 ') : '';
 export const plural = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
+// a rate from 0 to 1 as "12%" (one decimal below 10%)
+export const pct = v => `${(v * 100).toFixed(v > 0 && v < 0.1 ? 1 : 0)}%`;
+export const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
+export const shortName = name => String(name || '').replace(/^TranzLife /, '');
+
+// ---------- light and dark ----------
+// remembered per browser; the first time it follows the computer's setting
+export function currentTheme() {
+  try { const t = localStorage.getItem('tl-admin-theme'); if (t === 'light' || t === 'dark') return t; } catch (e) { }
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+export function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem('tl-admin-theme', theme); } catch (e) { }
+}
+
+// ---------- date ranges (dashboard and analytics) ----------
+// One choice, remembered across pages and visits. Each range is compared with the period of the same length before.
+export const RANGES = [['today', 'Today'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['90d', 'Last 90 days'], ['month', 'This month'], ['365d', 'Last 12 months'], ['custom', 'Custom dates']];
+export const PREVIOUS = { today: 'yesterday', '7d': 'the 7 days before', '30d': 'the 30 days before', '90d': 'the 90 days before', month: 'the same days last month', '365d': 'the 12 months before', custom: 'the period before' };
+const RANGE_KEY = 'tl-admin-range-v2';
+const todayIst = () => new Date(Date.now() + 330 * 60e3).toISOString().slice(0, 10);
+
+export function readRange() {
+  try { const v = JSON.parse(localStorage.getItem(RANGE_KEY)); if (RANGES.some(([k]) => k === v?.range)) return v; } catch (e) { }
+  return { range: '30d', from: todayIst(), to: todayIst() };
+}
+export function rangeQuery(r) {
+  return r.range === 'custom' ? `range=custom&from=${r.from}&to=${r.to}` : `range=${r.range}`;
+}
+
+// the range menu (with two dates for "Custom"); onChange(range) after a choice
+export function rangePicker(r, onChange) {
+  const save = next => {
+    Object.assign(r, next);
+    try { localStorage.setItem(RANGE_KEY, JSON.stringify(r)); } catch (e) { }
+    onChange(r);
+  };
+  const from = h('input', { type: 'date', value: r.from, max: todayIst(), 'aria-label': 'From' });
+  const to = h('input', { type: 'date', value: r.to, max: todayIst(), 'aria-label': 'To' });
+  const custom = h('form', { class: 'range-custom', hidden: r.range !== 'custom', on: { submit: e => { e.preventDefault(); if (from.value && to.value) save({ from: from.value, to: to.value }); } } },
+    from, h('span', { 'aria-hidden': 'true' }, '–'), to, h('button', { class: 'btn small', type: 'submit' }, 'Apply'));
+  const select = h('select', {
+    class: 'range-select', 'aria-label': 'Date range', on: {
+      change: e => { custom.hidden = e.target.value !== 'custom'; if (e.target.value !== 'custom') save({ range: e.target.value }); else r.range = 'custom'; }
+    }
+  }, RANGES.map(([k, label]) => h('option', { value: k, selected: k === r.range }, label)));
+  return h('div', { class: 'range' }, select, custom);
+}
+
+// "▲ 12%" against the period before. invert: for numbers where down is good. points: rates, shown in % points.
+export function delta(now, before, { invert = false, points = false } = {}) {
+  const tone = good => `delta ${good ? 'up' : 'down'}`;
+  if (points) {
+    const p = Math.round((now - before) * 100);
+    if (!p) return h('span', { class: 'delta flat' }, '± 0 pts');
+    return h('span', { class: tone(invert ? p < 0 : p > 0), title: 'Change in percentage points' }, `${p > 0 ? '▲' : '▼'} ${Math.abs(p)} pts`);
+  }
+  if (!before && !now) return h('span', { class: 'delta flat' }, 'no change');
+  if (!before) return h('span', { class: 'delta up' }, 'new');
+  const change = Math.round(((now - before) / before) * 100);
+  if (!change) return h('span', { class: 'delta flat' }, '± 0%');
+  return h('span', { class: tone(invert ? change < 0 : change > 0), title: 'Compared with the period before' }, `${change > 0 ? '▲' : '▼'} ${Math.abs(change)}%`);
+}
+
+// horizontal bars: [{ key, label, value, text, href, muted }]
+export function barRows(rows, emptyText = 'Nothing in this period.') {
+  if (!rows.length) return h('p', { class: 'muted' }, emptyText);
+  const max = Math.max(1, ...rows.map(r => r.value));
+  return h('div', { class: 'bars' }, rows.map(r => {
+    const fillEl = h('i', { class: r.muted ? 'muted' : '' });
+    fillEl.style.width = r.value > 0 ? `${Math.max(1.5, (r.value / max) * 100)}%` : '0';
+    return h(r.href ? 'a' : 'div', { class: 'bar-row', href: r.href, title: `${r.label}: ${r.text}` },
+      h('span', {}, r.label), h('span', { class: 'bar-track' }, fillEl), h('b', { class: 'num' }, r.text));
+  }));
+}
+
+// one bar split in two (prepaid vs …, new vs returning) with a legend under it
+export function split(a, b) {
+  const total = a.n + b.n;
+  if (!total) return h('p', { class: 'muted' }, 'Nothing in this period.');
+  const share = Math.round((a.n / total) * 100);
+  const part = (n, cls, width) => { const el = h('i', { class: cls }); el.style.width = `${width}%`; return n ? el : null; };
+  return h('div', {},
+    h('div', { class: 'split', role: 'img', 'aria-label': `${a.label} ${share}%, ${b.label} ${100 - share}%` },
+      part(a.n, 'c1', share), part(b.n, 'c2', 100 - share)),
+    h('div', { class: 'split-legend' },
+      h('div', {}, h('i', { class: 'c1' }), a.label, h('b', {}, `${share}% · ${a.text}`)),
+      h('div', {}, h('i', { class: 'c2' }), b.label, h('b', {}, `${100 - share}% · ${b.text}`))));
+}
+
+// a key number: label with its change, the number, a small trend line, and a line under it
+export function kpi({ label, value, title, change, spark, foot }) {
+  return h('div', { class: 'kpi' },
+    h('div', { class: 'kpi-label' }, h('span', { class: 'eyebrow' }, label), change),
+    h('strong', { class: 'kpi-value', title }, value),
+    spark || null,
+    foot ? h('div', { class: 'kpi-foot' }, foot) : null);
+}
 
 // ---------- order words ----------
 export const PAYMENT = {
@@ -265,6 +383,13 @@ export function field(f, inputs) {
   const common = { name: f.name, id: `f-${f.name}`, required: !!f.required, disabled: !!f.disabled };
   if (f.type === 'select') input = h('select', common, f.options.map(([v, label]) => h('option', { value: v, selected: String(f.value ?? '') === String(v) }, label)));
   else if (f.type === 'textarea') input = h('textarea', { ...common, rows: f.rows || 3, placeholder: f.placeholder || '' }, f.value ?? '');
+  else if (f.type === 'checks') {
+    // several choices: options [[value, label]], value: the chosen values; read back as an array
+    const group = h('div', { class: 'checks', role: 'group', 'aria-label': f.label, dataset: { checks: '1' } },
+      f.options.map(([v, label]) => h('label', { class: 'check-chip' }, h('input', { type: 'checkbox', value: v, checked: (f.value || []).includes(v) }), h('span', {}, label))));
+    inputs[f.name] = group;
+    return h('div', { class: `field ${f.class || ''}`, dataset: { field: f.name } }, h('span', {}, f.label), group, f.help ? h('small', {}, f.help) : null);
+  }
   else if (f.type === 'checkbox') {
     input = h('input', { ...common, type: 'checkbox', checked: !!f.value });
     inputs[f.name] = input;
@@ -281,7 +406,8 @@ export function field(f, inputs) {
 }
 
 export function readValues(inputs) {
-  return Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.type === 'checkbox' ? el.checked : el.value]));
+  return Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k,
+    el.dataset?.checks ? [...el.querySelectorAll('input:checked')].map(i => i.value) : el.type === 'checkbox' ? el.checked : el.value]));
 }
 
 export function clearErrors(form) {

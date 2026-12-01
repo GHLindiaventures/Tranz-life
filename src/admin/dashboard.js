@@ -1,111 +1,155 @@
-// Dashboard: today's numbers, the work waiting, the orders chart (hour / day / month / year), the latest orders,
-// best sellers and products running low.
-import { barChart } from './chart.js';
-import { ago, api, badge, deliveryBadge, empty, fill, h, inr, loading, num, pageHead, paymentBadge, plural, problem } from './lib.js';
+// Dashboard: what needs doing now, how the shop is doing in the chosen range (against the period before), the sales
+// trend, where orders are, best sellers, new vs returning buyers, how they paid, stock to watch and the latest orders.
+import { lineChart, sparkline } from './chart.js';
+import {
+  ago, api, badge, barRows, compactInr, deliveryBadge, delta, empty, fill, h, inr, kpi, loading, num, paymentBadge, plural,
+  PREVIOUS, problem, rangePicker, rangeQuery, readRange, shortName, split
+} from './lib.js';
 
-const RANGES = [['hour', 'Today'], ['day', 'This month'], ['month', 'This year'], ['year', '5 years']];
-const RANGE_TITLE = { hour: 'today, by hour', day: 'this month, by day', month: 'this year, by month', year: 'the last five years' };
-let range = 'day', metric = 'orders';
-try { range = sessionStorage.getItem('tl-admin-range') || 'day'; } catch (e) { }
+const METHOD = { upi:'UPI (Razorpay)', card:'Card', netbanking:'Net banking', wallet:'Wallet', upi_qr:'UPI QR + UTR' };
+const PIPELINE = [
+  ['awaiting_payment', 'Awaiting payment', 'awaiting_payment'], ['verifying', 'UTR to verify', 'verifying'],
+  ['to_pack', 'To pack', 'to_pack'], ['to_ship', 'Ready to ship', 'to_ship'], ['shipped', 'On the way', 'shipped'],
+  ['delivered', 'Delivered', 'delivered'], ['rejected', 'UTR rejected', 'rejected'], ['cancelled', 'Cancelled', 'cancelled']
+];
+const QUIET = ['rejected', 'cancelled'];
+let metric = 'revenue';
 
-function greeting(name) {
+function greeting(name){
   const hour = new Date().getHours();
-  return `${hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'}, ${name.split(' ')[0]}`;
+  return `${hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'}, ${String(name || '').split(' ')[0]}`;
 }
 
-// a number tile; href makes it a link to the list behind it
-function stat(label, value, sub, { href, tone } = {}) {
-  return h(href ? 'a' : 'div', { class: `stat ${tone || ''}`, href },
-    h('span', { class: 'stat-label' }, label), h('span', { class: 'stat-value' }, value), sub ? h('span', { class: 'stat-sub' }, sub) : null);
+function attention(items){
+  if (!items.length) return h('div', { class:'all-clear' }, '✓ All clear: no payments to check, nothing to pack, stock is fine.');
+  return h('section', { 'aria-label':'Needs your attention' },
+    h('p', { class:'eyebrow' }, 'Needs your attention'),
+    h('div', { class:'attention' }, items.map(a => h('a', { class:`tone-${a.tone}`, href:a.href },
+      h('strong', { class:'num' }, num(a.count)), h('span', {}, a.label, a.detail ? h('small', {}, a.detail) : null)))));
 }
 
-function delta(change, label) {
-  if (change === null || change === undefined) return h('span', { class: 'delta faint' }, `no orders to compare ${label.replace(/^vs /, 'with ')}`);
-  const up = change >= 0;
-  return h('span', { class: `delta ${up ? 'up' : 'down'}` }, `${up ? '▲' : '▼'} ${Math.abs(change)}% ${label}`);
+function kpis(d, range){
+  const c = d.current, p = d.previous, before = `vs ${PREVIOUS[range]}`;
+  return h('div', { class:'kpis' },
+    kpi({ label:'Revenue', value:compactInr(c.revenue), title:inr(c.revenue), change:delta(c.revenue, p.revenue),
+      spark:sparkline(d.trend.map(t => t.revenue)), foot:`${before}: ${compactInr(p.revenue)}` }),
+    kpi({ label:'Orders', value:num(c.orders), change:delta(c.orders, p.orders),
+      spark:sparkline(d.trend.map(t => t.orders)), foot:`${num(c.paid)} paid · ${before}: ${num(p.orders)}` }),
+    kpi({ label:'Average order', value:compactInr(c.aov), title:inr(c.aov), change:delta(c.aov, p.aov), foot:`${before}: ${compactInr(p.aov)}` }),
+    kpi({ label:'New customers', value:num(c.newCustomers), change:delta(c.newCustomers, p.newCustomers), foot:`accounts made · ${before}: ${num(p.newCustomers)}` }));
 }
 
-function chartCard(chart, redraw) {
+function trendCard(d, range, redraw){
   const body = h('div');
-  const segmented = (options, current, set) => h('div', { class: 'segmented', role: 'group' },
-    options.map(([key, label]) => h('button', { type: 'button', 'aria-pressed': String(key === current), on: { click: () => set(key) } }, label)));
-  const total = metric === 'orders' ? plural(chart.total.orders, 'order') : inr(chart.total.revenue);
-  const sub = metric === 'orders' ? `${num(chart.total.paid)} paid · ${inr(chart.total.revenue)} revenue` : `from ${plural(chart.total.paid, 'paid order')}`;
-  const change = metric === 'orders' ? chart.compare.ordersChange : chart.compare.revenueChange;
-
-  const card = h('section', { class: 'card section' },
-    h('div', { class: 'card-head' },
-      h('h2', {}, `${metric === 'orders' ? 'Orders placed' : 'Revenue (paid orders)'}, ${RANGE_TITLE[chart.range]}`),
-      h('div', { class: 'chart-controls' },
-        segmented(RANGES, range, key => { range = key; try { sessionStorage.setItem('tl-admin-range', key); } catch (e) { } redraw(true); }),
-        segmented([['orders', 'Orders'], ['revenue', 'Revenue']], metric, key => { metric = key; redraw(false); }))),
-    h('div', { class: 'chart-summary' }, h('span', { class: 'big' }, total), h('span', { class: 'muted' }, sub), delta(change, chart.compare.label)),
+  const total = d.trend.reduce((s, t) => s + t[metric], 0);
+  const seg = h('div', { class:'segmented', role:'group', 'aria-label':'Measure' },
+    [['revenue', 'Revenue'], ['orders', 'Orders']].map(([k, label]) => h('button', { type:'button', 'aria-pressed':String(k === metric), on:{ click:() => { metric = k; redraw(); } } }, label)));
+  const card = h('section', { class:'card' },
+    h('div', { class:'card-head' },
+      h('div', {}, h('h2', {}, 'Sales trend'), h('p', { class:'muted' }, metric === 'revenue' ? `${inr(total)} from paid orders` : plural(total, 'order placed', 'orders placed'))),
+      seg),
     body);
-  // drawn once the card is on the page, at the width it has
-  requestAnimationFrame(() => fill(body, barChart({
-    bars: chart.bars, metric, width: body.clientWidth || 800,
-    title: `${metric === 'orders' ? 'Orders placed' : 'Revenue'}, ${RANGE_TITLE[chart.range]}`
+  const isMoney = metric === 'revenue';
+  requestAnimationFrame(() => fill(body, lineChart({
+    rows:d.trend, width:body.clientWidth || 700, whole:!isMoney,
+    title:`Line chart of ${metric} in this period against ${PREVIOUS[range]}`,
+    series:[
+      { key:metric, label:'This period', cls:'c1' },
+      { key:isMoney ? 'prevRevenue' : 'prevOrders', label:`${PREVIOUS[range][0].toUpperCase()}${PREVIOUS[range].slice(1)}`, cls:'prev', dashed:true }
+    ],
+    format:{ axis:isMoney ? compactInr : num, value:isMoney ? inr : num }
   })));
   return card;
 }
 
-function latestOrders(orders) {
-  if (!orders.length) return empty('No orders yet. They show here as soon as a customer places one.');
-  return h('ul', { class: 'history' }, orders.map(o => h('li', {},
-    h('a', { class: 'link', href: `#/orders/${o.ref}` }, o.ref), ' ', paymentBadge(o), ' ', deliveryBadge(o),
-    h('span', { class: 'when' }, `${o.name} · ${plural(o.units, 'item')} · ${inr(o.total)} · ${ago(o.createdAt)}`))));
+function pipelineCard(pipeline){
+  const rows = PIPELINE.filter(([k]) => pipeline[k] > 0 || !QUIET.includes(k)).map(([k, label, tab]) => ({
+    key:k, label, value:pipeline[k] || 0, text:num(pipeline[k] || 0), href:`#/orders?status=${tab}`, muted:QUIET.includes(k)
+  }));
+  return h('section', { class:'card' },
+    h('div', { class:'card-head' }, h('div', {}, h('h2', {}, 'Order pipeline'), h('p', { class:'muted' }, 'Orders placed in this period, by where they are now'))),
+    barRows(rows));
 }
 
-function bestSellers(products) {
-  if (!products.length) return empty('No paid orders in the last 30 days yet.');
-  return h('ol', { class: 'history' }, products.map(p => h('li', {},
-    h('b', {}, p.name), h('span', { class: 'when' }, `${plural(p.units, 'unit')} sold · ${inr(p.revenue)}`))));
+function bestCard(best){
+  return h('section', { class:'card' },
+    h('div', { class:'card-head' }, h('div', {}, h('h2', {}, 'Best sellers'), h('p', { class:'muted' }, 'By revenue in this period')), h('a', { class:'link', href:'#/products' }, 'Products')),
+    barRows(best.map(b => ({ key:b.id, label:shortName(b.name), value:b.revenue, text:`${compactInr(b.revenue)} · ${num(b.units)} u` })), 'No sales in this period yet.'));
 }
 
-function lowStock(products) {
-  if (!products.length) return h('p', { class: 'muted' }, 'Every counted product has enough stock.');
-  const label = { low: ['Low', 'wait'], out: ['Sold out', 'bad'], oversold: ['Oversold', 'bad'] };
-  return h('ul', { class: 'history' }, products.map(p => h('li', {},
-    h('b', {}, p.name, ' ', badge(...label[p.stockStatus])),
-    h('span', { class: 'when' }, `${num(Math.max(p.available, 0))} available · warn at ${num(p.lowStockAt)}`))));
+function mixCard(d){
+  const methods = d.payments.map(m => ({ key:m.method, label:METHOD[m.method] || m.method, value:m.orders, text:plural(m.orders, 'order') }));
+  return h('section', { class:'card stack-gap' },
+    h('div', {}, h('h3', {}, 'New vs returning buyers'),
+      split({ label:'First order', n:d.customers.first, text:num(d.customers.first) }, { label:'Returning', n:d.customers.repeat, text:num(d.customers.repeat) })),
+    h('div', {}, h('h3', {}, 'How they paid'), barRows(methods, 'No paid orders in this period.')));
 }
 
-export async function render(view, { admin }) {
-  fill(view, pageHead(greeting(admin.name), new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })), loading());
-  let data;
-  const load = async () => { data = await api(`/dashboard?range=${range}`); };
-  try { await load(); } catch (err) { fill(view, pageHead('Dashboard'), problem(err)); return; }
+function stockCard(products){
+  const watch = products.filter(p => p.status === 'active' && ['low', 'out', 'oversold'].includes(p.stockStatus));
+  const label = { low:['Low', 'wait'], out:['Sold out', 'bad'], oversold:['Oversold', 'bad'] };
+  return h('section', { class:'card' },
+    h('div', { class:'card-head' }, h('div', {}, h('h2', {}, 'Stock to watch'), h('p', { class:'muted' }, 'Low, sold out or oversold')), h('a', { class:'link', href:'#/inventory' }, 'Inventory')),
+    watch.length ? h('ul', { class:'rows' }, watch.map(p => h('li', {},
+      h('span', {}, h('b', {}, shortName(p.name)), h('small', {}, `${num(Math.max(p.available ?? p.stock ?? 0, 0))} available · warn at ${num(p.lowStockAt ?? 0)}`)),
+      badge(...label[p.stockStatus]))))
+      : h('p', { class:'muted' }, 'Every counted product has enough stock.'));
+}
+
+function latestCard(orders){
+  return h('section', { class:'card flush' },
+    h('div', { class:'card-head pad' }, h('h2', {}, 'Latest orders'), h('a', { class:'link', href:'#/orders' }, 'All orders')),
+    orders.length ? h('div', { class:'table-wrap plain' }, h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Order'), h('th', {}, 'Customer'), h('th', { class:'hide-narrow' }, 'Placed'), h('th', {}, 'Payment'), h('th', { class:'hide-narrow' }, 'Delivery'), h('th', { class:'right' }, 'Total'))),
+      h('tbody', {}, orders.map(o => h('tr', {},
+        h('td', {}, h('a', { class:'link mono', href:`#/orders/${o.ref}` }, o.ref)),
+        h('td', {}, o.name, h('span', { class:'sub' }, plural(o.units || 0, 'item'))),
+        h('td', { class:'hide-narrow nowrap' }, ago(o.createdAt)),
+        h('td', {}, paymentBadge(o)),
+        h('td', { class:'hide-narrow' }, deliveryBadge(o) || h('span', { class:'faint' }, '—')),
+        h('td', { class:'right num' }, inr(o.total)))))))
+      : empty('No orders yet. They show here the moment a customer checks out.'));
+}
+
+export async function render(view, { admin, alerts }){
+  const range = readRange();
+  const today = new Date().toLocaleDateString('en-IN', { weekday:'long', day:'numeric', month:'long' });
+  const body = h('div', {}, loading());
+  let data = null, products = [], items = [];
 
   const draw = () => {
-    const q = data.queue;
-    fill(view,
-      pageHead(greeting(admin.name), new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
-        h('a', { class: 'btn', href: '#/orders' }, 'All orders')),
-      q.refundDue ? h('p', { class: 'note bad' }, `${plural(q.refundDue, 'cancelled order')} still to refund. `, h('a', { class: 'link', href: '#/orders?status=refund_due' }, 'See them')) : null,
-      h('div', { class: 'stats' },
-        stat('Orders today', num(data.today.orders), `${num(data.today.paid)} paid`),
-        stat('Revenue today', inr(data.today.revenue), 'paid orders'),
-        stat('Payments to verify', num(q.toVerify), 'UTRs to check in the bank', { href: '#/orders?status=verifying', tone: q.toVerify ? 'alert' : '' }),
-        stat('To pack', num(q.toPack), 'paid, not packed', { href: '#/orders?status=to_pack', tone: q.toPack ? 'alert' : '' }),
-        stat('To ship', num(q.toShip), 'packed, not shipped', { href: '#/orders?status=to_ship' }),
-        stat('Awaiting payment', num(q.awaitingPayment), 'placed, not paid yet', { href: '#/orders?status=awaiting_payment' }),
-        stat('Customers', num(data.customers.total), `${num(data.customers.new)} new today`, { href: '#/customers' }),
-        stat('Low on stock', num(data.lowStock.length), 'low, sold out or oversold', { href: '#/inventory', tone: data.lowStock.length ? 'bad' : '' })),
-      chartCard(data.chart, async refetch => {
-        if (refetch) { try { await load(); } catch (err) { return; } }
-        draw();
-      }),
-      h('div', { class: 'grid-2 section' },
-        h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', {}, 'Latest orders'), h('a', { class: 'link', href: '#/orders' }, 'See all')), latestOrders(data.latestOrders)),
-        h('div', { class: 'stack' },
-          h('section', { class: 'card' }, h('h2', {}, 'Best sellers, last 30 days'), bestSellers(data.topProducts)),
-          h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', {}, 'Stock to watch'), h('a', { class: 'link', href: '#/inventory' }, 'Inventory')), lowStock(data.lowStock)))));
+    if (!data) return;
+    fill(body,
+      attention(items),
+      kpis(data, range.range),
+      h('div', { class:'grid-2 wide-left section' }, trendCard(data, range.range, draw), pipelineCard(data.pipeline)),
+      h('div', { class:'grid-3 section' }, bestCard(data.best), mixCard(data), stockCard(products)),
+      h('div', { class:'section' }, latestCard(data.latest)));
   };
-  draw();
+
+  const load = async () => {
+    body.classList.add('refreshing');
+    try {
+      [data, products, items] = await Promise.all([
+        api(`/overview?${rangeQuery(range)}`),
+        api('/products').then(r => r.products || []).catch(() => []),
+        alerts ? alerts().then(r => r.items || []).catch(() => []) : Promise.resolve([])
+      ]);
+      draw();
+    } catch(err){ fill(body, problem(err)); }
+    finally { body.classList.remove('refreshing'); }
+  };
+
+  fill(view,
+    h('div', { class:'page-head hello' },
+      h('div', {}, h('p', { class:'eyebrow' }, today), h('h1', {}, greeting(admin.name))),
+      h('div', { class:'page-actions' }, rangePicker(range, load))),
+    body);
+  await load();
 
   // redraw the chart at the new width when the window is resized
   let t = 0;
-  const onResize = () => { clearTimeout(t); t = setTimeout(() => { if (view.isConnected && location.hash.startsWith('#/dashboard')) draw(); }, 200); };
+  const onResize = () => { clearTimeout(t); t = setTimeout(() => { if (view.isConnected) draw(); }, 200); };
   window.addEventListener('resize', onResize);
   return () => window.removeEventListener('resize', onResize);
 }
