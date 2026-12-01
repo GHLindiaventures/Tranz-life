@@ -36,6 +36,7 @@ import { ordersAdminRoutes } from '../orders/orders.admin.routes.js';
 import { paymentsAdminRoutes } from '../payments/payments.admin.routes.js';
 import { productsAdminRoutes } from '../products/products.admin.routes.js';
 import { reportsRoutes } from '../reports/reports.routes.js';
+import { returnsAdminRoutes } from '../returns/returns.routes.js';
 
 const PAGE = new URL('../../../../frontend/admin.html', import.meta.url);
 const SCRIPTS = new URL('../../../../frontend/src/admin/', import.meta.url);
@@ -69,7 +70,7 @@ async function sendAsset(req, res){
   res.send(await readFile(new URL(name, SCRIPTS)));
 }
 
-function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports, paymentAdmin, enquiries, certificates, workspace, log = console }){
+function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports, paymentAdmin, enquiries, certificates, returns, workspace, log = console }){
   const r = Router();
   const limitLogin = rateLimit(10, 15 * 60e3, 'Too many sign-in attempts. Wait 15 minutes and try again.');
 
@@ -102,7 +103,8 @@ function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports,
   panel.get('/alerts', async (req, res) => res.json(await workspace.alerts()));
   panel.get('/system', async (req, res) => res.json(await workspace.system()));
   panel.use(reportsRoutes({ reports }), ordersAdminRoutes({ orderAdmin }), productsAdminRoutes({ products }), customersAdminRoutes({ customerAdmin }),
-    paymentsAdminRoutes({ paymentAdmin }), enquiriesAdminRoutes({ enquiries }), certificatesAdminRoutes({ certificates }), activityRoutes({ db }));
+    paymentsAdminRoutes({ paymentAdmin }), enquiriesAdminRoutes({ enquiries }), certificatesAdminRoutes({ certificates }),
+    returnsAdminRoutes({ returns }), activityRoutes({ db }));
   r.use('/admin', panel);
 
   return r;

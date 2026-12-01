@@ -35,6 +35,23 @@ async function returnStockForOrder(db, ref, by){
   for (const t of taken) await moveStock(db, { productId:t.product_id, change:-t.net, reason:'cancel', orderRef:ref, by });
 }
 
+async function moveReturnItems(db, orderRef, items, { direction, reason, note = '', by = '' }){
+  const ids = [...new Set((items || []).map(i => i.productId || i.id).filter(Boolean))];
+  if (!ids.length) return;
+  const tracked = new Set((await db.query('SELECT id FROM products WHERE id = ANY($1) AND track_stock ORDER BY id FOR UPDATE', [ids])).map(r => r.id));
+  for (const item of items){
+    const id = item.productId || item.id, qty = Number(item.qty || 0);
+    if (!tracked.has(id) || qty <= 0) continue;
+    await moveStock(db, { productId:id, change:direction * qty, reason, note, orderRef, by });
+  }
+}
+
+const restoreReturnStock = (db, orderRef, items, by, note = '') =>
+  moveReturnItems(db, orderRef, items, { direction:1, reason:'return', note, by });
+
+const takeReplacementStock = (db, orderRef, items, by, note = '') =>
+  moveReturnItems(db, orderRef, items, { direction:-1, reason:'replacement', note, by });
+
 // the newest changes first, for one product or all of them
 async function listMovements(db, { productId = null, limit = 100 } = {}){
   const rows = await db.query(
@@ -46,4 +63,4 @@ async function listMovements(db, { productId = null, limit = 100 } = {}){
   }));
 }
 
-export { moveStock, setCountedStock, takeStockForOrder, returnStockForOrder, listMovements };
+export { moveStock, setCountedStock, takeStockForOrder, returnStockForOrder, restoreReturnStock, takeReplacementStock, listMovements };

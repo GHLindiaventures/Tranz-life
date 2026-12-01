@@ -8,11 +8,21 @@ import { buyAgain } from '../cart/reorder.js';
 import { SHOTS } from '../products/product-images.js';
 import { account } from './account-state.js';
 import { filterOrders, ORDER_FILTERS, periodOptions } from './order-filters.js';
-import { handleReviewClick, handleReviewSubmit, renderReviewSection } from './order-reviews.js';
+import { bindReturnDialog, handleReturnChange, handleReturnClick, handleReturnSubmit, renderReturnSection } from './order-returns.js';
+import {
+  bindReviewDialog, consumeReviewScroll, handleCardReviewClick, handleCardReviewSubmit,
+  handleReviewClick, handleReviewSubmit, openProductReview,
+  renderCardReviewDrawer, renderCardReviewStrip, renderReviewSection
+} from './order-reviews.js';
 import { dayDateTime, dayTime, orderStage, trackSteps } from './order-status.js';
 
 const SHIPPED_STEPS = ['shipped', 'out_for_delivery', 'delivered'];
 const SEARCH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>';
+const CHECK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>';
+const COPY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const TRUCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 3h14v13H1z"/><path d="M15 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="17.5" cy="18.5" r="2.5"/></svg>';
+const PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10Z"/><circle cx="12" cy="11" r="2.2"/></svg>';
+const CARD_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>';
 const filterState = { q:'', status:'all', period:'all' };
 const canCancelOrder = o => o.canCancel ?? (o.status !== 'cancelled' && (o.status !== 'paid' || !SHIPPED_STEPS.includes(o.deliveryStep)));
 const thumb = id => {
@@ -20,6 +30,10 @@ const thumb = id => {
   return src ? `<img src="${esc(src)}" alt="" width="64" height="64" loading="lazy">` : '<span class="ac-noimg"></span>';
 };
 const chip = o => { const s = orderStage(o); return `<span class="ac-chip ${s.tone}"><i aria-hidden="true"></i>${esc(s.label)}</span>`; };
+const statusPill = o => {
+  const s = orderStage(o);
+  return `<span class="ac-status-pill ${s.tone}">${s.tone === 'done' ? CHECK_SVG : '<i aria-hidden="true"></i>'}${esc(s.label)}</span>`;
+};
 const problem = err => `<div class="ac-card ac-empty"><p>${esc(err.message)}</p><button class="ac-btn ghost" type="button" data-retry>Try again</button></div>`;
 async function runReorder(btn, items){
   if (!btn || btn.disabled) return;
@@ -27,16 +41,27 @@ async function runReorder(btn, items){
   try { await buyAgain(items); } finally { btn.disabled = false; btn.textContent = 'Buy again'; }
 }
 
-function reviewBadge(o){
-  const delivered = o.canReview ?? (o.status === 'paid' && o.deliveryStep === 'delivered');
-  if (!delivered) return '';
-  const done = !!o.orderReview || (o.reviews || []).length >= (o.items || []).length;
-  return `<span class="ac-review-tag${done ? ' done' : ''}">★ ${done ? 'Reviewed' : 'Rate & review'}</span>`;
+const RET_BADGE = {
+  requested:'Return / replace requested',
+  approved:'Return / replace approved',
+  shipped:'Replacement shipped',
+  completed:'Return / replace completed',
+  rejected:'Return / replace closed'
+};
+
+function returnBadge(o){
+  const latest = (o.returns || [])[0];
+  if (!latest) return '';
+  const text = latest.type === 'replacement'
+    ? ({ requested:'Replacement requested', approved:'Replacement approved', shipped:'Replacement shipped', completed:'Replacement delivered', rejected:'Replacement not approved' }[latest.status] || RET_BADGE[latest.status])
+    : ({ requested:'Return requested', approved:'Return approved', completed:latest.refundedAt ? 'Return refunded' : 'Return completed', rejected:'Return not approved' }[latest.status] || RET_BADGE[latest.status]);
+  return `<a class="ac-review-tag${latest.status === 'completed' || latest.status === 'approved' || latest.status === 'shipped' ? ' done' : ''}" href="#orders/${esc(o.ref)}">↩ ${esc(text)}</a>`;
 }
 
 function orderCard(o){
   const shown = o.items.slice(0, 2), more = o.items.length - shown.length;
-  return `<article class="ac-card ac-order">
+  const revStrip = renderCardReviewStrip(o), retTag = returnBadge(o);
+  return `<article class="ac-card ac-order" data-order-card="${esc(o.ref)}">
     <a class="ac-order-top" href="#orders/${esc(o.ref)}">
       <div class="ac-order-id-wrap">
         <span class="ac-order-k">Order ID</span>
@@ -47,11 +72,13 @@ function orderCard(o){
       ${chip(o)}
     </a>
     <div class="ac-order-body">
-      <a class="ac-order-items" href="#orders/${esc(o.ref)}">
-        ${shown.map(i => `<div class="ac-item">${thumb(i.id)}<p><b>${esc(i.name)}</b><small>Qty ${i.qty} · ${inr(i.total)}</small></p></div>`).join('')}
-        ${more > 0 ? `<p class="ac-more">+ ${more} more item${more > 1 ? 's' : ''}</p>` : ''}
-        ${reviewBadge(o)}
-      </a>
+      <div class="ac-order-left">
+        <a class="ac-order-items" href="#orders/${esc(o.ref)}">
+          ${shown.map(i => `<div class="ac-item">${thumb(i.id)}<p><b>${esc(i.name)}</b><small>Qty ${i.qty} · ${inr(i.total)}</small></p></div>`).join('')}
+          ${more > 0 ? `<p class="ac-more">+ ${more} more item${more > 1 ? 's' : ''}</p>` : ''}
+        </a>
+        ${(revStrip || retTag) ? `<div class="ac-order-badges">${revStrip}${retTag}</div>` : ''}
+      </div>
       <div class="ac-order-total">
         <div class="ac-order-amt"><span>Total</span><b>${inr(o.total)}</b></div>
         <div class="ac-order-btns">
@@ -60,6 +87,7 @@ function orderCard(o){
         </div>
       </div>
     </div>
+    ${renderCardReviewDrawer(o)}
   </article>`;
 }
 
@@ -126,6 +154,7 @@ async function renderOrderList(main){
   search.addEventListener('input', () => { filterState.q = search.value; paintFilteredOrders(main, orders); });
   period.addEventListener('change', () => { filterState.period = period.value; paintFilteredOrders(main, orders); });
   main.onclick = async e => {
+    if (handleCardReviewClick(main, e.target)) return;
     const reorderBtn = e.target.closest('[data-reorder]');
     if (reorderBtn){
       const picked = orders.find(x => x.ref === reorderBtn.dataset.reorder);
@@ -137,6 +166,12 @@ async function renderOrderList(main){
     if (e.target.closest('[data-search-clear]')){ filterState.q = ''; search.value = ''; paintFilteredOrders(main, orders); search.focus(); return; }
     if (e.target.closest('[data-clear-filters]')) reset();
   };
+  main.onsubmit = async e => {
+    const revForm = e.target.closest('[data-card-rev-form]');
+    if (!revForm) return;
+    e.preventDefault();
+    await handleCardReviewSubmit(revForm, orders, () => paintFilteredOrders(main, orders));
+  };
   paintFilteredOrders(main, orders);
 }
 
@@ -144,9 +179,9 @@ function tracking(o){
   const stage = orderStage(o);
   if (o.status !== 'paid') return `<div class="ac-note ${stage.tone}">${chip(o)}<p>${esc(stage.note)}</p></div>`;
   const ship = o.shipment
-    ? `<p class="ac-ship">Shipped with <b>${esc(o.shipment.courier)}</b> · Tracking number <b>${esc(o.shipment.trackingNo)}</b></p>` : '';
+    ? `<div class="ac-ship"><span class="ac-ship-copy">${TRUCK_SVG} Shipped with <b>${esc(o.shipment.courier)}</b> <span class="ac-ship-sep">|</span> Tracking number: <b>${esc(o.shipment.trackingNo)}</b></span><button class="ac-copy" type="button" data-copy-text="${esc(o.shipment.trackingNo)}" data-copy-msg="Tracking number copied" aria-label="Copy tracking number">${COPY_SVG} Copy</button></div>` : '';
   return `<ol class="ac-track">${trackSteps(o).map(s =>
-    `<li class="${s.done ? 'done' : ''}${s.current ? ' current' : ''}"><i aria-hidden="true"></i><b>${esc(s.label)}</b><small>${esc(dayTime(s.at))}</small></li>`).join('')}</ol>${ship}`;
+    `<li class="${s.done ? 'done' : ''}${s.current ? ' current' : ''}"><i aria-hidden="true">${s.done ? CHECK_SVG : ''}</i><b>${esc(s.label)}</b><small>${esc(dayTime(s.at))}</small></li>`).join('')}</ol>${ship}`;
 }
 
 function cancelBox(o){
@@ -170,56 +205,96 @@ function cancelBox(o){
 
 async function renderOrderDetail(main, ref, opts = {}){
   main.onclick = main.onsubmit = null;
-  main.innerHTML = '<a class="ac-back" href="#orders">← All orders</a><p class="ac-loading">Loading the order…</p>';
+  main.innerHTML = '<a class="ac-back" href="#orders">← All Orders</a><p class="ac-loading">Loading the order…</p>';
   let o;
-  try { o = await account.order(ref); } catch(err){ main.innerHTML = `<a class="ac-back" href="#orders">← All orders</a>${problem(err)}`; return; }
+  try { o = await account.order(ref); } catch(err){ main.innerHTML = `<a class="ac-back" href="#orders">← All Orders</a>${problem(err)}`; return; }
   const to = o.deliverTo, pay = o.payment || {}, allowCancel = canCancelOrder(o);
+  const allowReview = o.canReview ?? (o.status === 'paid' && o.deliveryStep === 'delivered');
+  const reviewedIds = new Set((o.reviews || []).map(r => r.productId));
+  const itemUnits = o.items.reduce((n, i) => n + Number(i.qty || 0), 0);
   const payLabel = pay.method === 'card' ? 'Card' : pay.method === 'upi' ? 'UPI' : o.status === 'cancelled' ? 'Not paid' : 'Pending';
+  const payBadgeTone = o.status === 'paid' ? 'done' : (o.status === 'rejected' || o.status === 'cancelled') ? 'bad' : 'wait';
+  const payBadgeText = o.status === 'paid' ? 'Paid' : o.status === 'verifying' ? 'Verifying' : o.status === 'rejected' ? 'Issue' : o.status === 'cancelled' ? 'Cancelled' : 'Pending';
   main.innerHTML = `
-    <a class="ac-back" href="#orders">← All orders</a>
-    <header class="ac-order-head">
-      <div class="ac-order-title">
-        <div class="ac-order-id-line">
-          <h1 class="ac-h">Order <span class="ac-order-id ac-order-id-lg">${esc(o.ref)}</span></h1>
-          <button class="ac-copy" type="button" data-copy-ref="${esc(o.ref)}" aria-label="Copy order ID">Copy</button>
-        </div>
-        <p class="ac-order-placed">Placed on ${esc(dayDateTime(o.createdAt))}</p>
+    <a class="ac-back" href="#orders">← All Orders</a>
+    <div class="ac-detail-layout">
+      <div class="ac-detail-main">
+        <header class="ac-order-head">
+          <div class="ac-order-title">
+            <div class="ac-order-id-line">
+              <h1 class="ac-h">Order <span class="ac-order-id ac-order-id-lg">${esc(o.ref)}</span></h1>
+              <button class="ac-copy" type="button" data-copy-text="${esc(o.ref)}" data-copy-msg="Order ID copied" aria-label="Copy order ID">${COPY_SVG} Copy</button>
+            </div>
+            <p class="ac-order-placed">Placed on ${esc(dayDateTime(o.createdAt))}</p>
+          </div>
+          <div class="ac-order-head-actions">
+            ${statusPill(o)}${allowCancel ? '<button class="ac-btn danger-ghost sm" type="button" data-cancel-open>Cancel order</button>' : ''}
+          </div>
+        </header>
+        ${cancelBox(o)}
+        <section class="ac-card"><h2 class="ac-card-title">Order Tracking</h2>${tracking(o)}</section>
+        <section class="ac-card">
+          <div class="ac-card-head-row">
+            <h2 class="ac-card-title">Items (${o.items.length})</h2>
+            <button class="ac-btn ghost sm ac-btn-outline-green" type="button" data-reorder="${esc(o.ref)}">Buy again</button>
+          </div>
+          <ul class="ac-lines ac-lines-divided">${o.items.map(i => `
+            <li class="ac-line-row">
+              <div class="ac-line-item">
+                ${thumb(i.id)}
+                <div class="ac-line-meta">
+                  <b>${esc(i.name)}</b>
+                  <small>Qty: ${i.qty}</small>
+                  <span class="ac-line-price">${inr(i.total)}</span>
+                </div>
+              </div>
+              ${allowReview ? `<div class="ac-line-actions">
+                <button class="ac-btn ghost sm" type="button" data-item-review="${esc(i.id)}">${reviewedIds.has(i.id) ? 'Reviewed ✓' : 'Rate &amp; Review'}</button>
+              </div>` : ''}
+            </li>`).join('')}</ul>
+        </section>
       </div>
-      <div class="ac-order-head-actions">
-        <button class="ac-btn sm" type="button" data-reorder="${esc(o.ref)}">Buy again</button>
-        ${chip(o)}${allowCancel ? '<button class="ac-btn danger-ghost sm" type="button" data-cancel-open>Cancel order</button>' : ''}
-      </div>
-    </header>
-    ${cancelBox(o)}
-    <section class="ac-card"><h2 class="ac-sub">Tracking</h2>${tracking(o)}</section>
-    <div class="ac-two">
-      <section class="ac-card">
-        <h2 class="ac-sub">Items</h2>
-        <ul class="ac-lines">${o.items.map(i => `<li class="ac-item">${thumb(i.id)}<p><b>${esc(i.name)}</b><small>${i.qty} × ${inr(i.price)}</small></p><span>${inr(i.total)}</span></li>`).join('')}</ul>
-        <dl class="ac-price">
-          <div><dt>Items</dt><dd>${inr(o.subtotal)}</dd></div>
-          <div><dt>Delivery</dt><dd>${o.shipping ? inr(o.shipping) : 'Free'}</dd></div>
-          <div class="total"><dt>Total</dt><dd>${inr(o.total)}</dd></div>
-        </dl>
-      </section>
-      <section class="ac-card">
-        <h2 class="ac-sub">Delivery address</h2>
-        <p class="ac-addr"><b>${esc(to.name)}</b><span>${esc(to.address)}</span><span>${esc(to.city)}, ${esc(to.state)} ${esc(to.pincode)}</span><span>Phone: +91 ${esc(to.phone)}</span>${to.email ? `<span>${esc(to.email)}</span>` : ''}</p>
-        <h2 class="ac-sub">Payment</h2>
-        <p class="ac-addr"><span>${payLabel}${pay.utr ? ` · UTR ${esc(pay.utr)}` : ''}</span>${pay.paidAt ? `<span>Paid ${esc(dayDateTime(pay.paidAt))}</span>` : ''}</p>
-      </section>
+      <aside class="ac-detail-side">
+        <section class="ac-card">
+          <h2 class="ac-card-title">Price Details</h2>
+          <dl class="ac-price">
+            <div><dt>Items (${itemUnits})</dt><dd>${inr(o.subtotal)}</dd></div>
+            <div><dt>Delivery</dt><dd class="${o.shipping ? '' : 'ac-free'}">${o.shipping ? inr(o.shipping) : 'Free'}</dd></div>
+            <div class="total"><dt>${o.status === 'paid' ? 'Total Paid' : 'Total'}</dt><dd>${inr(o.total)}</dd></div>
+          </dl>
+        </section>
+        <section class="ac-card">
+          <h2 class="ac-card-title ac-icon-head">${PIN_SVG} Delivery Address</h2>
+          <p class="ac-addr"><b>${esc(to.name)}</b><span>${esc(to.address)}</span><span>${esc(to.city)}, ${esc(to.state)} - ${esc(to.pincode)}</span><span>Phone: +91 ${esc(to.phone)}</span>${to.email ? `<span>Email: ${esc(to.email)}</span>` : ''}</p>
+        </section>
+        <section class="ac-card">
+          <div class="ac-side-head">
+            <h2 class="ac-card-title ac-icon-head">${CARD_SVG} Payment</h2>
+            <span class="ac-status-pill ${payBadgeTone}">${payBadgeText}</span>
+          </div>
+          <p class="ac-addr"><span>${payLabel}${pay.utr ? ` · UTR ${esc(pay.utr)}` : ''}</span>${pay.paidAt ? `<span>Paid on ${esc(dayDateTime(pay.paidAt))}</span>` : ''}</p>
+        </section>
+        ${renderReturnSection(o, thumb)}
+        ${renderReviewSection(o, thumb)}
+      </aside>
     </div>
-    ${renderReviewSection(o, thumb)}
     <p class="ac-help">Need help with this order? <a href="index.html#contact">Contact us</a> with your order number.</p>`;
+  consumeReviewScroll();
+  bindReturnDialog(main);
+  bindReviewDialog(main);
 
   main.onclick = async e => {
+    if (handleReturnClick(main, e.target, o)) return;
     if (handleReviewClick(main, e.target)) return;
-    const copyBtn = e.target.closest('[data-copy-ref]');
+    const copyBtn = e.target.closest('[data-copy-text], [data-copy-ref]');
     if (copyBtn){
-      try { await navigator.clipboard.writeText(copyBtn.dataset.copyRef); toast('Order ID copied'); }
-      catch(err){ toast(copyBtn.dataset.copyRef); }
+      const value = copyBtn.dataset.copyText || copyBtn.dataset.copyRef;
+      try { await navigator.clipboard.writeText(value); toast(copyBtn.dataset.copyMsg || 'Copied'); }
+      catch(err){ toast(value); }
       return;
     }
+    const itemRevBtn = e.target.closest('[data-item-review]');
+    if (itemRevBtn){ openProductReview(main, itemRevBtn.dataset.itemReview); return; }
     const reorderBtn = e.target.closest('[data-reorder]');
     if (reorderBtn){ await runReorder(reorderBtn, o.items); return; }
     if (!allowCancel) return;
@@ -233,7 +308,14 @@ async function renderOrderDetail(main, ref, opts = {}){
       $('[data-cancel-err]', main).hidden = true;
     }
   };
+  main.onchange = e => handleReturnChange(main, e.target, o);
   main.onsubmit = async e => {
+    const retForm = e.target.closest('[data-ret-form]');
+    if (retForm){
+      e.preventDefault();
+      await handleReturnSubmit(retForm, o, () => { opts.onChange?.(); return renderOrderDetail(main, o.ref, opts); });
+      return;
+    }
     const revForm = e.target.closest('[data-rev-form]');
     if (revForm){
       e.preventDefault();

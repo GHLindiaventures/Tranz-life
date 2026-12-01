@@ -15,7 +15,7 @@ import { Router } from 'express';
 import { rateLimit } from '../../lib/http.js';
 import { requireCustomer } from '../auth/auth.middleware.js';
 
-function ordersRoutes({ orders }){
+function ordersRoutes({ orders, returns }){
   const r = Router();
   const limitOrders = rateLimit(30, 60e3), limitUtr = rateLimit(10, 60e3), limitPay = rateLimit(30, 60e3), limitCancel = rateLimit(10, 60e3);
 
@@ -65,6 +65,10 @@ function ordersRoutes({ orders }){
 
   r.post('/me/orders/:ref/feedback', requireCustomer, async (req, res) => {
     res.json(await orders.reviewWholeOrder(req.customer.id, req.params.ref, req.body));
+  });
+
+  r.post('/me/orders/:ref/returns', requireCustomer, async (req, res) => {
+    res.status(201).json(await returns.requestReturn(req.customer.id, req.params.ref, req.body));
   });
 
   return r;

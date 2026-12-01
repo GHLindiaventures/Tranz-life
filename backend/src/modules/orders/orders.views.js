@@ -1,4 +1,5 @@
 // What each audience sees of an order. Each function turns a whole order (orders.repo.js) into an answer.
+import { computeReturnSummary } from '../../lib/shared.js';
 
 const firstPayment = o => o.payments[0] || null;
 const SHIPPED_STEPS = ['shipped', 'out_for_delivery', 'delivered'];
@@ -31,8 +32,14 @@ function customerView(o){
   const p = firstPayment(o);
   const canCancel = o.status !== 'cancelled' && (o.status !== 'paid' || !SHIPPED_STEPS.includes(o.deliveryStep));
   const canReview = o.status === 'paid' && o.deliveryStep === 'delivered';
+  const deliveredAt = o.deliveredAt || o.events.find(e => e.type === 'delivered')?.at || null;
+  const ret = computeReturnSummary({
+    status:o.status, deliveryStep:o.deliveryStep, deliveredAt, items:o.items, returns:o.returns || []
+  });
   return {
     ref:o.ref, createdAt:o.createdAt, status:o.status, deliveryStep:o.deliveryStep, canCancel, canReview,
+    deliveredAt:ret.deliveredAt, canReturn:ret.canReturn, returnDeadline:ret.returnDeadline,
+    returnWindowExpired:ret.returnWindowExpired, returnableItems:ret.returnableItems,
     items:o.items, subtotal:o.subtotal, shipping:o.shipping, total:o.total,
     deliverTo:o.customer,
     payment:{ method:p?.method || (o.utr ? 'upi' : null), utr:o.utr || p?.rrn || null, paidAt:o.paidAt },
@@ -43,6 +50,7 @@ function customerView(o){
     shipment:shipment(o),
     timeline:timeline(o),
     reviews:o.reviews || [],
+    returns:o.returns || [],
     orderReview:o.orderReview || null
   };
 }
@@ -54,7 +62,7 @@ function adminView(o){
     utr:e.detail.utr, at:e.at, result:e.type.slice(4), ...(e.detail.reason ? { reason:e.detail.reason } : {})
   }));
   return {
-    ref:o.ref, status:o.status, createdAt:o.createdAt, paidAt:o.paidAt, deliveryStep:o.deliveryStep,
+    ref:o.ref, status:o.status, createdAt:o.createdAt, paidAt:o.paidAt, deliveredAt:o.deliveredAt || null, deliveryStep:o.deliveryStep,
     loggedIn:!!o.customerId, customerId:o.customerId,
     customer:o.customer, items:o.items, subtotal:o.subtotal, shipping:o.shipping, total:o.total,
     utr:o.utr, utrSubmittedAt:o.utrSubmittedAt, utrHistory, rejectedReason:o.rejectedReason,
@@ -64,6 +72,7 @@ function adminView(o){
     cancelledAt:o.cancelledAt, cancelReason:o.cancelReason,
     refund:o.refundedAt ? { at:o.refundedAt, note:o.refundNote } : null,
     refundDue:o.status === 'cancelled' && !!o.paidAt && !o.refundedAt,
+    returns:o.returns || [],
     orderReview:o.orderReview || null,
     history:o.events.map(e => ({ type:e.type, at:e.at, by:e.detail.by || null, detail:e.detail }))
   };
@@ -118,6 +127,30 @@ const NOTIFICATION_COPY = {
   refunded: r => ({
     title: 'Refund completed', tone: 'done',
     message: `Refund of ₹${r.detail.amount || r.total} recorded for order ${r.orderRef}${r.detail.note ? ` (${r.detail.note})` : ''}.`
+  }),
+  return_requested: r => ({
+    title: r.detail.type === 'replacement' ? 'Replacement requested' : 'Return requested', tone: 'wait',
+    message: `Request ${r.detail.reqRef} received for order ${r.orderRef}. We will review it shortly.`
+  }),
+  return_approved: r => ({
+    title: r.detail.type === 'replacement' ? 'Replacement approved' : 'Return approved', tone: 'ok',
+    message: `Request ${r.detail.reqRef} on order ${r.orderRef} was approved${r.detail.note ? `: ${r.detail.note}` : '.'}`
+  }),
+  return_rejected: r => ({
+    title: r.detail.type === 'replacement' ? 'Replacement not approved' : 'Return not approved', tone: 'bad',
+    message: `Request ${r.detail.reqRef} on order ${r.orderRef}${r.detail.reason ? `: ${r.detail.reason}` : ' was not approved.'}`
+  }),
+  replacement_shipped: r => ({
+    title: 'Replacement shipped', tone: 'ok',
+    message: `Replacement ${r.detail.reqRef} for order ${r.orderRef} shipped via ${r.detail.courier} (Tracking ${r.detail.trackingNo}).`
+  }),
+  return_completed: r => ({
+    title: r.detail.type === 'replacement' ? 'Replacement completed' : 'Return completed', tone: 'done',
+    message: `${r.detail.type === 'replacement' ? 'Replacement' : 'Return'} ${r.detail.reqRef} for order ${r.orderRef} is complete.`
+  }),
+  return_refunded: r => ({
+    title: 'Return refund completed', tone: 'done',
+    message: `Refund of ₹${r.detail.amount || 0} recorded for return ${r.detail.reqRef} on order ${r.orderRef}${r.detail.note ? ` (${r.detail.note})` : ''}.`
   })
 };
 

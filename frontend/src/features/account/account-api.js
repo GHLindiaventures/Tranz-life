@@ -15,7 +15,9 @@
 //   order(ref)                  -> order            with the tracking timeline
 //   recordOrder(order, status)  demo only: keeps a test checkout's order in My Orders
 // Failures reject with an AccountError { code, message, field? }.
-import { checkAddress, checkProfile } from '../../utils/account.js';
+import {
+  calcReturnRefund, checkAddress, checkProfile, computeReturnSummary, RETURN_REASON_LABELS
+} from '../../utils/account.js';
 import { normalisePhone, validEmail } from '../../utils/payment.js';
 
 class AccountError extends Error {
@@ -53,6 +55,7 @@ function liveAccount(api){
     markNotificationsRead:() => call('/me/notifications/read', {}),
     saveOrderReview:(ref, review) => call(`/me/orders/${encodeURIComponent(ref)}/reviews`, review),
     saveOrderFeedback:(ref, feedback) => call(`/me/orders/${encodeURIComponent(ref)}/feedback`, feedback),
+    requestOrderReturn:(ref, req) => call(`/me/orders/${encodeURIComponent(ref)}/returns`, req),
     recordOrder(){} // the backend links orders to the account itself
   };
 }
@@ -238,6 +241,37 @@ function demoAccount(){
         if (!Number.isInteger(rating) || rating < 1 || rating > 5) fail('invalid', 'Pick a rating from 1 to 5 stars.', 'rating');
         o.orderReview = { rating, comment:String(body.comment ?? '').trim().slice(0, 500), at:new Date().toISOString() };
         return { orderReview:o.orderReview, order:o };
+      });
+    },
+    requestOrderReturn(ref, body = {}){
+      return withCustomer((c, s) => {
+        const o = (s.orders?.[s.session] || []).find(x => x.ref === ref);
+        if (!o) fail('not_found', 'We could not find that order in your account.');
+        if (o.status !== 'paid' || o.deliveryStep !== 'delivered') fail('not_delivered', 'Returns and replacements are available after delivery.');
+        const deliveredAt = o.deliveredAt || o.createdAt;
+        const summary = computeReturnSummary({ status:o.status, deliveryStep:o.deliveryStep, deliveredAt, items:o.items, returns:o.returns || [] });
+        if (summary.returnWindowExpired) fail('window_expired', 'The 7-day return and replacement window for this order has closed.');
+        const type = body.type === 'replacement' ? 'replacement' : body.type === 'return' ? 'return' : fail('invalid', 'Choose Return or Replacement.', 'type');
+        const reason = RETURN_REASON_LABELS[body.reason] ? body.reason : fail('invalid', 'Choose a reason for your request.', 'reason');
+        const byItem = new Map(summary.returnableItems.map(i => [i.id, i]));
+        const items = (body.items || []).map(x => {
+          const m = byItem.get(x.productId);
+          if (!m || x.qty < 1 || x.qty > m.remainingQty) fail('invalid', 'Pick a valid item and quantity.', 'items');
+          return { id:m.id, productId:m.id, name:m.name, price:m.price, qty:Number(x.qty) };
+        });
+        if (!items.length) fail('invalid', 'Select at least one item to continue.', 'items');
+        const now = new Date().toISOString();
+        const req = {
+          id:`${type === 'return' ? 'RET' : 'REP'}-DEMO-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+          orderRef:ref, type, status:'requested', reason, reasonLabel:RETURN_REASON_LABELS[reason],
+          customerNote:String(body.note ?? '').trim().slice(0, 500), adminNote:'',
+          refundAmount:type === 'return' ? calcReturnRefund({ order:o, requestedItems:items, existingReturns:o.returns || [] }) : 0,
+          courier:'', trackingNo:'', refundRef:'', refundDue:false, createdAt:now, items
+        };
+        o.returns = [req, ...(o.returns || [])];
+        const next = computeReturnSummary({ status:o.status, deliveryStep:o.deliveryStep, deliveredAt, items:o.items, returns:o.returns });
+        Object.assign(o, next);
+        return { request:req, order:o };
       });
     },
 

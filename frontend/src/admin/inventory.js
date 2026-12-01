@@ -6,7 +6,10 @@
 import { api, dateTime, empty, fill, formDialog, h, loading, num, pageHead, problem, table, toast } from './lib.js';
 import { productThumb, stockBadge } from './products.js';
 
-const REASON = { count:'Counted', restock:'Delivery in', adjust:'Removed', sale:'Sold', cancel:'Back from a cancelled order' };
+const REASON = {
+  count:'Counted', restock:'Delivery in', adjust:'Removed', sale:'Sold',
+  cancel:'Back from a cancelled order', return:'Returned by customer', replacement:'Replacement shipped'
+};
 
 function stockDialog(p, mode){
   const setup = {

@@ -2,6 +2,7 @@
 // Reading always returns whole orders (row + items + payments + events) in one shape, built by toOrder().
 import { likeText } from '../../lib/sql.js';
 import { findOrderReviews, toOrderReview } from '../products/reviews.repo.js';
+import { loadOrderReturns } from '../returns/returns.repo.js';
 
 // The admin panel's order tabs, as SQL conditions (constants: never built from what a browser sends)
 const ADMIN_VIEWS = {
@@ -18,7 +19,7 @@ const ADMIN_VIEWS = {
   refund_due:"status = 'cancelled' AND paid_at IS NOT NULL AND refunded_at IS NULL"
 };
 
-function toOrder(row, items = [], payments = [], events = [], reviews = []){
+function toOrder(row, items = [], payments = [], events = [], reviews = [], returns = []){
   return {
     ref:row.ref, customerId:row.customer_id, status:row.status, deliveryStep:row.delivery_step,
     customer:{ name:row.ship_name, phone:row.ship_phone, email:row.ship_email, address:row.ship_address,
@@ -27,32 +28,35 @@ function toOrder(row, items = [], payments = [], events = [], reviews = []){
     subtotal:row.subtotal, shipping:row.shipping, total:row.total, currency:row.currency,
     upiId:row.upi_id, razorpayOrderId:row.razorpay_order_id,
     utr:row.utr, utrSubmittedAt:row.utr_submitted_at, rejectedReason:row.rejected_reason, reviewedAt:row.reviewed_at,
-    paidAt:row.paid_at, createdAt:row.created_at,
+    paidAt:row.paid_at, deliveredAt:row.delivered_at, createdAt:row.created_at,
     courier:row.courier, trackingNo:row.tracking_no, cancelledAt:row.cancelled_at, cancelReason:row.cancel_reason,
     refundedAt:row.refunded_at, refundNote:row.refund_note, stockTaken:row.stock_taken,
     payments:payments.map(p => ({ id:p.id, method:p.method, vpa:p.vpa, rrn:p.rrn, amount:p.amount, source:p.source, at:p.created_at })),
     events:events.map(e => ({ type:e.type, detail:e.detail, at:e.created_at })),
     reviews:reviews.map(toOrderReview),
+    returns,
     orderReview:row.order_rating ? { rating:row.order_rating, comment:row.order_review, at:row.order_reviewed_at } : null
   };
 }
 
-// loads the items, payments, events and reviews for many order rows at once
+// loads the items, payments, events, reviews and return requests for many order rows at once
 async function withDetails(db, rows){
   if (!rows.length) return [];
   const refs = rows.map(r => r.ref);
-  const [items, payments, events, reviews] = await Promise.all([
+  const [items, payments, events, reviews, returns] = await Promise.all([
     db.query('SELECT * FROM order_items WHERE order_ref = ANY($1) ORDER BY product_id', [refs]),
     db.query('SELECT * FROM payments WHERE order_ref = ANY($1) ORDER BY created_at', [refs]),
     db.query('SELECT * FROM order_events WHERE order_ref = ANY($1) ORDER BY id', [refs]),
-    findOrderReviews(db, rows)
+    findOrderReviews(db, rows),
+    loadOrderReturns(db, refs)
   ]);
   const of = (list, ref) => list.filter(x => x.order_ref === ref);
   return rows.map(r => {
     const orderItems = of(items, r.ref);
     const pids = new Set(orderItems.map(i => i.product_id));
     const orderRevs = reviews.filter(x => x.customer_id === r.customer_id && pids.has(x.product_id));
-    return toOrder(r, orderItems, of(payments, r.ref), of(events, r.ref), orderRevs);
+    const orderRets = returns.filter(x => x.orderRef === r.ref);
+    return toOrder(r, orderItems, of(payments, r.ref), of(events, r.ref), orderRevs, orderRets);
   });
 }
 
@@ -201,7 +205,9 @@ async function markRejected(db, ref, reason){
 }
 
 async function saveDeliveryStep(db, ref, step){
-  await db.query('UPDATE orders SET delivery_step = $2 WHERE ref = $1', [ref, step]);
+  await db.query(
+    "UPDATE orders SET delivery_step = $2, delivered_at = CASE WHEN $2 = 'delivered' THEN coalesce(delivered_at, now()) ELSE delivered_at END WHERE ref = $1",
+    [ref, step]);
 }
 
 async function saveShipment(db, ref, { courier, trackingNo }){

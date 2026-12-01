@@ -15,7 +15,7 @@ import { addBuiltInProducts } from '../src/modules/products/products.service.js'
 const silent = { info(){}, warn(){}, error(){} };
 const UPI = 'tranzlife@okhdfcbank', PASSWORD = 'correct horse battery';
 const customer = { name:'Asha Rao', phone:'9876543210', email:'asha@example.com', address:'12 MG Road, Indiranagar', city:'Bengaluru', state:'Karnataka', pincode:'560038' };
-const TABLES = 'customers, addresses, sessions, otp_requests, test_codes, orders, order_items, payments, order_events, admins, products, product_images, stock_movements, activity_log, enquiries, certificates, product_reviews';
+const TABLES = 'customers, addresses, sessions, otp_requests, test_codes, orders, order_items, payments, order_events, admins, products, product_images, stock_movements, activity_log, enquiries, certificates, product_reviews, return_requests, return_items';
 
 function useTestApi(defaults = () => ({})){
   const api = { db:null, base:'' };

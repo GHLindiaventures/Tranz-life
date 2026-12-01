@@ -3,6 +3,7 @@ import {
   ago, api, badge, confirmDialog, copyButton, date, dateTime, deliveryBadge, download, empty, fill, formDialog, h, inr,
   loading, num, pageHead, pager, PAYMENT, paymentBadge, plural, problem, STEP, table, toast, utrText
 } from './lib.js';
+import { returnActions } from './returns.js';
 
 const TABS = [
   ['all', 'All'], ['verifying', 'Verify UTR'], ['awaiting_payment', 'Awaiting payment'], ['to_pack', 'To pack'],
@@ -87,7 +88,9 @@ const EVENT = {
   placed:'Order placed', utr_submitted:'Customer sent a UTR', utr_confirmed:'Payment confirmed', utr_rejected:'UTR rejected',
   paid:'Paid through Razorpay', paid_twice:'Paid a second time', paid_after_cancel:'Paid after it was cancelled',
   packed:'Packed', shipped:'Shipped', out_for_delivery:'Out for delivery', delivered:'Delivered', cancelled:'Cancelled',
-  refunded:'Refund recorded', note:'Note'
+  refunded:'Refund recorded', return_requested:'Return / replacement requested', return_approved:'Return / replacement approved',
+  return_rejected:'Return / replacement rejected', replacement_shipped:'Replacement shipped',
+  return_completed:'Return / replacement completed', return_refunded:'Return refund recorded', note:'Note'
 };
 
 function eventText(e){
@@ -100,6 +103,12 @@ function eventText(e){
     case 'shipped': return d.trackingNo ? `${d.courier} · ${d.trackingNo}` : null;
     case 'cancelled': return d.reason + (d.refundDue ? ' (refund due)' : '');
     case 'refunded': return [d.amount ? inr(d.amount) : null, d.note].filter(Boolean).join(' · ') || null;
+    case 'return_requested': return `${d.reqRef} (${d.type}) · ${d.reasonLabel || d.reason}`;
+    case 'return_approved': return [d.reqRef, d.note].filter(Boolean).join(' · ') || null;
+    case 'return_rejected': return [d.reqRef, d.reason].filter(Boolean).join(' · ') || null;
+    case 'replacement_shipped': return `${d.reqRef}: ${d.courier} · ${d.trackingNo}`;
+    case 'return_completed': return d.reqRef || null;
+    case 'return_refunded': return [d.reqRef, d.amount ? inr(d.amount) : null, d.note].filter(Boolean).join(' · ') || null;
     default: return null;
   }
 }
@@ -274,8 +283,34 @@ function printInvoice(){
   window.print();
 }
 
-export async function renderDetail(view, { ref, admin, refreshCounts }){
+function returnsCard(o, { admin, reload }){
+  const list = o.returns || [];
+  if (!list.length) return null;
+  const tone = { requested:'wait', approved:'info', shipped:'info', completed:'ok', rejected:'bad' };
+  const label = { requested:'Pending review', approved:'Approved', shipped:'Replacement shipped', completed:'Completed', rejected:'Rejected' };
+  const payMeta = { paymentId:o.payment?.id, orderUtr:o.utr };
+  return h('section', { class:'card' },
+    h('div', { class:'card-head' }, h('h2', {}, 'Returns & replacements'),
+      h('a', { class:'link small', href:'#/returns?status=all' }, 'Open Returns →')),
+    h('div', { class:'stack' }, list.map(r => h('div', { class:'note' },
+      h('p', {}, h('b', { class:'mono' }, r.reqRef), ' · ',
+        badge(r.type === 'replacement' ? 'Replacement' : 'Return', r.type === 'replacement' ? 'info' : ''), ' ',
+        badge(label[r.status] || r.status, tone[r.status] || ''), ' ',
+        r.refundDue ? badge(`Refund due ${inr(r.refundAmount)}`, 'bad') : null),
+      h('p', { class:'small' }, r.items.map(i => `${num(i.qty)} × ${i.name}`).join(', '),
+        ` · Reason: ${r.reasonLabel || r.reason}${r.customerNote ? ` — “${r.customerNote}”` : ''}`),
+      r.trackingNo ? h('p', { class:'small' }, `Replacement tracking: ${r.courier} · `, h('span', { class:'mono' }, r.trackingNo)) : null,
+      r.refundedAt ? h('p', { class:'small' }, `Refunded ${inr(r.refundAmount)} on ${dateTime(r.refundedAt)}${r.refundRef ? ` (${r.refundRef})` : ''}`) : null,
+      r.adminNote ? h('p', { class:'faint small' }, `Note: ${r.adminNote}`) : null,
+      h('div', { class:'actions', style:'margin-top:8px' }, ...returnActions({ ...r, ...payMeta }, { admin, onDone:reload }))))));
+}
+
+export async function renderDetail(view, { ref, admin, refreshCounts, onChange }){
   fill(view, h('a', { class:'back', href:'#/orders' }, '← Orders'), loading('Loading the order…'));
+  const reload = async () => {
+    try { const fresh = await api(`/orders/${encodeURIComponent(ref)}`); draw(fresh); toast('Saved.'); refreshCounts(); onChange?.(); }
+    catch(err){ toast(err.message, { tone:'bad' }); }
+  };
   let o;
   try { o = await api(`/orders/${encodeURIComponent(ref)}`); }
   catch(err){ fill(view, h('a', { class:'back', href:'#/orders' }, '← Orders'), problem(err)); return; }
@@ -287,7 +322,8 @@ export async function renderDetail(view, { ref, admin, refreshCounts }){
       pageHead([h('span', { class:'mono' }, o.ref), ' ', copyButton(o.ref)], [`Placed ${dateTime(o.createdAt)} · `, paymentBadge(o), ' ', deliveryBadge(o)],
         h('button', { class:'btn', type:'button', on:{ click:printInvoice } }, 'Print invoice')),
       h('div', { class:'detail' },
-        h('div', { class:'stack' }, nextStep(o, { admin, done:updated => { draw(updated); toast('Saved.'); refreshCounts(); } }), itemsCard(o), historyCard(o, draw)),
+        h('div', { class:'stack' }, nextStep(o, { admin, done:updated => { draw(updated); toast('Saved.'); refreshCounts(); } }),
+          returnsCard(o, { admin, reload }), itemsCard(o), historyCard(o, draw)),
         sideCards(o)),
       invoice(o));
   };
