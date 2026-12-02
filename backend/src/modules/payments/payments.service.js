@@ -38,7 +38,17 @@ function createPaymentService({ db, razorpay, log = console }){
       if (status === 'verifying') log.warn(`[razorpay] ${order.ref}: paid by Razorpay after UTR ${order.utr} was sent. Check whether the customer paid twice.`);
       await repo.markPaid(t, order.ref);
       await takeStockForOrder(t, order.ref);
-      await repo.addEvent(t, order.ref, 'paid', { via:'razorpay', paymentId:p.id, source });
+      await repo.addEvent(t, order.ref, 'paid', {
+        via:'razorpay',
+        paymentId:p.id,
+        source,
+        ...(p.method ? { method:p.method } : {}),
+        ...(p.card?.last4 ? { last4:p.card.last4 } : {}),
+        ...(p.card?.network ? { brand:p.card.network } : {}),
+        ...(p.card?.type ? { cardType:p.card.type } : {}),
+        ...(p.bank ? { bank:p.bank } : {}),
+        ...(p.wallet ? { wallet:p.wallet } : {})
+      });
       log.info(`[orders] ${order.ref} paid: ₹${order.total}, Razorpay ${p.id} (${source})`);
       return true;
     });

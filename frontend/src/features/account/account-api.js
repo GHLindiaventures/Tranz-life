@@ -303,7 +303,10 @@ function demoAccount(){
       const view = {
         ref:order.ref, createdAt:now, status:paid ? 'paid' : status === 'verifying' ? 'verifying' : 'awaiting_payment', deliveryStep:null, canCancel:true,
         items:order.items, subtotal:order.subtotal, shipping:order.shipping, total:order.total, deliverTo:order.customer,
-        payment:{ method:order.method || 'upi', utr:order.utr || null, paidAt:paid ? now : null }, rejectedReason:null,
+        payment:{
+          method:order.method || 'upi', utr:order.utr || null, paymentId:order.paymentId || null,
+          brand:order.brand || null, last4:order.last4 || null, amount:paid ? order.total : null, paidAt:paid ? now : null
+        }, rejectedReason:null,
         supportTickets:[],
         timeline:[{ step:'placed', at:now }, ...(paid ? [{ step:'paid', at:now }] : [])]
       };

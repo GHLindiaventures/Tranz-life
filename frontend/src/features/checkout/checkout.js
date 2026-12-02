@@ -476,7 +476,7 @@ function payCard(e){
   pay.done.then(r => {
     if (run !== payRun) return;
     payCancel = null; setBusy(''); clearCard();
-    placed({ status:r.status, paymentId:r.paymentId, utr:null, via:'card', paidWith:`Card · ${label}` });
+    placed({ status:r.status, paymentId:r.paymentId, utr:null, via:'card', paidWith:`Card · ${label}`, brand, last4:number.slice(-4) });
   }, err => {
     if (run !== payRun) return;
     payCancel = null; setBusy('');
@@ -540,7 +540,7 @@ function ask(req){
 // st: { status:'paid'|'processing'|'verifying', utr, paymentId, via:'upi'|'card', paidWith }
 function placed(st){
   order.placedAt ||= new Date().toISOString();
-  recordOrder({ ...order, method:st.via, utr:st.utr }, st.status);
+  recordOrder({ ...order, method:st.via, utr:st.utr, paymentId:st.paymentId, brand:st.brand, last4:st.last4 }, st.status);
   renderDone(st); setView('done');
   document.dispatchEvent(new CustomEvent('tl:ordered', { detail:{ ref:order.ref, total:order.total, status:st.status, method:st.via, temporary:temporaryCart } }));
   if (st.status !== 'paid') startPolling(st);

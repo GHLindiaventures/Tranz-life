@@ -215,18 +215,85 @@ function cancelBox(o){
   </section>`;
 }
 
+const PAY_BRANDS = { visa:'Visa', mastercard:'Mastercard', rupay:'RuPay', amex:'Amex', diners:'Diners', maestro:'Maestro' };
+
+function formatPaymentMethod(pay, o){
+  if (pay.method === 'card'){
+    const raw = String(pay.brand || '').trim();
+    const brand = PAY_BRANDS[raw.toLowerCase()] || raw;
+    const kind = pay.cardType ? `${pay.cardType[0].toUpperCase()}${pay.cardType.slice(1)} card` : '';
+    const lead = brand ? (kind ? `${brand} ${kind}` : `${brand} Card`) : (kind || 'Card');
+    return pay.last4 ? `${lead} •••• ${pay.last4}` : lead;
+  }
+  if (pay.method === 'upi'){
+    return pay.via === 'upi_qr' || (pay.utr && !pay.paymentId) ? 'UPI QR (UTR)' : 'UPI';
+  }
+  if (pay.method === 'netbanking') return pay.bank ? `Net banking (${pay.bank})` : 'Net banking';
+  if (pay.method === 'wallet') return pay.wallet ? `Wallet (${pay.wallet})` : 'Wallet';
+  if (o.status === 'verifying') return 'UPI QR (UTR)';
+  if (o.status === 'cancelled') return 'Not paid';
+  return 'Awaiting payment';
+}
+
+function paymentStatusBadge(o, pay){
+  if (o.status === 'paid') return { tone:'done', text:'Paid' };
+  if (o.status === 'cancelled' && pay.paidAt){
+    return o.refund ? { tone:'done', text:'Refunded' } : { tone:'wait', text:'Refund due' };
+  }
+  if (o.status === 'verifying') return { tone:'wait', text:'Verifying' };
+  if (o.status === 'rejected') return { tone:'bad', text:'Issue' };
+  if (o.status === 'cancelled') return { tone:'bad', text:'Not paid' };
+  return { tone:'wait', text:'Pending' };
+}
+
+function copyRow(label, value, copyMsg, ariaLabel){
+  return `<div><dt>${label}</dt><dd><span class="ac-pay-copy"><span class="ac-pay-code">${esc(value)}</span><button class="ac-copy ac-copy-xs" type="button" data-copy-text="${esc(value)}" data-copy-msg="${copyMsg}" aria-label="${ariaLabel}">${COPY_SVG} Copy</button></span></dd></div>`;
+}
+
+function paymentCard(o){
+  const pay = o.payment || {};
+  const badge = paymentStatusBadge(o, pay);
+  const pillIcon = badge.tone === 'done' ? CHECK_SVG : '<i aria-hidden="true"></i>';
+  const rows = [
+    `<div><dt>Payment method</dt><dd>${esc(formatPaymentMethod(pay, o))}</dd></div>`
+  ];
+  if (pay.paidAt) rows.push(`<div><dt>Amount paid</dt><dd>${inr(pay.amount || o.total)}</dd></div>`);
+  else if (o.status === 'verifying') rows.push(`<div><dt>Submitted amount</dt><dd>${inr(o.total)}</dd></div>`);
+  else if (o.status === 'awaiting_payment') rows.push(`<div><dt>Amount payable</dt><dd>${inr(o.total)}</dd></div>`);
+  if (pay.vpa) rows.push(`<div><dt>UPI ID</dt><dd><span class="ac-pay-code">${esc(pay.vpa)}</span></dd></div>`);
+  if (pay.paymentId) rows.push(copyRow('Payment ID', pay.paymentId, 'Payment ID copied', 'Copy payment ID'));
+  if (pay.utr) rows.push(copyRow('UTR', pay.utr, 'UTR copied', 'Copy UTR'));
+  if (pay.paidAt) rows.push(`<div><dt>Paid on</dt><dd>${esc(dayDateTime(pay.paidAt))}</dd></div>`);
+  if (o.status === 'cancelled' && pay.paidAt && o.refund?.at){
+    rows.push(`<div><dt>Refunded on</dt><dd>${esc(dayDateTime(o.refund.at))}</dd></div>`);
+    if (o.refund.note) rows.push(`<div><dt>Refund ref</dt><dd>${esc(o.refund.note)}</dd></div>`);
+  }
+  const note = o.status === 'rejected' && o.rejectedReason
+    ? `<p class="ac-pay-note bad">${esc(o.rejectedReason)}</p>`
+    : o.status === 'verifying'
+      ? '<p class="ac-pay-note">Matching your UTR against our bank statement. Usually confirmed within a few hours.</p>'
+      : o.status === 'cancelled' && pay.paidAt && !o.refund
+        ? `<p class="ac-pay-note">Refund of <b>${inr(pay.amount || o.total)}</b> is being processed to your original payment method.</p>`
+        : '';
+  return `<section class="ac-card ac-pay-card">
+    <div class="ac-side-head">
+      <h2 class="ac-card-title ac-icon-head">${CARD_SVG} Payment</h2>
+      <span class="ac-status-pill ${badge.tone}">${pillIcon}${badge.text}</span>
+    </div>
+    <dl class="ac-price ac-pay-list">${rows.join('')}</dl>
+    ${note}
+  </section>`;
+}
+
 async function renderOrderDetail(main, ref, opts = {}){
   main.onclick = main.onsubmit = null;
   main.innerHTML = '<a class="ac-back" href="#orders">← All Orders</a><p class="ac-loading">Loading the order…</p>';
   let o;
   try { o = await account.order(ref); } catch(err){ main.innerHTML = `<a class="ac-back" href="#orders">← All Orders</a>${problem(err)}`; return; }
-  const to = o.deliverTo, pay = o.payment || {}, allowCancel = canCancelOrder(o);
+  const to = o.deliverTo, allowCancel = canCancelOrder(o);
   const allowReview = o.canReview ?? (o.status === 'paid' && o.deliveryStep === 'delivered');
   const reviewedIds = new Set((o.reviews || []).map(r => r.productId));
   const itemUnits = o.items.reduce((n, i) => n + Number(i.qty || 0), 0);
-  const payLabel = pay.method === 'card' ? 'Card' : pay.method === 'upi' ? 'UPI' : o.status === 'cancelled' ? 'Not paid' : 'Pending';
-  const payBadgeTone = o.status === 'paid' ? 'done' : (o.status === 'rejected' || o.status === 'cancelled') ? 'bad' : 'wait';
-  const payBadgeText = o.status === 'paid' ? 'Paid' : o.status === 'verifying' ? 'Verifying' : o.status === 'rejected' ? 'Issue' : o.status === 'cancelled' ? 'Cancelled' : 'Pending';
   main.innerHTML = `
     <a class="ac-back" href="#orders">← All Orders</a>
     <div class="ac-detail-layout">
@@ -279,13 +346,7 @@ async function renderOrderDetail(main, ref, opts = {}){
           <h2 class="ac-card-title ac-icon-head">${PIN_SVG} Delivery Address</h2>
           <p class="ac-addr"><b>${esc(to.name)}</b><span>${esc(to.address)}</span><span>${esc(to.city)}, ${esc(to.state)} - ${esc(to.pincode)}</span><span>Phone: +91 ${esc(to.phone)}</span>${to.email ? `<span>Email: ${esc(to.email)}</span>` : ''}</p>
         </section>
-        <section class="ac-card">
-          <div class="ac-side-head">
-            <h2 class="ac-card-title ac-icon-head">${CARD_SVG} Payment</h2>
-            <span class="ac-status-pill ${payBadgeTone}">${payBadgeText}</span>
-          </div>
-          <p class="ac-addr"><span>${payLabel}${pay.utr ? ` · UTR ${esc(pay.utr)}` : ''}</span>${pay.paidAt ? `<span>Paid on ${esc(dayDateTime(pay.paidAt))}</span>` : ''}</p>
-        </section>
+        ${paymentCard(o)}
         ${renderReturnSection(o, thumb)}
         ${renderReviewSection(o, thumb)}
       </aside>

@@ -1,7 +1,7 @@
 // Code the backend shares with the website, so prices, order maths and form checks can never disagree.
 // These are plain functions in the website's src/ folder; this file is the only place the backend reaches into it.
 export { OrderError, orderRef, priceOrder, REF_PATTERN, toPaise } from '../../../frontend/src/utils/order.js';
-export { checkCustomer, isDefaultCard, normalisePhone, normaliseUtr, upiUri, validEmail, validUpiId } from '../../../frontend/src/utils/payment.js';
+export { cardBrand, checkCustomer, isDefaultCard, normalisePhone, normaliseUtr, upiUri, validEmail, validUpiId } from '../../../frontend/src/utils/payment.js';
 export {
   checkAddress, checkProfile, DELIVERY_STEPS, RETURN_WINDOW_DAYS, RETURN_REASONS, RETURN_REASON_LABELS, RETURN_STATUS_LABELS,
   SUPPORT_TOPICS, SUPPORT_TOPIC_LABELS, SUPPORT_STATUS_LABELS,

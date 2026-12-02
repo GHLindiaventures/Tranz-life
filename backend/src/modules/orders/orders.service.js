@@ -12,7 +12,7 @@
 import { randomBytes } from 'node:crypto';
 import { badRequest, conflict, notFound, unauthorized, unavailable } from '../../lib/errors.js';
 import { takeStockForOrder } from '../products/stock.repo.js';
-import { checkCustomer, isDefaultCard, normaliseUtr, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
+import { cardBrand, checkCustomer, isDefaultCard, normaliseUtr, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
 import { cancelOrder } from './cancel-order.js';
 import { upsertOrderReview } from '../products/reviews.repo.js';
 import * as repo from './orders.repo.js';
@@ -121,10 +121,12 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     await db.tx(async t => {
       const status = await repo.lockOrderStatus(t, ref);
       if (status === 'paid') return;
+      const last4 = String(body.number ?? '').replace(/\D/g, '').slice(-4);
+      const brand = cardBrand(body.number);
       await repo.addPayment(t, ref, { id:paymentId, method:'card', amount:toPaise(order.total) }, 'checkout');
       await repo.markPaid(t, ref);
       await takeStockForOrder(t, ref);
-      await repo.addEvent(t, ref, 'paid', { via:'test_card', paymentId, last4:String(body.number ?? '').slice(-4) });
+      await repo.addEvent(t, ref, 'paid', { via:'test_card', paymentId, last4, ...(brand ? { brand } : {}) });
     });
     log.info(`[orders] ${ref} paid: ₹${order.total}, default card ${paymentId} (no money moved)`);
     return publicStatus(await find(ref));

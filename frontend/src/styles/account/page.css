@@ -250,6 +250,16 @@ dialog.ac-dialog::backdrop{background:rgba(20,38,22,.46);backdrop-filter:blur(3p
 .ac-price dd{margin:0;font-weight:650}
 .ac-price .total{margin-top:4px;padding-top:10px;border-top:1px solid var(--line);font-size:16.5px}
 .ac-price .total dt,.ac-price .total dd{color:var(--ink);font-weight:850}
+.ac-pay-card .ac-side-head{margin-bottom:12px}
+.ac-detail-side .ac-price.ac-pay-list{gap:10px;padding-top:12px;border-top:1px solid var(--line)}
+.ac-pay-list div{align-items:baseline}
+.ac-pay-list dt{flex:none}
+.ac-pay-list dd{text-align:right;min-width:0;color:var(--ink)}
+.ac-pay-copy{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
+.ac-pay-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;font-weight:650;word-break:break-all;color:var(--ink)}
+.ac-copy-xs{min-height:24px;padding:0 8px;border-radius:7px;font-size:11.5px}
+.ac-pay-note{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:var(--ground);font-size:13px;line-height:1.45;color:var(--muted)}
+.ac-pay-note.bad{background:#fdeee6;color:#b23c0a}
 .ac-addr{display:grid;gap:4px;margin:0;font-size:14.5px;line-height:1.5;color:var(--muted);word-break:break-word}
 .ac-addr b{color:var(--ink);margin-bottom:2px}
 .ac-addr b span{font-weight:600;color:var(--muted);margin-left:8px}

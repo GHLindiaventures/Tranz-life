@@ -27,9 +27,31 @@ function timeline(o){
   return steps;
 }
 
+function customerPayment(o){
+  const p = firstPayment(o);
+  const paidEv = [...(o.events || [])].reverse().find(e => e.type === 'paid' || e.type === 'utr_confirmed');
+  const d = paidEv?.detail || {};
+  const method = p?.method || d.method || (o.utr ? 'upi' : null);
+  const last4 = d.last4 || null;
+  const brand = d.brand || (d.via === 'test_card' && last4 === '1111' ? 'visa' : null);
+  return {
+    method,
+    utr:o.utr || p?.rrn || null,
+    paymentId:p?.id || d.paymentId || null,
+    vpa:p?.vpa || null,
+    last4,
+    brand,
+    cardType:d.cardType || null,
+    bank:d.bank || null,
+    wallet:d.wallet || null,
+    via:d.via || (o.utr ? 'upi_qr' : null),
+    amount:p?.amount ? Math.round(p.amount / 100) : (o.status === 'paid' || o.paidAt ? o.total : null),
+    paidAt:o.paidAt
+  };
+}
+
 // the customer, in My Orders: their own order in full
 function customerView(o){
-  const p = firstPayment(o);
   const canCancel = o.status !== 'cancelled' && (o.status !== 'paid' || !SHIPPED_STEPS.includes(o.deliveryStep));
   const canReview = o.status === 'paid' && o.deliveryStep === 'delivered';
   const deliveredAt = o.deliveredAt || o.events.find(e => e.type === 'delivered')?.at || null;
@@ -42,7 +64,7 @@ function customerView(o){
     returnWindowExpired:ret.returnWindowExpired, returnableItems:ret.returnableItems,
     items:o.items, subtotal:o.subtotal, shipping:o.shipping, total:o.total,
     deliverTo:o.customer,
-    payment:{ method:p?.method || (o.utr ? 'upi' : null), utr:o.utr || p?.rrn || null, paidAt:o.paidAt },
+    payment:customerPayment(o),
     rejectedReason:o.status === 'rejected' ? o.rejectedReason : null,
     cancelledAt:o.status === 'cancelled' ? o.cancelledAt : null,
     cancelReason:o.status === 'cancelled' ? o.cancelReason : null,
