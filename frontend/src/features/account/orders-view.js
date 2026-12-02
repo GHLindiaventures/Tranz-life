@@ -8,6 +8,7 @@ import { buyAgain } from '../cart/reorder.js';
 import { SHOTS } from '../products/product-images.js';
 import { account } from './account-state.js';
 import { filterOrders, ORDER_FILTERS, periodOptions } from './order-filters.js';
+import { bindHelpDialog, handleHelpClick, handleHelpSubmit, renderHelpSection } from './order-help.js';
 import { bindReturnDialog, handleReturnChange, handleReturnClick, handleReturnSubmit, renderReturnSection } from './order-returns.js';
 import {
   bindReviewDialog, consumeReviewScroll, handleCardReviewClick, handleCardReviewSubmit,
@@ -58,9 +59,20 @@ function returnBadge(o){
   return `<a class="ac-review-tag${latest.status === 'completed' || latest.status === 'approved' || latest.status === 'shipped' ? ' done' : ''}" href="#orders/${esc(o.ref)}">↩ ${esc(text)}</a>`;
 }
 
+function supportBadge(o){
+  const latest = (o.supportTickets || [])[0];
+  if (!latest) return '';
+  const text = latest.status === 'resolved'
+    ? 'Help resolved'
+    : latest.status === 'replied'
+      ? 'Support replied'
+      : 'Support open';
+  return `<a class="ac-review-tag${latest.status !== 'open' ? ' done' : ''}" href="#orders/${esc(o.ref)}">✉ ${esc(text)}</a>`;
+}
+
 function orderCard(o){
   const shown = o.items.slice(0, 2), more = o.items.length - shown.length;
-  const revStrip = renderCardReviewStrip(o), retTag = returnBadge(o);
+  const revStrip = renderCardReviewStrip(o), retTag = returnBadge(o), supTag = supportBadge(o);
   return `<article class="ac-card ac-order" data-order-card="${esc(o.ref)}">
     <a class="ac-order-top" href="#orders/${esc(o.ref)}">
       <div class="ac-order-id-wrap">
@@ -77,7 +89,7 @@ function orderCard(o){
           ${shown.map(i => `<div class="ac-item">${thumb(i.id)}<p><b>${esc(i.name)}</b><small>Qty ${i.qty} · ${inr(i.total)}</small></p></div>`).join('')}
           ${more > 0 ? `<p class="ac-more">+ ${more} more item${more > 1 ? 's' : ''}</p>` : ''}
         </a>
-        ${(revStrip || retTag) ? `<div class="ac-order-badges">${revStrip}${retTag}</div>` : ''}
+        ${(revStrip || retTag || supTag) ? `<div class="ac-order-badges">${revStrip}${retTag}${supTag}</div>` : ''}
       </div>
       <div class="ac-order-total">
         <div class="ac-order-amt"><span>Total</span><b>${inr(o.total)}</b></div>
@@ -278,14 +290,16 @@ async function renderOrderDetail(main, ref, opts = {}){
         ${renderReviewSection(o, thumb)}
       </aside>
     </div>
-    <p class="ac-help">Need help with this order? <a href="index.html#contact">Contact us</a> with your order number.</p>`;
+    ${renderHelpSection(o)}`;
   consumeReviewScroll();
   bindReturnDialog(main);
   bindReviewDialog(main);
+  bindHelpDialog(main, (o.supportTickets || []).length > 0);
 
   main.onclick = async e => {
     if (handleReturnClick(main, e.target, o)) return;
     if (handleReviewClick(main, e.target)) return;
+    if (handleHelpClick(main, e.target, o)) return;
     const copyBtn = e.target.closest('[data-copy-text], [data-copy-ref]');
     if (copyBtn){
       const value = copyBtn.dataset.copyText || copyBtn.dataset.copyRef;
@@ -320,6 +334,12 @@ async function renderOrderDetail(main, ref, opts = {}){
     if (revForm){
       e.preventDefault();
       await handleReviewSubmit(revForm, o.ref, () => renderOrderDetail(main, o.ref, opts));
+      return;
+    }
+    const helpForm = e.target.closest('[data-help-form]');
+    if (helpForm){
+      e.preventDefault();
+      await handleHelpSubmit(helpForm, o, () => { opts.onChange?.(); return renderOrderDetail(main, o.ref, opts); });
       return;
     }
     if (!allowCancel) return;

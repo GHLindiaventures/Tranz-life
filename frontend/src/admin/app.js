@@ -19,6 +19,7 @@ import * as orders from './orders.js';
 import * as payments from './payments.js';
 import * as products from './products.js';
 import * as returns from './returns.js';
+import * as support from './support.js';
 import * as system from './system.js';
 import * as team from './team.js';
 
@@ -28,6 +29,7 @@ const I = {
   home:'M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z',
   orders:'M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0',
   returns:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
+  support:'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z',
   payments:'M2 5h20v14H2zM2 10h20M6 15h4',
   products:'M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16zM3.3 7 12 12l8.7-5M12 22V12',
   inventory:'M3 3h18v4H3zM5 7v14h14V7M10 11h4',
@@ -43,7 +45,7 @@ const I = {
 // [group title, [[href, label, icon, { count, owner }]]]
 const NAV = [
   [null, [['#/dashboard', 'Dashboard', I.home]]],
-  ['Sell', [['#/orders', 'Orders', I.orders, { count:'orders' }], ['#/returns', 'Returns', I.returns, { count:'returns' }], ['#/payments', 'Payments', I.payments]]],
+  ['Sell', [['#/orders', 'Orders', I.orders, { count:'orders' }], ['#/returns', 'Returns', I.returns, { count:'returns' }], ['#/support', 'Support', I.support, { count:'support' }], ['#/payments', 'Payments', I.payments]]],
   ['Catalogue', [['#/products', 'Products', I.products], ['#/inventory', 'Inventory', I.inventory], ['#/compliance', 'Licences & certificates', I.licence, { count:'licences' }]]],
   ['Insights', [['#/analytics', 'Sales analytics', I.analytics]]],
   ['People', [['#/customers', 'Customers', I.customers], ['#/enquiries', 'Enquiries', I.enquiries, { count:'enquiries' }], ['#/team', 'Team', I.team, { owner:true }]]],
@@ -59,6 +61,7 @@ const ROUTES = [
   [/^#\/orders$/, (page, ctx) => orders.renderList(page, ctx), 'Orders'],
   [/^#\/orders\/(TL-[\w-]+)$/, (page, ctx, m) => orders.renderDetail(page, { ...ctx, ref:m[1] }), 'Orders'],
   [/^#\/returns$/, (page, ctx) => returns.render(page, ctx), 'Returns'],
+  [/^#\/support$/, (page, ctx) => support.render(page, ctx), 'Support'],
   [/^#\/payments$/, (page, ctx) => payments.render(page, ctx), 'Payments'],
   [/^#\/customers$/, (page, ctx) => customers.renderList(page, ctx), 'Customers'],
   [/^#\/customers\/([\w-]+)$/, (page, ctx, m) => customers.renderDetail(page, { ...ctx, id:m[1] }), 'Customers'],
@@ -137,6 +140,7 @@ async function loadAlerts() {
   $('bell').setAttribute('aria-label', `Alerts${total ? `, ${total}` : ''}`);
   const by = key => items.find(a => a.key === key)?.count || 0;
   setCount('returns', by('returns') + by('return_refund'), 'pending returns or return refunds due');
+  setCount('support', by('support'), 'open order support tickets');
   setCount('enquiries', by('enquiries'), 'new enquiries');
   setCount('licences', by('expired') + by('expiring'), 'expired or expiring soon');
   if (!$('alerts').hidden) drawAlerts();

@@ -51,6 +51,7 @@ function customerView(o){
     timeline:timeline(o),
     reviews:o.reviews || [],
     returns:o.returns || [],
+    supportTickets:o.supportTickets || [],
     orderReview:o.orderReview || null
   };
 }
@@ -73,6 +74,7 @@ function adminView(o){
     refund:o.refundedAt ? { at:o.refundedAt, note:o.refundNote } : null,
     refundDue:o.status === 'cancelled' && !!o.paidAt && !o.refundedAt,
     returns:o.returns || [],
+    supportTickets:o.supportTickets || [],
     orderReview:o.orderReview || null,
     history:o.events.map(e => ({ type:e.type, at:e.at, by:e.detail.by || null, detail:e.detail }))
   };
@@ -151,6 +153,22 @@ const NOTIFICATION_COPY = {
   return_refunded: r => ({
     title: 'Return refund completed', tone: 'done',
     message: `Refund of ₹${r.detail.amount || 0} recorded for return ${r.detail.reqRef} on order ${r.orderRef}${r.detail.note ? ` (${r.detail.note})` : ''}.`
+  }),
+  support_opened: r => ({
+    title: `Help request ${r.detail.ticketRef} received`, tone: 'wait',
+    message: `${r.detail.topicLabel || 'Order help'} (${r.orderRef}): our team will reply here soon.`
+  }),
+  support_reopened: r => ({
+    title: `Support ticket ${r.detail.ticketRef} reopened`, tone: 'wait',
+    message: `${r.detail.topicLabel || 'Order help'} (${r.orderRef}): our team is looking into it again.`
+  }),
+  support_replied: r => ({
+    title: `Reply on support ticket ${r.detail.ticketRef}`, tone: 'ok',
+    message: `${r.detail.topicLabel || 'Order help'} (${r.orderRef}): ${r.detail.reply || 'Our team replied to your help request.'}`
+  }),
+  support_resolved: r => ({
+    title: `Support ticket ${r.detail.ticketRef} resolved`, tone: 'done',
+    message: `${r.detail.topicLabel || 'Order help'} (${r.orderRef}): ${r.detail.reply || 'Marked resolved by TranzLife Care.'}`
   })
 };
 

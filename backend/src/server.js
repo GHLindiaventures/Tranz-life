@@ -51,6 +51,7 @@ function printSummary({ config, db, razorpay, codes }) {
   else say('Customer login: off. Set the TWILIO_ settings in backend/.env (or OTP_TEST_MODE=true to try it out).');
   if (razorpay) say(`Payments: Razorpay ${razorpay.mode === 'live' ? 'LIVE (real money)' : 'test mode (no real money)'}${razorpay.webhooks ? '' : '. Set RAZORPAY_WEBHOOK_SECRET so payments confirm even when the customer closes the page'}`);
   else say('Payments: Razorpay off. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
+  say('Default card: 4111 1111 1111 1111, any future expiry, CVV 123 always pays (no money moves). Remove before going live.');
   if (config.merchant.upiId) say(`Fallback QR code pays ${config.merchant.upiId}; customers send the UTR, you confirm it on the admin page`);
   if (!config.merchant.upiId && !razorpay) say('NOT TAKING ORDERS: set the Razorpay keys and/or MERCHANT_UPI_ID.');
   const adminUrl = hasWeb ? `http://localhost:${config.port}/admin (origin: http://localhost:${config.port}/api/admin)` : `http://localhost:${config.port}/api/admin`;

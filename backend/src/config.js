@@ -34,8 +34,7 @@ function loadConfig(env = process.env){
     merchant:{ upiId, name:get('MERCHANT_NAME') || 'TranzLife Biosciences' },
     razorpay,
     twilio,
-    otpTestMode:get('OTP_TEST_MODE') === 'true',
-    // the first owner of the admin panel, created at the first sign-in while there are no staff accounts yet
+    otpTestMode:get('OTP_TEST_MODE') === 'true',    // the first owner of the admin panel, created at the first sign-in while there are no staff accounts yet
     // (ADMIN_EMAIL empty: they sign in with the password alone, as "owner")
     adminEmail:adminEmail || 'owner',
     adminPassword:get('ADMIN_PASSWORD')

@@ -11,7 +11,8 @@
 // Delivery, once paid (the admin moves it along): packed -> shipped -> out_for_delivery -> delivered
 import { randomBytes } from 'node:crypto';
 import { badRequest, conflict, notFound, unauthorized, unavailable } from '../../lib/errors.js';
-import { checkCustomer, normaliseUtr, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
+import { takeStockForOrder } from '../products/stock.repo.js';
+import { checkCustomer, isDefaultCard, normaliseUtr, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
 import { cancelOrder } from './cancel-order.js';
 import { upsertOrderReview } from '../products/reviews.repo.js';
 import * as repo from './orders.repo.js';
@@ -40,7 +41,6 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   // the payment
   async function placeOrder(body, customerId){
     if (!customerId) throw unauthorized('Please log in to place your order.');
-    if (!merchant.upiId && !razorpay) throw unavailable('Payments are not set up yet. Please try again later.');
     const lines = Array.isArray(body.items) ? body.items : [];
     const priced = await priceBag(db, lines);
     const { customer, errors } = checkCustomer(body.customer || {});
@@ -111,6 +111,25 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   }
 
   // ---------- My Orders ----------
+  // the default card (frontend/src/utils/payment.js) pays the order straight away, with or without Razorpay. No money moves.
+  async function payTestCard(ref, body = {}){
+    const order = await find(ref);
+    if (order.status === 'paid') throw conflict('paid', 'This order is already paid.');
+    if (order.status === 'cancelled') throw conflict('cancelled', 'This order was cancelled. Please contact us with your order number.');
+    if (!isDefaultCard({ number:body.number, cvv:body.cvv })) throw badRequest('Please check your card details.', 'invalid');
+    const paymentId = `pay_TEST${randomBytes(7).toString('hex')}`;
+    await db.tx(async t => {
+      const status = await repo.lockOrderStatus(t, ref);
+      if (status === 'paid') return;
+      await repo.addPayment(t, ref, { id:paymentId, method:'card', amount:toPaise(order.total) }, 'checkout');
+      await repo.markPaid(t, ref);
+      await takeStockForOrder(t, ref);
+      await repo.addEvent(t, ref, 'paid', { via:'test_card', paymentId, last4:String(body.number ?? '').slice(-4) });
+    });
+    log.info(`[orders] ${ref} paid: ₹${order.total}, default card ${paymentId} (no money moved)`);
+    return publicStatus(await find(ref));
+  }
+
   async function myOrders(customerId){
     return (await repo.listCustomerOrders(db, customerId)).map(customerView);
   }
@@ -178,7 +197,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   }
 
   return {
-    placeOrder, status, submitUtr, confirmRazorpay, myOrders, myOrder, cancelMyOrder,
+    placeOrder, status, submitUtr, confirmRazorpay, payTestCard, myOrders, myOrder, cancelMyOrder,
     myNotifications, readNotifications, reviewMyOrderItem, reviewWholeOrder
   };
 }

@@ -16,7 +16,7 @@
 //   recordOrder(order, status)  demo only: keeps a test checkout's order in My Orders
 // Failures reject with an AccountError { code, message, field? }.
 import {
-  calcReturnRefund, checkAddress, checkProfile, computeReturnSummary, RETURN_REASON_LABELS
+  calcReturnRefund, checkAddress, checkProfile, computeReturnSummary, RETURN_REASON_LABELS, SUPPORT_TOPIC_LABELS
 } from '../../utils/account.js';
 import { normalisePhone, validEmail } from '../../utils/payment.js';
 
@@ -56,6 +56,7 @@ function liveAccount(api){
     saveOrderReview:(ref, review) => call(`/me/orders/${encodeURIComponent(ref)}/reviews`, review),
     saveOrderFeedback:(ref, feedback) => call(`/me/orders/${encodeURIComponent(ref)}/feedback`, feedback),
     requestOrderReturn:(ref, req) => call(`/me/orders/${encodeURIComponent(ref)}/returns`, req),
+    requestOrderSupport:(ref, req) => call(`/me/orders/${encodeURIComponent(ref)}/support`, req),
     recordOrder(){} // the backend links orders to the account itself
   };
 }
@@ -274,6 +275,25 @@ function demoAccount(){
         return { request:req, order:o };
       });
     },
+    requestOrderSupport(ref, body = {}){
+      return withCustomer((c, s) => {
+        const o = (s.orders?.[s.session] || []).find(x => x.ref === ref) || fail('not_found', 'We could not find that order in your account.');
+        const topic = SUPPORT_TOPIC_LABELS[body.topic] ? body.topic : fail('invalid', 'Choose what you need help with.', 'topic');
+        const message = String(body.message ?? '').trim().replace(/\r\n?/g, '\n').slice(0, 2000);
+        if (message.length < 8) fail('invalid', 'Tell us a little more about what happened (at least 8 characters).', 'message');
+        const now = new Date().toISOString();
+        const ticketRef = `SUP-DEMO-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+        const ticket = {
+          id:ticketRef, ticketRef,
+          orderRef:ref, customerId:c.id || 'demo', topic, topicLabel:SUPPORT_TOPIC_LABELS[topic],
+          status:'open', statusLabel:'Waiting for reply',
+          customerMessage:message, adminReply:'', repliedBy:'', repliedAt:null, resolvedAt:null,
+          createdAt:now, updatedAt:now
+        };
+        o.supportTickets = [ticket, ...(o.supportTickets || [])];
+        return { ticket, order:o };
+      });
+    },
 
     // a test checkout finished: keep it in My Orders, and its address in the address book (like the backend does)
     recordOrder(order, status){
@@ -284,6 +304,7 @@ function demoAccount(){
         ref:order.ref, createdAt:now, status:paid ? 'paid' : status === 'verifying' ? 'verifying' : 'awaiting_payment', deliveryStep:null, canCancel:true,
         items:order.items, subtotal:order.subtotal, shipping:order.shipping, total:order.total, deliverTo:order.customer,
         payment:{ method:order.method || 'upi', utr:order.utr || null, paidAt:paid ? now : null }, rejectedReason:null,
+        supportTickets:[],
         timeline:[{ step:'placed', at:now }, ...(paid ? [{ step:'paid', at:now }] : [])]
       };
       s.orders ||= {};

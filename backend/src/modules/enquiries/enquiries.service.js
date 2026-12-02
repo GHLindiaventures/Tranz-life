@@ -16,7 +16,7 @@ function fieldError(field, message){
 }
 
 function createEnquiryService({ db }){
-  // from the website. `msg` is what the contact form calls the message.
+  // from the website contact form (`msg` is what the form field is named)
   async function submit(body = {}){
     const name = line(body.name, 80), email = line(body.email, 120).toLowerCase();
     const topic = line(body.topic, 60), message = text(body.message ?? body.msg, 2000);

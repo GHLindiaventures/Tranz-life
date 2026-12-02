@@ -3,6 +3,7 @@
 import { likeText } from '../../lib/sql.js';
 import { findOrderReviews, toOrderReview } from '../products/reviews.repo.js';
 import { loadOrderReturns } from '../returns/returns.repo.js';
+import { loadOrderTickets } from '../support/support.repo.js';
 
 // The admin panel's order tabs, as SQL conditions (constants: never built from what a browser sends)
 const ADMIN_VIEWS = {
@@ -19,7 +20,7 @@ const ADMIN_VIEWS = {
   refund_due:"status = 'cancelled' AND paid_at IS NOT NULL AND refunded_at IS NULL"
 };
 
-function toOrder(row, items = [], payments = [], events = [], reviews = [], returns = []){
+function toOrder(row, items = [], payments = [], events = [], reviews = [], returns = [], supportTickets = []){
   return {
     ref:row.ref, customerId:row.customer_id, status:row.status, deliveryStep:row.delivery_step,
     customer:{ name:row.ship_name, phone:row.ship_phone, email:row.ship_email, address:row.ship_address,
@@ -35,20 +36,22 @@ function toOrder(row, items = [], payments = [], events = [], reviews = [], retu
     events:events.map(e => ({ type:e.type, detail:e.detail, at:e.created_at })),
     reviews:reviews.map(toOrderReview),
     returns,
+    supportTickets,
     orderReview:row.order_rating ? { rating:row.order_rating, comment:row.order_review, at:row.order_reviewed_at } : null
   };
 }
 
-// loads the items, payments, events, reviews and return requests for many order rows at once
+// loads the items, payments, events, reviews, return requests and support tickets for many order rows at once
 async function withDetails(db, rows){
   if (!rows.length) return [];
   const refs = rows.map(r => r.ref);
-  const [items, payments, events, reviews, returns] = await Promise.all([
+  const [items, payments, events, reviews, returns, supportTickets] = await Promise.all([
     db.query('SELECT * FROM order_items WHERE order_ref = ANY($1) ORDER BY product_id', [refs]),
     db.query('SELECT * FROM payments WHERE order_ref = ANY($1) ORDER BY created_at', [refs]),
     db.query('SELECT * FROM order_events WHERE order_ref = ANY($1) ORDER BY id', [refs]),
     findOrderReviews(db, rows),
-    loadOrderReturns(db, refs)
+    loadOrderReturns(db, refs),
+    loadOrderTickets(db, refs)
   ]);
   const of = (list, ref) => list.filter(x => x.order_ref === ref);
   return rows.map(r => {
@@ -56,7 +59,8 @@ async function withDetails(db, rows){
     const pids = new Set(orderItems.map(i => i.product_id));
     const orderRevs = reviews.filter(x => x.customer_id === r.customer_id && pids.has(x.product_id));
     const orderRets = returns.filter(x => x.orderRef === r.ref);
-    return toOrder(r, orderItems, of(payments, r.ref), of(events, r.ref), orderRevs, orderRets);
+    const orderTickets = supportTickets.filter(x => x.orderRef === r.ref);
+    return toOrder(r, orderItems, of(payments, r.ref), of(events, r.ref), orderRevs, orderRets, orderTickets);
   });
 }
 

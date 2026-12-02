@@ -7,11 +7,11 @@ import { searchCustomers } from '../customers/customers.repo.js';
 import { countOrdersByView, searchOrders } from '../orders/orders.repo.js';
 
 const NEEDS_STOCK = ['low', 'out', 'oversold'];
-const COUNTED = ['orders', 'customers', 'products', 'admins', 'enquiries', 'certificates', 'return_requests', 'activity_log'];
+const COUNTED = ['orders', 'customers', 'products', 'admins', 'enquiries', 'certificates', 'return_requests', 'order_support', 'activity_log'];
 const started = Date.now();
 const words = q => String(q ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
 
-function createWorkspaceService({ db, products, enquiries, certificates, returns, config, razorpay, loginMode }){
+function createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, razorpay, loginMode }){
   async function search(q){
     const text = words(q);
     if (text.length < 2) return { orders:[], customers:[], products:[] };
@@ -30,9 +30,10 @@ function createWorkspaceService({ db, products, enquiries, certificates, returns
   }
 
   async function alerts(){
-    const [orders, catalogue, inbox, licences, retCounts] = await Promise.all([
+    const [orders, catalogue, inbox, licences, retCounts, supCounts] = await Promise.all([
       countOrdersByView(db), products.adminList(), enquiries.counts(), certificates.expiring(),
-      returns ? returns.counts() : Promise.resolve({ requested:0, refund_due:0 })]);
+      returns ? returns.counts() : Promise.resolve({ requested:0, refund_due:0 }),
+      support ? support.counts() : Promise.resolve({ open:0 })]);
     const lowStock = catalogue.filter(p => p.status === 'active' && NEEDS_STOCK.includes(p.stockStatus));
     const items = [
       ['verify', orders.verifying, 'Payments to verify', 'Find the UTR in the bank app', '#/orders?status=verifying', 'wait'],
@@ -41,6 +42,7 @@ function createWorkspaceService({ db, products, enquiries, certificates, returns
       ['refund', orders.refund_due, 'Refunds due', 'Cancelled after payment', '#/orders?status=refund_due', 'bad'],
       ['returns', retCounts.requested || 0, 'Return / replacement requests', 'Waiting for review', '#/returns?status=requested', 'wait'],
       ['return_refund', retCounts.refund_due || 0, 'Return refunds due', 'Approved or completed returns', '#/returns?status=refund_due', 'bad'],
+      ['support', supCounts.open || 0, 'Order support tickets', 'Waiting for reply', '#/support?status=open', 'wait'],
       ['stock', lowStock.length, 'Low on stock', lowStock.slice(0, 3).map(p => p.name).join(', '), '#/inventory', 'bad'],
       ['enquiries', inbox.new, 'New enquiries', 'From the website contact form', '#/enquiries', 'info'],
       ['expired', licences.expired, 'Licences expired', 'Renew them as soon as you can', '#/compliance', 'bad'],

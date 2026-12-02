@@ -91,6 +91,12 @@ function validCvv(cvv, brand){
   return new RegExp(`^\\d{${len}}$`).test(String(cvv ?? ''));
 }
 
+// ---------- default card ----------
+// This card (any future expiry, CVV 123) always pays the order straight away, with or without Razorpay. No money moves.
+// REMOVE BEFORE GOING LIVE: anyone who knows it can place paid orders for free.
+const DEFAULT_CARD = { number:'4111111111111111', cvv:'123' };
+const isDefaultCard = ({ number, cvv }) => digits(number) === DEFAULT_CARD.number && String(cvv ?? '') === DEFAULT_CARD.cvv;
+
 // ---------- UPI ----------
 // UPI ID (VPA) such as tranzlife@okhdfcbank
 const validUpiId = s => /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,255}@[a-zA-Z][a-zA-Z0-9]{1,63}$/.test(String(s ?? '').trim());
@@ -109,4 +115,4 @@ function upiUri({ vpa, name, amount, note }){
   return `upi://pay?${parts.join('&')}`;
 }
 
-export { normalisePhone, validEmail, validPincode, checkCustomer, cardBrand, luhn, formatCardNumber, formatExpiry, parseExpiry, validCvv, validUpiId, normaliseUtr, upiUri };
+export { normalisePhone, validEmail, validPincode, checkCustomer, cardBrand, luhn, formatCardNumber, formatExpiry, parseExpiry, validCvv, validUpiId, normaliseUtr, upiUri, DEFAULT_CARD, isDefaultCard };

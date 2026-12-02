@@ -3,7 +3,7 @@
 import { api, badge, dateTime, fill, h, loading, num, pageHead, problem, API } from './lib.js';
 
 const TONE = { ok:['Working', 'ok'], wait:['Check', 'wait'], bad:['Action needed', 'bad'] };
-const COUNTS = [['orders', 'Orders'], ['customers', 'Customers'], ['products', 'Products'], ['admins', 'Team accounts'], ['enquiries', 'Enquiries'], ['certificates', 'Licences'], ['activity_log', 'Activity entries']];
+const COUNTS = [['orders', 'Orders'], ['customers', 'Customers'], ['products', 'Products'], ['admins', 'Team accounts'], ['enquiries', 'Enquiries'], ['return_requests', 'Returns'], ['order_support', 'Order support'], ['certificates', 'Licences'], ['activity_log', 'Activity entries']];
 
 const size = b => b == null ? 'unknown' : b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`;
 function uptime(s){

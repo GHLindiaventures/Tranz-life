@@ -24,6 +24,19 @@ const RETURN_STATUS_LABELS = {
   shipped:'Replacement shipped',
   completed:'Completed'
 };
+const SUPPORT_TOPICS = [
+  ['delivery', 'Delivery or tracking update'],
+  ['damaged_missing', 'Wrong, missing, or damaged item'],
+  ['payment_refund', 'Payment or refund question'],
+  ['invoice_docs', 'Invoice or batch / certificate'],
+  ['other', 'Something else about this order']
+];
+const SUPPORT_TOPIC_LABELS = Object.fromEntries(SUPPORT_TOPICS);
+const SUPPORT_STATUS_LABELS = {
+  open:'Waiting for reply',
+  replied:'Replied',
+  resolved:'Resolved'
+};
 
 const tidy = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 const result = (key, value, errors) => ({ [key]:value, errors:Object.keys(errors).length ? errors : null });
@@ -97,5 +110,6 @@ function computeReturnSummary({ status, deliveryStep, deliveredAt, items = [], r
 
 export {
   GENDERS, ADDRESS_LABELS, DELIVERY_STEPS, RETURN_WINDOW_DAYS, RETURN_REASONS, RETURN_REASON_LABELS, RETURN_STATUS_LABELS,
+  SUPPORT_TOPICS, SUPPORT_TOPIC_LABELS, SUPPORT_STATUS_LABELS,
   checkProfile, checkAddress, calcReturnRefund, computeReturnSummary
 };

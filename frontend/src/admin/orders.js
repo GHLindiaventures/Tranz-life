@@ -4,6 +4,7 @@ import {
   loading, num, pageHead, pager, PAYMENT, paymentBadge, plural, problem, STEP, table, toast, utrText
 } from './lib.js';
 import { returnActions } from './returns.js';
+import { supportActions, supportStatusBadge } from './support.js';
 
 const TABS = [
   ['all', 'All'], ['verifying', 'Verify UTR'], ['awaiting_payment', 'Awaiting payment'], ['to_pack', 'To pack'],
@@ -90,7 +91,9 @@ const EVENT = {
   packed:'Packed', shipped:'Shipped', out_for_delivery:'Out for delivery', delivered:'Delivered', cancelled:'Cancelled',
   refunded:'Refund recorded', return_requested:'Return / replacement requested', return_approved:'Return / replacement approved',
   return_rejected:'Return / replacement rejected', replacement_shipped:'Replacement shipped',
-  return_completed:'Return / replacement completed', return_refunded:'Return refund recorded', note:'Note'
+  return_completed:'Return / replacement completed', return_refunded:'Return refund recorded',
+  support_opened:'Support ticket opened', support_replied:'Support reply sent',
+  support_resolved:'Support ticket resolved', support_reopened:'Support ticket reopened', note:'Note'
 };
 
 function eventText(e){
@@ -109,6 +112,9 @@ function eventText(e){
     case 'replacement_shipped': return `${d.reqRef}: ${d.courier} · ${d.trackingNo}`;
     case 'return_completed': return d.reqRef || null;
     case 'return_refunded': return [d.reqRef, d.amount ? inr(d.amount) : null, d.note].filter(Boolean).join(' · ') || null;
+    case 'support_opened': return [d.ticketRef, d.topicLabel || d.topic].filter(Boolean).join(' · ') || null;
+    case 'support_replied': case 'support_resolved': return [d.ticketRef, d.reply].filter(Boolean).join(' · ') || null;
+    case 'support_reopened': return d.ticketRef || null;
     default: return null;
   }
 }
@@ -305,6 +311,28 @@ function returnsCard(o, { admin, reload }){
       h('div', { class:'actions', style:'margin-top:8px' }, ...returnActions({ ...r, ...payMeta }, { admin, onDone:reload }))))));
 }
 
+function supportCard(o, { reload }){
+  const list = o.supportTickets || [];
+  if (!list.length) return null;
+  return h('section', { class:'card' },
+    h('div', { class:'card-head' }, h('h2', {}, `Order support (${list.length})`),
+      h('a', { class:'link small', href:`#/support?status=all&q=${encodeURIComponent(o.ref)}` }, 'Open Support →')),
+    h('div', { class:'stack' }, list.map(t => h('div', { class:'note', style:'margin-bottom:0' },
+      h('div', { class:'enquiry-card-top' },
+        h('div', { class:'ticket-title-row' },
+          h('strong', {}, t.topicLabel || t.topic),
+          h('span', { class:'mono ticket-id' }, t.ticketRef),
+          supportStatusBadge(t.status)),
+        h('span', { class:'faint small', title:dateTime(t.createdAt) }, ago(t.createdAt))),
+      h('p', { class:'enquiry-inline-msg' }, t.customerMessage),
+      t.adminReply ? h('div', { class:'support-reply' },
+        h('div', { class:'support-reply-head' },
+          h('b', {}, `TranzLife Care · ${t.repliedBy || 'Staff'}`),
+          t.repliedAt ? h('small', { class:'faint' }, dateTime(t.repliedAt)) : null),
+        h('p', {}, t.adminReply)) : null,
+      h('div', { class:'actions', style:'margin-top:10px' }, ...supportActions({ ...t, customer:o.customer }, { onDone:reload }))))));
+}
+
 export async function renderDetail(view, { ref, admin, refreshCounts, onChange }){
   fill(view, h('a', { class:'back', href:'#/orders' }, '← Orders'), loading('Loading the order…'));
   const reload = async () => {
@@ -323,7 +351,7 @@ export async function renderDetail(view, { ref, admin, refreshCounts, onChange }
         h('button', { class:'btn', type:'button', on:{ click:printInvoice } }, 'Print invoice')),
       h('div', { class:'detail' },
         h('div', { class:'stack' }, nextStep(o, { admin, done:updated => { draw(updated); toast('Saved.'); refreshCounts(); } }),
-          returnsCard(o, { admin, reload }), itemsCard(o), historyCard(o, draw)),
+          returnsCard(o, { admin, reload }), supportCard(o, { reload }), itemsCard(o), historyCard(o, draw)),
         sideCards(o)),
       invoice(o));
   };

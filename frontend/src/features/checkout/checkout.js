@@ -16,7 +16,7 @@ import { $, $$ } from '../../utils/dom.js';
 import { inr } from '../../utils/format.js';
 import { priceOrder } from '../../utils/order.js';
 import { canBuy, findProduct, shopProducts } from '../products/catalogue.js';
-import { cardBrand, checkCustomer, formatCardNumber, formatExpiry, luhn, parseExpiry, validCvv } from '../../utils/payment.js';
+import { cardBrand, checkCustomer, formatCardNumber, formatExpiry, isDefaultCard, luhn, parseExpiry, validCvv } from '../../utils/payment.js';
 import { currentUser } from '../account/account-state.js';
 import { dayDateTime } from '../account/order-status.js';
 import { initCheckoutAccount, recordOrder } from './checkout-account.js';
@@ -49,6 +49,7 @@ const ICONS = {
   lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
   wait:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  pin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.3-6-10.5a6 6 0 1 1 12 0C18 15.7 12 21 12 21Z"/><circle cx="12" cy="10.5" r="2.2"/></svg>',
   trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l.8 12.2a1.5 1.5 0 0 0 1.5 1.3h6.4a1.5 1.5 0 0 0 1.5-1.3L17.5 7M9.5 7V4.8c0-.4.3-.8.8-.8h3.4c.5 0 .8.4.8.8V7"/></svg>'
 };
 // what sits blurred behind "Show QR code" (it is not a payment code)
@@ -134,6 +135,13 @@ function template(){
     <ol class="co-steps" aria-label="Checkout steps"><li data-step="details"><span>1</span>Details</li><li data-step="pay"><span>2</span>Payment</li><li data-step="done"><span>3</span>Done</li></ol>
     <button class="x co-x" type="button" data-co-close aria-label="Close checkout">×</button>
   </header>
+  <header class="co-done-top" data-done-top hidden>
+    <div class="co-done-brand">
+      <span class="co-done-pill" aria-hidden="true">${ICONS.check}</span>
+      <span>Order Confirmation</span>
+    </div>
+    <button class="x co-x" type="button" data-co-close aria-label="Close checkout">×</button>
+  </header>
   ${demo ? '<p class="co-test"><b>Test mode</b><span>No real money moves. Connect the payment server to take real payments.</span></p>' : ''}
   <div class="co-body">
     <div class="co-main">
@@ -208,7 +216,7 @@ const setText = (sel, text) => els(sel).forEach(el => { el.textContent = text; }
 
 function setView(v){
   view = v;
-  const isPay = v === 'pay';
+  const isPay = v === 'pay', isDone = v === 'done';
   els('[data-view]').forEach(el => { el.hidden = el.dataset.view !== v; });
   const steps = ['details', 'pay', 'done'];
   els('.co-steps li').forEach(li => {
@@ -216,10 +224,12 @@ function setView(v){
     li.classList.toggle('on', i === at); li.classList.toggle('past', i < at);
     if (i === at) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
   });
+  $('.co-head', box).hidden = isDone;
+  $('[data-done-top]', box).hidden = !isDone;
   const fold = $('.co-items-fold', box);
   if (fold) fold.open = true;
   box.classList.toggle('co-is-pay', isPay);
-  box.classList.toggle('co-is-done', v === 'done');
+  box.classList.toggle('co-is-done', isDone);
   const h = $(`[data-view="${v}"] .co-h`, box);
   if (h) h.focus({ preventScroll:true });
   $('.co-scroll', box).scrollTop = 0;
@@ -460,7 +470,8 @@ function payCard(e){
   const card = { number, name, month:exp.month, year:exp.year, cvv:v('ccvv') };
   const pay = gw.payCard(order, { card, ask });
   f.elements.ccvv.value = ''; // never keep the CVV on the page
-  if (gw.mode === 'live'){ payCancel = pay.cancel; setBusy('Waiting for your bank… Complete the OTP check in the window that opened.', true); }
+  if (isDefaultCard(card)) setBusy('Processing your payment…');
+  else if (gw.mode === 'live'){ payCancel = pay.cancel; setBusy('Waiting for your bank… Complete the OTP check in the window that opened.', true); }
   const label = `${BRAND_NAMES[brand] || 'Card'} •••• ${number.slice(-4)}`;
   pay.done.then(r => {
     if (run !== payRun) return;
@@ -536,35 +547,60 @@ function placed(st){
 }
 
 const DONE_TEXT = {
-  paid:{ title:'Payment confirmed', lead:first => `Thank you, ${first}. Your order is confirmed.` },
+  paid:{ title:'Order confirmed', badge:'Confirmed', lead:(first, total) => `Thank you, ${first}. Your order for ${total} is confirmed.` },
   // Razorpay has the payment, the bank's final word is still on its way
-  processing:{ title:'Payment received', status:'Confirming your payment with your bank. This page updates by itself.',
-    lead:(first, phone) => `Thank you, ${first}. Your bank is finishing the payment, which usually takes under a minute. If it doesn't go through, any money taken is returned automatically, and we'll contact you on +91 ${phone}.` },
+  processing:{ title:'Payment received', badge:'Processing', status:'Confirming your payment with your bank. This page updates by itself.',
+    lead:(first, _total, phone) => `Thank you, ${first}. Your bank is finishing the payment, which usually takes under a minute. If it doesn't go through, any money taken is returned automatically, and we'll contact you on +91 ${phone}.` },
   // TranzLife's own QR code: TranzLife checks the UTR by hand
-  verifying:{ title:'Payment submitted', status:'Verifying your payment. This page updates by itself.',
-    lead:(first, phone) => `Thank you, ${first}. We're matching your UTR with the payment in our bank account. Once it's verified, your order is confirmed and we'll contact you on +91 ${phone}.` }
+  verifying:{ title:'Order placed', badge:'Verifying', status:'Verifying your payment. This page updates by itself.',
+    lead:(first, _total, phone) => `Thank you, ${first}. We're matching your UTR with the payment in our bank account. Once it's verified, your order is confirmed and we'll contact you on +91 ${phone}.` }
 };
 
 function renderDone({ status, utr, paymentId, via, paidWith }){
   const o = order, c = o.customer, first = esc(c.name.split(' ')[0]), paid = status === 'paid', demo = gw.mode === 'demo';
   const t = DONE_TEXT[status] || DONE_TEXT.verifying, showUtr = via === 'upi' && utr;
+  const placedText = dayDateTime(o.placedAt || new Date().toISOString());
+  const methodText = paidWith || METHOD_NAMES[via] || 'Card';
+  const ordHref = `${location.protocol === 'file:' ? '' : '/'}account.html#orders/${esc(o.ref)}`;
   $('[data-view="done"]', box).innerHTML = `
-    <div class="co-done-mark${paid ? '' : ' wait'}">${paid ? ICONS.check : ICONS.wait}</div>
-    <h4 class="co-h" tabindex="-1">${t.title}</h4>
-    <p class="co-lead">${t.lead(first, esc(c.phone))}</p>
-    ${t.status ? `<p class="co-status"><span class="co-dot" aria-hidden="true"></span>${t.status}</p>` : ''}
-    <dl class="co-receipt">
-      <div><dt>Order number</dt><dd>${esc(o.ref)}</dd></div>
-      <div><dt>Amount</dt><dd>${inr(o.total)}</dd></div>
-      <div class="full"><dt>Placed on</dt><dd>${esc(dayDateTime(o.placedAt || new Date().toISOString()))}</dd></div>
-      <div${showUtr ? '' : ' class="full"'}><dt>Paid with</dt><dd>${esc(paidWith || METHOD_NAMES[via] || 'UPI')}</dd></div>
-      ${showUtr ? `<div><dt>UTR</dt><dd>${esc(utrText(utr))}</dd></div>` : ''}
-      ${paymentId ? `<div class="full"><dt>Payment ID</dt><dd>${esc(paymentId)}</dd></div>` : ''}
-      <div class="full"><dt>Delivering to</dt><dd>${esc(c.name)}, ${esc(c.address)}, ${esc(c.city)}, ${esc(c.state)} ${esc(c.pincode)} · +91 ${esc(c.phone)}</dd></div>
-    </dl>
+    <section class="co-done-hero${paid ? '' : ' is-wait'}">
+      <div class="co-done-toprow">
+        <div class="co-done-mark${paid ? '' : ' wait'}">${paid ? ICONS.check : ICONS.wait}</div>
+        <div class="co-done-copy">
+          <span class="co-done-badge${paid ? '' : ' wait'}">${t.badge}</span>
+          <h4 class="co-h" tabindex="-1">${t.title}</h4>
+          <p class="co-lead">${t.lead(first, esc(inr(o.total)), esc(c.phone))}</p>
+        </div>
+      </div>
+      ${t.status ? `<p class="co-status"><span class="co-dot" aria-hidden="true"></span>${t.status}</p>` : ''}
+      <dl class="co-receipt">
+        <div><dt>Order ID</dt><dd>${esc(o.ref)}</dd></div>
+        <div><dt>${paid ? 'Amount paid' : 'Order total'}</dt><dd>${inr(o.total)}</dd></div>
+        <div><dt>Placed on</dt><dd>${esc(placedText)}</dd></div>
+        <div><dt>Paid with</dt><dd>${esc(methodText)}</dd></div>
+        ${showUtr ? `<div><dt>UTR</dt><dd>${esc(utrText(utr))}</dd></div>` : ''}
+        ${paymentId ? `<div${showUtr ? '' : ' class="full"'}><dt>Payment ID</dt><dd>${esc(paymentId)}</dd></div>` : ''}
+      </dl>
+    </section>
+
+    <section class="co-done-card">
+      <div class="co-done-card-h">${ICONS.pin}<h5>Delivery address</h5></div>
+      <p class="co-done-name"><b>${esc(c.name)}</b><span>+91 ${esc(c.phone)}</span></p>
+      <p class="co-done-addr">${esc(c.address)}, ${esc(c.city)}, ${esc(c.state)} ${esc(c.pincode)}</p>
+      <ol class="co-done-track" aria-label="Order progress">
+        <li class="on"><span aria-hidden="true">${paid ? ICONS.check : '•'}</span><div><b>${paid ? 'Order Confirmed' : 'Order Placed'}</b><small>${esc(placedText)}</small></div></li>
+        <li><span aria-hidden="true">2</span><div><b>Preparing to Pack</b><small>${paid ? 'Queued for dispatch' : 'Starts once payment confirms'}</small></div></li>
+        <li><span aria-hidden="true">3</span><div><b>Delivery Updates</b><small>Track anytime in My Orders</small></div></li>
+      </ol>
+    </section>
+
     ${demo && paid ? '<p class="co-note co-test-note"><b>Test payment</b><span>No money moved.</span></p>' : ''}
-    <button class="btn-cream co-cta" type="button" data-co-close><span>Continue shopping</span><i aria-hidden="true">→</i></button>
-    ${currentUser() ? `<p class="co-track">Follow its delivery any time in <a href="account.html#orders/${esc(o.ref)}">My Orders</a>.</p>` : ''}`;
+    <div class="co-done-actions">
+      ${currentUser()
+        ? `<a class="btn-cream co-cta co-done-primary" href="${ordHref}" data-co-orders><span>View in My Orders</span><i aria-hidden="true">→</i></a>
+           <button class="co-done-sec" type="button" data-co-close>Continue shopping</button>`
+        : `<button class="btn-cream co-cta co-done-primary" type="button" data-co-close><span>Continue shopping</span><i aria-hidden="true">→</i></button>`}
+    </div>`;
 }
 
 // asks the server every few seconds whether the payment has been confirmed (or, for a UTR, rejected)
@@ -623,6 +659,19 @@ function build(){
 
   box.addEventListener('click', e => {
     const t = e.target;
+    const ord = t.closest('[data-co-orders]');
+    if (ord && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0){
+      e.preventDefault();
+      const targetHash = `#orders/${encodeURIComponent(order?.ref || '')}`;
+      if (/(?:^|\/)account(?:\.html)?\/?$/i.test(location.pathname)){
+        closeCheckout();
+        if (location.hash === targetHash) window.dispatchEvent(new HashChangeEvent('hashchange'));
+        else location.hash = targetHash;
+      } else {
+        location.assign(ord.href);
+      }
+      return;
+    }
     if (t.closest('[data-co-close]')) return closeCheckout();
     if (t.closest('[data-busy-cancel]')) return payCancel?.();
     if (t.closest('[data-co-back]')){ stopQr(); cancelReorder(); order = null; setView('details'); return; }
