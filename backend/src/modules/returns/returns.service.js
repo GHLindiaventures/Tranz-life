@@ -53,7 +53,7 @@ function createReturnService({ db, log = console }){
 
     const reqRef = await db.tx(async t => {
       const locked = await ordersRepo.lockOrderForCancel(t, orderRef);
-      if (!locked || locked.customerId !== customerId) return null;
+      if (!locked || String(locked.customerId) !== String(customerId)) return null;
       if (locked.status !== 'paid' || locked.deliveryStep !== 'delivered'){
         throw conflict('not_delivered', 'Returns and replacements are available after delivery.');
       }
@@ -84,7 +84,7 @@ function createReturnService({ db, log = console }){
       const generatedRef = makeRef(new Date(), randomBytes(8), prefix);
 
       await repo.insertReturn(t, {
-        reqRef: generatedRef, orderRef, customerId, type, reason, customerNote, refundAmount, restoreStock, items
+        reqRef: generatedRef, orderId: locked.id, customerId, type, reason, customerNote, refundAmount, restoreStock, items
       });
       await ordersRepo.addEvent(t, orderRef, 'return_requested', {
         reqRef: generatedRef, type, reason, reasonLabel: RETURN_REASON_LABELS[reason],
@@ -120,7 +120,7 @@ function createReturnService({ db, log = console }){
       if (r.status !== 'requested') throw conflict('state', 'Only pending requests can be approved.');
       const restoreStock = r.type === 'return' && typeof body.restoreStock === 'boolean' ? body.restoreStock : r.restoreStock;
       await repo.saveApproval(t, reqRef, { adminNote, restoreStock, by: admin.name });
-      await ordersRepo.addEvent(t, r.orderRef, 'return_approved', { reqRef, type: r.type, note: adminNote, by: admin.name });
+      await ordersRepo.addEvent(t, r.orderRef, 'return_approved', { reqRef, type: r.type, note: adminNote, by: admin.name }, admin.id);
     });
     log.info(`[returns] ${reqRef} approved by ${admin.name}`);
     return findAdminReturn(reqRef);
@@ -135,7 +135,7 @@ function createReturnService({ db, log = console }){
       if (!r) throw notFound('That return request was not found.');
       if (!['requested', 'approved'].includes(r.status)) throw conflict('state', 'This request can no longer be rejected.');
       await repo.saveRejection(t, reqRef, { adminNote, by: admin.name });
-      await ordersRepo.addEvent(t, r.orderRef, 'return_rejected', { reqRef, type: r.type, reason: adminNote, by: admin.name });
+      await ordersRepo.addEvent(t, r.orderRef, 'return_rejected', { reqRef, type: r.type, reason: adminNote, by: admin.name }, admin.id);
     });
     log.info(`[returns] ${reqRef} rejected by ${admin.name}: ${adminNote}`);
     return findAdminReturn(reqRef);
@@ -157,11 +157,11 @@ function createReturnService({ db, log = console }){
       const deduct = body.deductStock !== false;
       let stockUpdated = false;
       if (deduct && !r.stockUpdated){
-        await takeReplacementStock(t, r.orderRef, r.items, admin.name, reqRef);
+        await takeReplacementStock(t, r.orderRef, r.items, admin, reqRef);
         stockUpdated = true;
       }
       await repo.saveReplacementShipped(t, reqRef, { courier, trackingNo, adminNote, stockUpdated });
-      await ordersRepo.addEvent(t, r.orderRef, 'replacement_shipped', { reqRef, courier, trackingNo, by: admin.name });
+      await ordersRepo.addEvent(t, r.orderRef, 'replacement_shipped', { reqRef, courier, trackingNo, by: admin.name }, admin.id);
     });
     log.info(`[returns] ${reqRef} replacement shipped with ${courier} ${trackingNo} by ${admin.name}`);
     return findAdminReturn(reqRef);
@@ -179,11 +179,11 @@ function createReturnService({ db, log = console }){
       const restoreStock = r.type === 'return' && typeof body.restoreStock === 'boolean' ? body.restoreStock : r.restoreStock;
       let stockUpdated = false;
       if (r.type === 'return' && restoreStock && !r.stockUpdated){
-        await restoreReturnStock(t, r.orderRef, r.items, admin.name, reqRef);
+        await restoreReturnStock(t, r.orderRef, r.items, admin, reqRef);
         stockUpdated = true;
       }
       await repo.saveCompleted(t, reqRef, { restoreStock, adminNote, stockUpdated });
-      await ordersRepo.addEvent(t, r.orderRef, 'return_completed', { reqRef, type: r.type, restoreStock, by: admin.name });
+      await ordersRepo.addEvent(t, r.orderRef, 'return_completed', { reqRef, type: r.type, restoreStock, by: admin.name }, admin.id);
     });
     log.info(`[returns] ${reqRef} completed by ${admin.name}`);
     return findAdminReturn(reqRef);
@@ -199,7 +199,7 @@ function createReturnService({ db, log = console }){
       if (!['approved', 'completed'].includes(r.status)) throw conflict('state', 'Approve or complete this return before recording the refund.');
       if (r.refundedAt) return;
       await repo.saveReturnRefunded(t, reqRef, { refundRef });
-      await ordersRepo.addEvent(t, r.orderRef, 'return_refunded', { reqRef, amount: r.refundAmount, note: refundRef, by: admin.name });
+      await ordersRepo.addEvent(t, r.orderRef, 'return_refunded', { reqRef, amount: r.refundAmount, note: refundRef, by: admin.name }, admin.id);
     });
     log.info(`[returns] ${reqRef} refund recorded by ${admin.name}${refundRef ? ` (${refundRef})` : ''}`);
     return findAdminReturn(reqRef);

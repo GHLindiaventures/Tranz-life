@@ -116,7 +116,7 @@ function createProductService({ db, log = console }){
     const id = await freeId(product.name);
     await db.tx(async t => {
       await repo.insertProduct(t, { ...product, id, trackStock:true, stock:0 });
-      await stock.setCountedStock(t, id, product.openingStock, { note:'Opening stock', by:admin.name });
+      await stock.setCountedStock(t, id, product.openingStock, { note:'Opening stock', adminId:admin.id, by:admin.name });
     });
     log.info(`[products] ${id} added by ${admin.name}: ${product.name}, ₹${product.price}, ${product.openingStock} in stock`);
     return adminProduct(id);
@@ -170,8 +170,8 @@ function createProductService({ db, log = console }){
     if (mode === 'remove' && n > p.stock) throw badRequest(`There are only ${p.stock} of ${p.name} in stock.`);
     const why = tidy(note, 200);
     await db.tx(async t => {
-      if (mode === 'count') await stock.setCountedStock(t, id, n, { note:why, by:admin.name });
-      else await stock.moveStock(t, { productId:id, change:mode === 'add' ? n : -n, reason:STOCK_MODES[mode], note:why, by:admin.name });
+      if (mode === 'count') await stock.setCountedStock(t, id, n, { note:why, adminId:admin.id, by:admin.name });
+      else await stock.moveStock(t, { productId:id, change:mode === 'add' ? n : -n, reason:STOCK_MODES[mode], note:why, adminId:admin.id, by:admin.name });
     });
     log.info(`[stock] ${id}: ${mode} ${n}${why ? ` (${why})` : ''} by ${admin.name}`);
     return adminProduct(id);

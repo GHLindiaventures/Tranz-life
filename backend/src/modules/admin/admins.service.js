@@ -11,7 +11,7 @@ import * as repo from './admins.repo.js';
 import { checkPassword, hashPassword, passwordProblem } from './passwords.js';
 
 const ROLES = ['owner', 'staff'];
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RECORD_ID = /^[1-9]\d{0,18}$/;
 const tidy = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 
 // Ensures the configured first owner exists in the database before any manual login, while the table is empty.
@@ -89,7 +89,7 @@ function createAdminService({ db, firstOwner, log = console }){
   // the owner's own session, when they reset their own). Keeps at least one active owner, and nobody can switch off
   // or demote their own account.
   async function updateStaff(actor, id, input, actorToken = null){
-    const current = UUID.test(id || '') ? await repo.findAdminById(db, id) : null;
+    const current = RECORD_ID.test(id || '') ? await repo.findAdminById(db, id) : null;
     if (!current) throw notFound('That account was not found.');
     const details = checkDetails({ name:input.name ?? current.name, email:input.email ?? current.email, role:input.role ?? current.role }, current.email);
     const active = input.active === undefined ? current.active : input.active === true;

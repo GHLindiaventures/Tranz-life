@@ -2,7 +2,7 @@
 // findAdminForSignIn, which the sign-in needs.
 
 const toAdmin = r => r && ({
-  id:r.id, email:r.email, name:r.name, role:r.role, active:r.active, createdAt:r.created_at, lastLoginAt:r.last_login_at
+  id:String(r.id), email:r.email, name:r.name, role:r.role, active:r.active, createdAt:r.created_at, lastLoginAt:r.last_login_at
 });
 const COLUMNS = 'id, email, name, role, active, created_at, last_login_at';
 

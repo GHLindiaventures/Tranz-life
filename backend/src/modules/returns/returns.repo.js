@@ -1,4 +1,4 @@
-// SQL for post-delivery return and replacement requests (tables return_requests and return_items, migration 007).
+// SQL for post-delivery return and replacement requests (tables return_requests and return_items, migration 005).
 import { RETURN_REASON_LABELS } from '../../lib/shared.js';
 import { likeText } from '../../lib/sql.js';
 
@@ -10,8 +10,9 @@ function toReturnRequest(r, items = []){
   const out = {
     id: r.req_ref,
     reqRef: r.req_ref,
+    orderId: r.order_id !== undefined ? String(r.order_id) : undefined,
     orderRef: r.order_ref,
-    customerId: r.customer_id,
+    customerId: String(r.customer_id),
     type: r.type,
     status: r.status,
     reason: r.reason,
@@ -32,7 +33,7 @@ function toReturnRequest(r, items = []){
     refundedAt: r.refunded_at,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
-    items: items.map(i => ({ id:i.product_id, productId:i.product_id, name:i.name, price:Number(i.price), qty:Number(i.qty) }))
+    items: items.map(i => ({ id:i.product_slug, productId:i.product_slug, name:i.name, price:Number(i.price), qty:Number(i.qty) }))
   };
   if (r.ship_name !== undefined){
     out.customer = { name:r.ship_name, phone:r.ship_phone, email:r.ship_email || '' };
@@ -47,22 +48,32 @@ function toReturnRequest(r, items = []){
 async function attachItems(db, rows){
   if (!rows.length) return [];
   const ids = rows.map(r => r.id);
-  const items = await db.query('SELECT * FROM return_items WHERE request_id = ANY($1) ORDER BY product_id', [ids]);
-  return rows.map(r => toReturnRequest(r, items.filter(i => i.request_id === r.id)));
+  const items = await db.query(
+    `SELECT ri.*, p.slug AS product_slug
+     FROM return_items ri
+     JOIN products p ON p.id = ri.product_id
+     WHERE ri.request_id = ANY($1)
+     ORDER BY p.slug`, [ids]);
+  return rows.map(r => toReturnRequest(r, items.filter(i => String(i.request_id) === String(r.id))));
 }
 
-async function loadOrderReturns(db, refs){
-  if (!refs.length) return [];
-  const rows = await db.query('SELECT * FROM return_requests WHERE order_ref = ANY($1) ORDER BY created_at DESC, id DESC', [refs]);
+async function loadOrderReturns(db, orderIds){
+  if (!orderIds.length) return [];
+  const rows = await db.query(
+    `SELECT rr.*, o.order_ref
+     FROM return_requests rr
+     JOIN orders o ON o.id = rr.order_id
+     WHERE rr.order_id = ANY($1)
+     ORDER BY rr.created_at DESC, rr.id DESC`, [orderIds]);
   return attachItems(db, rows);
 }
 
 const ADMIN_SELECT = `
-  SELECT rr.*, o.ship_name, o.ship_phone, o.ship_email, o.total AS order_total, o.utr AS order_utr,
-    (SELECT p.id FROM payments p WHERE p.order_ref = rr.order_ref ORDER BY p.created_at LIMIT 1) AS pay_id,
-    (SELECT p.method FROM payments p WHERE p.order_ref = rr.order_ref ORDER BY p.created_at LIMIT 1) AS pay_method
+  SELECT rr.*, o.order_ref, o.ship_name, o.ship_phone, o.ship_email, o.total AS order_total, o.utr AS order_utr,
+    (SELECT p.razorpay_payment_id FROM payments p WHERE p.order_id = rr.order_id ORDER BY p.created_at LIMIT 1) AS pay_id,
+    (SELECT p.method FROM payments p WHERE p.order_id = rr.order_id ORDER BY p.created_at LIMIT 1) AS pay_method
   FROM return_requests rr
-  JOIN orders o ON o.ref = rr.order_ref`;
+  JOIN orders o ON o.id = rr.order_id`;
 
 async function getReturn(db, reqRef){
   const row = await db.one(`${ADMIN_SELECT} WHERE rr.req_ref = $1`, [reqRef]);
@@ -70,18 +81,22 @@ async function getReturn(db, reqRef){
 }
 
 async function lockReturn(db, reqRef){
-  const row = await db.one('SELECT * FROM return_requests WHERE req_ref = $1 FOR UPDATE', [reqRef]);
+  const row = await db.one(
+    `SELECT rr.*, o.order_ref FROM return_requests rr
+     JOIN orders o ON o.id = rr.order_id
+     WHERE rr.req_ref = $1 FOR UPDATE OF rr`, [reqRef]);
   return row ? (await attachItems(db, [row]))[0] : null;
 }
 
-async function insertReturn(db, { reqRef, orderRef, customerId, type, reason, customerNote, refundAmount, restoreStock, items }){
+async function insertReturn(db, { reqRef, orderId, customerId, type, reason, customerNote, refundAmount, restoreStock, items }){
   const row = await db.one(
-    `INSERT INTO return_requests (req_ref, order_ref, customer_id, type, reason, customer_note, refund_amount, restore_stock)
+    `INSERT INTO return_requests (req_ref, order_id, customer_id, type, reason, customer_note, refund_amount, restore_stock)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-    [reqRef, orderRef, customerId, type, reason, customerNote, refundAmount, restoreStock]);
+    [reqRef, orderId, customerId, type, reason, customerNote, refundAmount, restoreStock]);
   for (const i of items){
     await db.query(
-      'INSERT INTO return_items (request_id, product_id, name, price, qty) VALUES ($1, $2, $3, $4, $5)',
+      `INSERT INTO return_items (request_id, product_id, name, price, qty)
+       SELECT $1, id, $3, $4, $5 FROM products WHERE slug = $2`,
       [row.id, i.productId, i.name, i.price, i.qty]);
   }
   return getReturn(db, row.req_ref);
@@ -97,13 +112,13 @@ async function searchReturns(db, { status = 'requested', type = 'all', q = '' },
   if (q){
     params.push(likeText(q));
     const n = params.length;
-    where.push(`(rr.req_ref ILIKE $${n} OR rr.order_ref ILIKE $${n} OR o.ship_name ILIKE $${n} OR o.ship_phone ILIKE $${n} OR EXISTS (SELECT 1 FROM return_items ri WHERE ri.request_id = rr.id AND ri.name ILIKE $${n}))`);
+    where.push(`(rr.req_ref ILIKE $${n} OR o.order_ref ILIKE $${n} OR o.ship_name ILIKE $${n} OR o.ship_phone ILIKE $${n} OR EXISTS (SELECT 1 FROM return_items ri WHERE ri.request_id = rr.id AND ri.name ILIKE $${n}))`);
   }
   const sql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const rows = await db.query(
     `${ADMIN_SELECT} ${sql} ORDER BY rr.created_at DESC, rr.id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     [...params, limit, offset]);
-  const { total } = await db.one(`SELECT count(*) AS total FROM return_requests rr JOIN orders o ON o.ref = rr.order_ref ${sql}`, params);
+  const { total } = await db.one(`SELECT count(*) AS total FROM return_requests rr JOIN orders o ON o.id = rr.order_id ${sql}`, params);
   return { returns:await attachItems(db, rows), total:Number(total) };
 }
 

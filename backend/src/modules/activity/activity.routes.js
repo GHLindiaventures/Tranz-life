@@ -6,7 +6,7 @@ import { Router } from 'express';
 import { listActivity } from './activity.repo.js';
 
 const PAGE_SIZE = 50;
-const ENTITIES = ['order', 'product', 'stock', 'staff', 'enquiry', 'certificate', 'return'];
+const ENTITIES = ['order', 'product', 'stock', 'staff', 'enquiry', 'certificate', 'return', 'support'];
 
 function activityRoutes({ db }){
   const r = Router();

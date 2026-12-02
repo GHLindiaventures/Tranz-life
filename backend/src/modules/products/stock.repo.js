@@ -1,48 +1,57 @@
 // SQL for stock changes. Every change to products.stock goes through moveStock, which also writes the history row
-// (stock_movements), so the history always adds up to the stock.
+// (stock_movements) linked cleanly to product_id, order_id (if any) and admin_id (if manual).
 
 // changes a product's stock by `change` and records why. Returns the new stock.
-async function moveStock(db, { productId, change, reason, note = '', orderRef = null, by = '' }){
-  const row = await db.one('UPDATE products SET stock = stock + $2, updated_at = now() WHERE id = $1 RETURNING stock', [productId, change]);
+async function moveStock(db, { productId: slug, change, reason, note = '', orderRef = null, adminId = null, by = '' }){
+  const row = await db.one('UPDATE products SET stock = stock + $2, updated_at = now() WHERE slug = $1 RETURNING id, stock', [slug, change]);
   await db.query(
-    `INSERT INTO stock_movements (product_id, change, stock_after, reason, note, order_ref, by_name)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)`, [productId, change, row.stock, reason, note, orderRef, by]);
+    `INSERT INTO stock_movements (product_id, order_id, admin_id, change, stock_after, reason, note, by_name)
+     VALUES ($1, (SELECT id FROM orders WHERE order_ref = $2), $3, $4, $5, $6, $7, $8)`,
+    [row.id, orderRef, adminId, change, row.stock, reason, note, by]);
   return row.stock;
 }
 
 // the stock was counted: it becomes `count`, and from now on it is tracked. Returns the new stock.
-async function setCountedStock(db, productId, count, { note = '', by = '' } = {}){
-  const { stock } = await db.one('SELECT stock FROM products WHERE id = $1 FOR UPDATE', [productId]);
-  await db.query('UPDATE products SET track_stock = true WHERE id = $1', [productId]);
-  return moveStock(db, { productId, change:count - stock, reason:'count', note, by });
+async function setCountedStock(db, slug, count, { note = '', adminId = null, by = '' } = {}){
+  const { stock } = await db.one('SELECT stock FROM products WHERE slug = $1 FOR UPDATE', [slug]);
+  await db.query('UPDATE products SET track_stock = true WHERE slug = $1', [slug]);
+  return moveStock(db, { productId:slug, change:count - stock, reason:'count', note, adminId, by });
 }
 
 // an order was paid: its units leave the stock (once; tracked products only)
 async function takeStockForOrder(db, ref){
-  const first = await db.one('UPDATE orders SET stock_taken = true WHERE ref = $1 AND NOT stock_taken RETURNING ref', [ref]);
-  if (!first) return;
+  const order = await db.one('UPDATE orders SET stock_taken = true WHERE order_ref = $1 AND NOT stock_taken RETURNING id', [ref]);
+  if (!order) return;
   const items = await db.query(
-    `SELECT oi.product_id, oi.qty FROM order_items oi JOIN products p ON p.id = oi.product_id
-     WHERE oi.order_ref = $1 AND p.track_stock ORDER BY oi.product_id FOR UPDATE OF p`, [ref]);
-  for (const i of items) await moveStock(db, { productId:i.product_id, change:-i.qty, reason:'sale', orderRef:ref, by:'Shop' });
+    `SELECT p.slug AS product_slug, oi.qty FROM order_items oi JOIN products p ON p.id = oi.product_id
+     WHERE oi.order_id = $1 AND p.track_stock ORDER BY p.id FOR UPDATE OF p`, [order.id]);
+  for (const i of items) await moveStock(db, { productId:i.product_slug, change:-i.qty, reason:'sale', orderRef:ref, by:'Shop' });
 }
 
 // a paid order was cancelled: the units it took come back (worked out from its own history, so it happens once)
-async function returnStockForOrder(db, ref, by){
+async function returnStockForOrder(db, ref, admin){
+  const byName = typeof admin === 'string' ? admin : (admin?.name || '');
+  const adminId = typeof admin === 'object' ? (admin?.id || null) : null;
   const taken = await db.query(
-    `SELECT product_id, sum(change)::int AS net FROM stock_movements
-     WHERE order_ref = $1 AND reason IN ('sale', 'cancel') GROUP BY product_id HAVING sum(change) < 0 ORDER BY product_id`, [ref]);
-  for (const t of taken) await moveStock(db, { productId:t.product_id, change:-t.net, reason:'cancel', orderRef:ref, by });
+    `SELECT p.slug AS product_slug, sum(m.change)::int AS net
+     FROM stock_movements m
+     JOIN products p ON p.id = m.product_id
+     JOIN orders o ON o.id = m.order_id
+     WHERE o.order_ref = $1 AND m.reason IN ('sale', 'cancel')
+     GROUP BY p.slug HAVING sum(m.change) < 0 ORDER BY p.slug`, [ref]);
+  for (const t of taken) await moveStock(db, { productId:t.product_slug, change:-t.net, reason:'cancel', orderRef:ref, adminId, by:byName });
 }
 
 async function moveReturnItems(db, orderRef, items, { direction, reason, note = '', by = '' }){
-  const ids = [...new Set((items || []).map(i => i.productId || i.id).filter(Boolean))];
-  if (!ids.length) return;
-  const tracked = new Set((await db.query('SELECT id FROM products WHERE id = ANY($1) AND track_stock ORDER BY id FOR UPDATE', [ids])).map(r => r.id));
+  const byName = typeof by === 'string' ? by : (by?.name || '');
+  const adminId = typeof by === 'object' ? (by?.id || null) : null;
+  const slugs = [...new Set((items || []).map(i => i.productId || i.id).filter(Boolean))];
+  if (!slugs.length) return;
+  const tracked = new Set((await db.query('SELECT slug FROM products WHERE slug = ANY($1) AND track_stock ORDER BY id FOR UPDATE', [slugs])).map(r => r.slug));
   for (const item of items){
-    const id = item.productId || item.id, qty = Number(item.qty || 0);
-    if (!tracked.has(id) || qty <= 0) continue;
-    await moveStock(db, { productId:id, change:direction * qty, reason, note, orderRef, by });
+    const slug = item.productId || item.id, qty = Number(item.qty || 0);
+    if (!tracked.has(slug) || qty <= 0) continue;
+    await moveStock(db, { productId:slug, change:direction * qty, reason, note, orderRef, adminId, by:byName });
   }
 }
 
@@ -53,12 +62,15 @@ const takeReplacementStock = (db, orderRef, items, by, note = '') =>
   moveReturnItems(db, orderRef, items, { direction:-1, reason:'replacement', note, by });
 
 // the newest changes first, for one product or all of them
-async function listMovements(db, { productId = null, limit = 100 } = {}){
+async function listMovements(db, { productId: slug = null, limit = 100 } = {}){
   const rows = await db.query(
-    `SELECT m.*, p.name AS product_name FROM stock_movements m JOIN products p ON p.id = m.product_id
-     WHERE ($1::text IS NULL OR m.product_id = $1) ORDER BY m.id DESC LIMIT $2`, [productId, limit]);
+    `SELECT m.*, p.slug AS product_slug, p.name AS product_name, o.order_ref
+     FROM stock_movements m
+     JOIN products p ON p.id = m.product_id
+     LEFT JOIN orders o ON o.id = m.order_id
+     WHERE ($1::text IS NULL OR p.slug = $1) ORDER BY m.id DESC LIMIT $2`, [slug, limit]);
   return rows.map(r => ({
-    id:Number(r.id), productId:r.product_id, productName:r.product_name, change:r.change, stockAfter:r.stock_after,
+    id:Number(r.id), productId:r.product_slug, productName:r.product_name, change:r.change, stockAfter:r.stock_after,
     reason:r.reason, note:r.note, orderRef:r.order_ref, by:r.by_name, at:r.created_at
   }));
 }

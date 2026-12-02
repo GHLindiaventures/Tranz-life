@@ -4,7 +4,7 @@ import { checkAddress, checkProfile } from '../../lib/shared.js';
 import * as repo from './customers.repo.js';
 
 const MAX_ADDRESSES = 10;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RECORD_ID = /^[1-9]\d{0,18}$/;
 
 // the first problem in a { field: message } list, as a 400 the form can show next to that field
 function invalid(errors){
@@ -40,13 +40,13 @@ function createCustomerService({ db }){
   async function editAddress(customer, id, input){
     const { address, errors } = checkAddress(input);
     if (errors) throw invalid(errors);
-    if (!UUID.test(id) || !await repo.updateAddress(db, customer.id, id, address)) throw notFound('That address is not in your account.');
+    if (!RECORD_ID.test(id) || !await repo.updateAddress(db, customer.id, id, address)) throw notFound('That address is not in your account.');
     return account(customer);
   }
 
   async function removeAddress(customer, id){
     await db.tx(async t => {
-      const removed = UUID.test(id) && await repo.deleteAddress(t, customer.id, id);
+      const removed = RECORD_ID.test(id) && await repo.deleteAddress(t, customer.id, id);
       if (!removed) throw notFound('That address is not in your account.');
       if (removed.isDefault){ // the next address becomes the default
         const [next] = await repo.listAddresses(t, customer.id);
@@ -57,7 +57,7 @@ function createCustomerService({ db }){
   }
 
   async function makeDefault(customer, id){
-    const ok = UUID.test(id) && await db.tx(t => repo.setDefaultAddress(t, customer.id, id));
+    const ok = RECORD_ID.test(id) && await db.tx(t => repo.setDefaultAddress(t, customer.id, id));
     if (!ok) throw notFound('That address is not in your account.');
     return account(customer);
   }

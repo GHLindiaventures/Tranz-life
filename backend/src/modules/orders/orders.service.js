@@ -136,14 +136,14 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
 
   async function myOrder(customerId, ref){
     const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
-    if (!order || order.customerId !== customerId) throw notFound('We could not find that order in your account.');
+    if (!order || String(order.customerId) !== String(customerId)) throw notFound('We could not find that order in your account.');
     if (order.status === 'awaiting_payment') await payments.check(order);
     return customerView(await repo.getOrder(db, ref));
   }
 
   async function cancelMyOrder(customerId, ref, reasonInput){
     const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
-    if (!order || order.customerId !== customerId) throw notFound('We could not find that order in your account.');
+    if (!order || String(order.customerId) !== String(customerId)) throw notFound('We could not find that order in your account.');
     if (order.status === 'awaiting_payment') await payments.check(order);
     return customerView(await cancelOrder(db, {
       ref, customerId, reasonInput, defaultReason:'Cancelled by customer.', by:'Customer', log
@@ -162,7 +162,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
 
   async function requireDeliveredOrder(customerId, ref){
     const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
-    if (!order || order.customerId !== customerId) throw notFound('We could not find that order in your account.');
+    if (!order || String(order.customerId) !== String(customerId)) throw notFound('We could not find that order in your account.');
     if (order.status !== 'paid' || order.deliveryStep !== 'delivered'){
       throw conflict('not_delivered', 'You can rate and review items once your order is delivered.');
     }

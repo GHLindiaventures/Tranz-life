@@ -125,35 +125,41 @@ Each module is split the same way, so you always know where to look:
 
 ## The database
 
-The tables are created by [`src/db/migrations/001_init.sql`](src/db/migrations/001_init.sql), where every column is explained, and changed by [`002_email_login.sql`](src/db/migrations/002_email_login.sql) (customers can log in with an email address too) and [`003_admin_panel.sql`](src/db/migrations/003_admin_panel.sql) (the admin panel).
+All tables are defined in [`src/db/migrations/001_init.sql`](src/db/migrations/001_init.sql). Every entity table uses a uniform numeric primary key (`id`), and every foreign key uses `<table_singular>_id` (`customer_id`, `admin_id`, `product_id`, `order_id`, `certificate_id`):
 
 ```
-customers ──< addresses            a customer has up to 10 addresses, one of them the default
-    │
-    ├──< sessions                  one row per logged-in browser (only a hash of the cookie token)
-    │
-    └──< orders ──< order_items    customer_id is empty for a guest order
-            ├──< payments          Razorpay payments for the order (a second one means "paid twice")
-            └──< order_events      the history: placed, utr_submitted, paid, packed, shipped, delivered, …
+customers (id)
+    ├── addresses            (customer_id → customers.id)
+    ├── customer_sessions    (customer_id → customers.id)
+    └── orders               (customer_id → customers.id, unique order_ref 'TL-...')
+          ├── order_items    (order_id → orders.id, product_id → products.id)
+          ├── payments       (order_id → orders.id, unique razorpay_payment_id)
+          ├── order_events   (order_id → orders.id, admin_id → admins.id)
+          └── stock_movements(product_id → products.id, order_id → orders.id, admin_id → admins.id)
 
-products ──< product_images       the catalogue (the website's six are added at start), one photo each
-    └──< stock_movements         every stock change: counted, delivery in, removed, sold, back from a cancelled order
+products (id, unique slug 'gummies', ...)
+    ├── product_images       (product_id → products.id)
+    ├── stock_movements      (product_id → products.id)
+    └── certificate_products (certificate_id → certificates.id, product_id → products.id)
 
-admins ──< sessions               staff accounts (owner or staff), each signing in with their own password
+admins (id)
+    ├── admin_sessions       (admin_id → admins.id)
+    ├── enquiries            (admin_id → admins.id)
+    └── activity_log         (admin_id → admins.id)
 
-otp_requests   every code sent, to a number or an address (limits how often one target or one visitor can ask)
-test_codes     test-mode codes only (with Twilio, Twilio keeps the codes)
+otp_requests (id)            rate-limit log for OTP requests
+otp_codes (id)               test-mode OTP codes (with Twilio, Twilio keeps the codes)
 ```
 
 Some decisions worth knowing:
 
-- **Money is whole rupees** (`integer`), the same as the product catalogue. Prices are always worked out on the server from the `products` table (which the admin panel changes), never taken from the browser. The six products with 3D scenes are copied in from `src/data/products.js` when the server starts, once: later changes on the admin panel are kept.
+- **Money is whole rupees** (`integer`), the same as the product catalogue. Prices are always worked out on the server from the `products` table (which the admin panel changes), never taken from the browser. The six products with 3D scenes are copied in from `frontend/src/data/products.js` when the server starts, once: later changes on the admin panel are kept.
 - **An order keeps its own copy of the delivery address**, so it never changes when the customer edits their address book later.
 - **A customer logs in with a mobile number (`phone`), an email address (`login_email`), or both.** `login_email` is set only by typing a code we emailed; the profile's contact `email` is separate, so typing someone else's address into a profile can never open their account.
 - **Rules the database enforces itself**: one account per phone number and per login email, every customer has at least one of them, one default address per customer, one UTR per paid order, totals equal subtotal plus shipping.
-- **Customers have no passwords.** Login cookies are random 64-character tokens, and only their SHA-256 hash is in `sessions`. **Staff passwords** are stored as scrypt hashes (`admins.password_hash`), never as typed.
+- **Customers have no passwords.** Login cookies are random 64-character tokens, and only their SHA-256 hash is in `customer_sessions` (`admin_sessions` holds staff tokens). **Staff passwords** are stored as scrypt hashes (`admins.password_hash`), never as typed.
 - **Stock is a count plus a history.** `products.stock` changes only together with a `stock_movements` row, so the history always adds up. Unpaid orders *hold* units (worked out from the orders, never stored); a payment *takes* them, once; cancelling a paid order *returns* them, once.
-- **Changing the tables later:** add `004_something.sql` to `migrations/`. It runs once, automatically, the next time the server starts. Never edit a migration that has already run.
+- **Changing the tables later:** add `002_something.sql` to `migrations/`. It runs once, automatically, the next time the server starts. Never edit a migration that has already run.
 
 ## The admin panel
 
@@ -212,17 +218,22 @@ If a setting is wrong (a Twilio SID that is not `AC…`, only one of the two Raz
 
 ## Going live
 
-Two things are needed: a **PostgreSQL database** and a **host for this backend**. The website then forwards `/api` to the backend, so the login cookie stays on the website's own domain.
+The backend runs on Vercel next to the website: `api/index.js` (repo root) runs this API as a Vercel Function (`src/serverless.js`), and `vercel.json` sends every `/api` request to it, so the login cookie stays on the website's own domain. The only thing it needs is a **PostgreSQL database**. Until `DATABASE_URL` is set, every `/api` request answers 503 and the site shows its built-in catalogue without login.
 
-1. **Database:** create a free Postgres at [Neon](https://neon.tech), in the region closest to India that it offers. Copy its connection string into `DATABASE_URL`. The tables are created the first time the backend starts (or run `npm run migrate`).
-2. **Backend host:** any Node host that keeps a server running, such as [Render](https://render.com) or [Railway](https://railway.app). New web service from the GitHub repo, root directory `backend`, build command `npm install`, start command `npm start`, and the settings above as environment variables, with `TRUST_PROXY=true`. Pick a plan that does not sleep: a sleeping free server makes the first login take 30 seconds or more.
-3. **Website:** on Vercel, add the environment variable `VITE_PAYMENT_API=/api`, and a `vercel.json` in the project folder that forwards the API:
-   ```json
-   { "rewrites": [{ "source": "/api/:path*", "destination": "https://YOUR-BACKEND-ADDRESS/api/:path*" }] }
+1. **Database:** Vercel → the `tranz-life` project → **Storage** → **Create Database** → **Neon**, region **Singapore** (the functions run in Singapore, `regions` in `vercel.json`; pick the same region), and connect it to the project for Production and Preview. That sets `DATABASE_URL` for you. (Or create it at [Neon](https://neon.tech) yourself and add `DATABASE_URL` by hand; use the **pooled** connection string.) The tables are created on the first request.
+2. **Settings:** Vercel → Settings → **Environment Variables**: the settings above (copy them from `backend/.env`, never `OTP_TEST_MODE=true`). `TRUST_PROXY` is not needed there.
+3. **Deploy again** (push to `develop`, or Redeploy in Vercel), so the functions see the new variables.
+4. **Same data as this computer:** stop `npm run dev`, then, in `backend/`, with the live connection string (Vercel → Storage → the database → `.env.local` tab):
+   ```bash
+   TARGET_DATABASE_URL="<live connection string>" npm run copy-data          # shows what would be copied
+   TARGET_DATABASE_URL="<live connection string>" npm run copy-data -- --yes # copies it
    ```
-   Then deploy the website again.
-4. **Razorpay webhook:** `https://<your site>/api/webhooks/razorpay` (see the main README, Payments).
-5. Check `https://<your site>/api/health`. It should say `"database":"postgres"` and `"login":"twilio"`.
+   It **replaces** the live data (products, prices, stock, photos, staff, customers, orders, enquiries) with this computer's, so do it before the live shop takes real orders. Logins are not copied: everyone signs in again.
+
+5. **Razorpay webhook:** `https://<your site>/api/webhooks/razorpay` (see the main README, Payments).
+6. Check `https://<your site>/api/health`. It should say `"database":"postgres"` and `"login":"twilio"`.
+
+A host that keeps a server running ([Render](https://render.com), [Railway](https://railway.app)) works too: root directory `backend`, start command `npm start`, `TRUST_PROXY=true`, and in `vercel.json` replace the `/api/:path*` rewrite's destination with `https://YOUR-BACKEND-ADDRESS/api/:path*`.
 
 ## What you do manually
 

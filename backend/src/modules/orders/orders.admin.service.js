@@ -117,7 +117,7 @@ function createOrderAdminService({ db, payments, log = console }){
     return change(ref, async t => {
       await repo.markPaid(t, ref, { utr, reviewed:true });
       await takeStockForOrder(t, ref);
-      await repo.addEvent(t, ref, 'utr_confirmed', { utr, by:admin.name });
+      await repo.addEvent(t, ref, 'utr_confirmed', { utr, by:admin.name }, admin.id);
     });
   }
 
@@ -128,7 +128,7 @@ function createOrderAdminService({ db, payments, log = console }){
     log.info(`[orders] ${ref} rejected by ${admin.name} (UTR ${order.utr}): ${reason}`);
     return change(ref, async t => {
       await repo.markRejected(t, ref, reason);
-      await repo.addEvent(t, ref, 'utr_rejected', { utr:order.utr, reason, by:admin.name });
+      await repo.addEvent(t, ref, 'utr_rejected', { utr:order.utr, reason, by:admin.name }, admin.id);
     });
   }
 
@@ -143,7 +143,7 @@ function createOrderAdminService({ db, payments, log = console }){
     log.info(`[orders] ${ref}: ${step.replace(/_/g, ' ')} (${admin.name})`);
     return change(ref, async t => {
       await repo.saveDeliveryStep(t, ref, step);
-      await repo.addEvent(t, ref, step, { by:admin.name });
+      await repo.addEvent(t, ref, step, { by:admin.name }, admin.id);
     });
   }
 
@@ -160,7 +160,7 @@ function createOrderAdminService({ db, payments, log = console }){
     log.info(`[orders] ${ref}: shipped with ${courier}, ${trackingNo} (${admin.name})`);
     return change(ref, async t => {
       await repo.saveShipment(t, ref, { courier, trackingNo });
-      await repo.addEvent(t, ref, 'shipped', { courier, trackingNo, by:admin.name });
+      await repo.addEvent(t, ref, 'shipped', { courier, trackingNo, by:admin.name }, admin.id);
     });
   }
 
@@ -168,7 +168,7 @@ function createOrderAdminService({ db, payments, log = console }){
   // cancels an order that has not shipped. A paid one gets its units back into stock and is marked for a refund.
   async function cancel(ref, reasonInput, admin){
     return adminView(await cancelOrder(db, {
-      ref, reasonInput, defaultReason:'Cancelled by TranzLife.', by:admin.name, log
+      ref, reasonInput, defaultReason:'Cancelled by TranzLife.', by:admin, log
     }));
   }
 
@@ -181,7 +181,7 @@ function createOrderAdminService({ db, payments, log = console }){
     log.info(`[orders] ${ref}: refund of ₹${order.total} recorded by ${admin.name}${note ? ` (${note})` : ''}`);
     return change(ref, async t => {
       await repo.markRefunded(t, ref, note);
-      await repo.addEvent(t, ref, 'refunded', { note, amount:order.total, by:admin.name });
+      await repo.addEvent(t, ref, 'refunded', { note, amount:order.total, by:admin.name }, admin.id);
     });
   }
 
@@ -190,7 +190,7 @@ function createOrderAdminService({ db, payments, log = console }){
     await find(ref);
     const text = String(textInput ?? '').trim().slice(0, 500);
     if (!text) throw badRequest('Write the note first.');
-    return change(ref, t => repo.addEvent(t, ref, 'note', { text, by:admin.name }));
+    return change(ref, t => repo.addEvent(t, ref, 'note', { text, by:admin.name }, admin.id));
   }
 
   return { list, detail, pulse, exportCsv, confirmPayment, rejectPayment, moveDelivery, ship, cancel, recordRefund, addNote };

@@ -33,11 +33,11 @@ function createSupportService({ db, log = console }){
     if (message.length < 8) throw fieldError('message', 'Tell us a little more about what happened (at least 8 characters).');
 
     const ticketRef = await db.tx(async t => {
-      const orderRow = await t.one('SELECT ref, customer_id FROM orders WHERE ref = $1 FOR UPDATE', [orderRef]);
-      if (!orderRow || orderRow.customer_id !== customerId) return null;
+      const orderRow = await t.one('SELECT id, order_ref, customer_id FROM orders WHERE order_ref = $1 FOR UPDATE', [orderRef]);
+      if (!orderRow || String(orderRow.customer_id) !== String(customerId)) return null;
 
       const generatedRef = makeRef(new Date(), randomBytes(8), 'SUP');
-      await repo.insertTicket(t, { ticketRef:generatedRef, orderRef, customerId, topic, message });
+      await repo.insertTicket(t, { ticketRef:generatedRef, orderId:orderRow.id, customerId, topic, message });
       await ordersRepo.addEvent(t, orderRef, 'support_opened', {
         ticketRef: generatedRef,
         topic,
@@ -81,7 +81,7 @@ function createSupportService({ db, log = console }){
         topicLabel: ticket.topicLabel,
         reply: adminReply,
         by: admin.name
-      });
+      }, admin.id);
     });
 
     log.info(`[support] ${ticketRef} replied (${status}) by ${admin.name}`);
@@ -104,7 +104,7 @@ function createSupportService({ db, log = console }){
         topicLabel: ticket.topicLabel,
         reply: ticket.adminReply || '',
         by: admin.name
-      });
+      }, admin.id);
     });
 
     log.info(`[support] ${ticketRef} marked ${next} by ${admin.name}`);

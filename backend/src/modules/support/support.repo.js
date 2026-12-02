@@ -1,4 +1,4 @@
-// SQL for dedicated order support tickets (table order_support, migration 008).
+// SQL for dedicated order support tickets (table order_support, migration 006).
 import { SUPPORT_STATUS_LABELS, SUPPORT_TOPIC_LABELS } from '../../lib/shared.js';
 import { likeText } from '../../lib/sql.js';
 
@@ -9,8 +9,9 @@ function toTicket(r){
   const out = {
     id: r.ticket_ref,
     ticketRef: r.ticket_ref,
+    orderId: r.order_id !== undefined ? String(r.order_id) : undefined,
     orderRef: r.order_ref,
-    customerId: r.customer_id,
+    customerId: String(r.customer_id),
     topic: r.topic,
     topicLabel: SUPPORT_TOPIC_LABELS[r.topic] || r.topic,
     status: r.status,
@@ -33,16 +34,20 @@ function toTicket(r){
 }
 
 const ADMIN_SELECT = `
-  SELECT s.*, o.ship_name, o.ship_phone, o.ship_email, o.total AS order_total,
+  SELECT s.*, o.order_ref, o.ship_name, o.ship_phone, o.ship_email, o.total AS order_total,
     o.status AS order_status, o.delivery_step
   FROM order_support s
-  JOIN orders o ON o.ref = s.order_ref`;
+  JOIN orders o ON o.id = s.order_id`;
 
-async function loadOrderTickets(db, refs){
-  if (!refs.length) return [];
+async function loadOrderTickets(db, orderIds){
+  if (!orderIds.length) return [];
   const rows = await db.query(
-    'SELECT * FROM order_support WHERE order_ref = ANY($1) ORDER BY created_at DESC, id DESC',
-    [refs]);
+    `SELECT s.*, o.order_ref
+     FROM order_support s
+     JOIN orders o ON o.id = s.order_id
+     WHERE s.order_id = ANY($1)
+     ORDER BY s.created_at DESC, s.id DESC`,
+    [orderIds]);
   return rows.map(toTicket);
 }
 
@@ -52,15 +57,18 @@ async function getTicket(db, ticketRef){
 }
 
 async function lockTicket(db, ticketRef){
-  const row = await db.one('SELECT * FROM order_support WHERE ticket_ref = $1 FOR UPDATE', [ticketRef]);
+  const row = await db.one(
+    `SELECT s.*, o.order_ref FROM order_support s
+     JOIN orders o ON o.id = s.order_id
+     WHERE s.ticket_ref = $1 FOR UPDATE OF s`, [ticketRef]);
   return toTicket(row);
 }
 
-async function insertTicket(db, { ticketRef, orderRef, customerId, topic, message }){
+async function insertTicket(db, { ticketRef, orderId, customerId, topic, message }){
   await db.query(
-    `INSERT INTO order_support (ticket_ref, order_ref, customer_id, topic, customer_message)
+    `INSERT INTO order_support (ticket_ref, order_id, customer_id, topic, customer_message)
      VALUES ($1, $2, $3, $4, $5)`,
-    [ticketRef, orderRef, customerId, topic, message]);
+    [ticketRef, orderId, customerId, topic, message]);
   return getTicket(db, ticketRef);
 }
 
@@ -70,13 +78,13 @@ async function searchTickets(db, { status = 'open', q = '' }, { limit, offset })
   if (q){
     params.push(likeText(q));
     const n = params.length;
-    where.push(`(s.ticket_ref ILIKE $${n} OR s.order_ref ILIKE $${n} OR o.ship_name ILIKE $${n} OR o.ship_phone ILIKE $${n} OR o.ship_email ILIKE $${n} OR s.customer_message ILIKE $${n} OR s.admin_reply ILIKE $${n})`);
+    where.push(`(s.ticket_ref ILIKE $${n} OR o.order_ref ILIKE $${n} OR o.ship_name ILIKE $${n} OR o.ship_phone ILIKE $${n} OR o.ship_email ILIKE $${n} OR s.customer_message ILIKE $${n} OR s.admin_reply ILIKE $${n})`);
   }
   const sql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const rows = await db.query(
     `${ADMIN_SELECT} ${sql} ORDER BY s.created_at DESC, s.id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     [...params, limit, offset]);
-  const { total } = await db.one(`SELECT count(*) AS total FROM order_support s JOIN orders o ON o.ref = s.order_ref ${sql}`, params);
+  const { total } = await db.one(`SELECT count(*) AS total FROM order_support s JOIN orders o ON o.id = s.order_id ${sql}`, params);
   return { tickets:rows.map(toTicket), total:Number(total) };
 }
 

@@ -1,18 +1,15 @@
--- Version 7: post-delivery returns and replacements within 7 days of delivery.
--- Adds orders.delivered_at (backfilled from order_events for already-delivered orders), expands
--- stock_movements.reason for return/replacement stock logs, and adds return_requests + return_items.
-
+-- Version 5: post-delivery returns and replacements within 7 days of delivery.
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivered_at timestamptz;
 
 UPDATE orders o
 SET delivered_at = e.at
 FROM (
-  SELECT order_ref, min(created_at) AS at
+  SELECT order_id, min(created_at) AS at
   FROM order_events
   WHERE type = 'delivered'
-  GROUP BY order_ref
+  GROUP BY order_id
 ) e
-WHERE o.ref = e.order_ref
+WHERE o.id = e.order_id
   AND o.delivered_at IS NULL
   AND o.delivery_step = 'delivered';
 
@@ -20,11 +17,11 @@ ALTER TABLE stock_movements DROP CONSTRAINT IF EXISTS stock_movements_reason_che
 ALTER TABLE stock_movements ADD CONSTRAINT stock_movements_reason_check
   CHECK (reason IN ('count', 'restock', 'adjust', 'sale', 'cancel', 'return', 'replacement'));
 
-CREATE TABLE return_requests (
+CREATE TABLE IF NOT EXISTS return_requests (
   id            bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   req_ref       text        NOT NULL UNIQUE,
-  order_ref     text        NOT NULL REFERENCES orders (ref) ON DELETE CASCADE,
-  customer_id   uuid        NOT NULL REFERENCES customers (id) ON DELETE CASCADE,
+  order_id      bigint      NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  customer_id   bigint      NOT NULL REFERENCES customers (id) ON DELETE CASCADE,
   type          text        NOT NULL CHECK (type IN ('return', 'replacement')),
   status        text        NOT NULL DEFAULT 'requested'
                             CHECK (status IN ('requested', 'approved', 'rejected', 'shipped', 'completed')),
@@ -45,13 +42,13 @@ CREATE TABLE return_requests (
   created_at    timestamptz NOT NULL DEFAULT now(),
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX return_requests_by_order ON return_requests (order_ref, created_at DESC);
-CREATE INDEX return_requests_by_customer ON return_requests (customer_id, created_at DESC);
-CREATE INDEX return_requests_by_status ON return_requests (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS return_requests_by_order ON return_requests (order_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS return_requests_by_customer ON return_requests (customer_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS return_requests_by_status ON return_requests (status, created_at DESC);
 
-CREATE TABLE return_items (
+CREATE TABLE IF NOT EXISTS return_items (
   request_id  bigint  NOT NULL REFERENCES return_requests (id) ON DELETE CASCADE,
-  product_id  text    NOT NULL REFERENCES products (id),
+  product_id  bigint  NOT NULL REFERENCES products (id) ON DELETE RESTRICT,
   name        text    NOT NULL,
   price       integer NOT NULL,
   qty         integer NOT NULL CHECK (qty > 0),
