@@ -187,11 +187,15 @@ const NOTIFICATION_COPY = {
   }),
   return_approved: r => ({
     title: r.detail.type === 'replacement' ? 'Replacement approved' : 'Return approved', tone: 'ok',
-    message: `Request ${r.detail.reqRef} on order ${r.orderRef} was approved${r.detail.note ? `: ${r.detail.note}` : '.'}`
+    message: `Request ${r.detail.reqRef} on order ${r.orderRef} was approved.`
   }),
   return_rejected: r => ({
     title: r.detail.type === 'replacement' ? 'Replacement not approved' : 'Return not approved', tone: 'bad',
     message: `Request ${r.detail.reqRef} on order ${r.orderRef}${r.detail.reason ? `: ${r.detail.reason}` : ' was not approved.'}`
+  }),
+  return_cancelled: r => ({
+    title: r.detail.type === 'replacement' ? 'Replacement cancelled' : 'Return cancelled', tone: 'bad',
+    message: `Your ${r.detail.type === 'replacement' ? 'replacement' : 'return'} request ${r.detail.reqRef} on order ${r.orderRef} was cancelled.`
   }),
   replacement_shipped: r => ({
     title: 'Replacement shipped', tone: 'ok',

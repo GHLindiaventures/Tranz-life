@@ -100,7 +100,8 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(10, 22, 13, .82) 0%, rgba(10, 22, 13, .28) 28%, transparent 48%, transparent 72%, rgba(10, 22, 13, .84) 100%);
+  /* just enough shade behind the step text (top) and the seek bar (bottom); the video stays bright in between */
+  background: linear-gradient(180deg, rgba(10, 22, 13, .58) 0%, rgba(10, 22, 13, .18) 24%, transparent 40%, transparent 82%, rgba(10, 22, 13, .42) 100%);
 }
 
 .process-mini-top {
@@ -319,6 +320,19 @@
   display: block;
 }
 
+/* a screen narrower than the video (a phone held upright, a tablet): show the whole 16:9 picture, centred, rather than
+   cropping away most of it; the step text and controls sit on the dark space below it */
+@media (max-aspect-ratio: 4/3) {
+  .process-modal-video {
+    object-fit: contain
+  }
+}
+
+.process-modal:fullscreen {
+  width: 100%;
+  height: 100%
+}
+
 .process-modal-scrim {
   position: absolute;
   inset: 0;
@@ -384,11 +398,52 @@
 
 @media (max-width:760px) {
   .process {
-    padding: 68px 5vw
+    min-height: 0;
+    padding: 64px 16px
+  }
+
+  .process-heading {
+    font-size: clamp(1.9rem, 8vw, 2.4rem)
+  }
+
+  /* the video uses the full width of the phone, at its own 16:9 shape, so none of it is cropped */
+  .process .wrap.process-layout {
+    padding-left: 0;
+    padding-right: 0;
+    width: 100%
+  }
+
+  .process-mini-card {
+    aspect-ratio: 16 / 9;
+    border-radius: 16px
   }
 
   .process-mini-top {
-    padding: 12px 14px
+    padding: 12px 14px;
+    gap: 10px
+  }
+
+  .process-mini-top .st-head {
+    gap: 8px
+  }
+
+  .process-mini-top .st-no b {
+    font-size: 1.15rem
+  }
+
+  .process-mini-top .st-title {
+    font-size: .98rem;
+    letter-spacing: .03em
+  }
+
+  .process-fs-btn {
+    width: 34px;
+    height: 34px
+  }
+
+  .pc-center-play {
+    width: 50px;
+    height: 50px
   }
 
   .process-mini-top .st-desc {

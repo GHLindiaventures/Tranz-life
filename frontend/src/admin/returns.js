@@ -13,6 +13,7 @@ const TABS = [
   ['refund_due', 'Refund due'],
   ['completed', 'Completed'],
   ['rejected', 'Rejected'],
+  ['cancelled', 'Cancelled'],
   ['all', 'All']
 ];
 const TYPES = [['all', 'All'], ['return', 'Returns'], ['replacement', 'Replacements']];
@@ -21,7 +22,8 @@ const STATUS = {
   approved:['Approved', 'info'],
   shipped:['Replacement shipped', 'info'],
   completed:['Completed', 'ok'],
-  rejected:['Rejected', 'bad']
+  rejected:['Rejected', 'bad'],
+  cancelled:['Cancelled', '']
 };
 const COURIERS = ['Delhivery', 'Blue Dart', 'DTDC', 'India Post', 'Ekart', 'Xpressbees', 'Shadowfax', 'Ecom Express'];
 
@@ -56,7 +58,7 @@ export function returnActions(r, { admin, onDone }){
           name:'restoreStock', type:'checkbox', value:r.restoreStock,
           label:'Restore returned units back into sellable stock when completed (uncheck for damaged/expired items)'
         }] : []),
-        { name:'adminNote', label:'Note to customer (optional)', placeholder:'e.g. Pickup arranged within 2 days' }
+        { name:'adminNote', label:'Internal note (optional)', placeholder:'e.g. Pickup arranged within 2 days (staff only)' }
       ],
       submit:'Approve request',
       onSubmit:v => post('approve', v)
@@ -66,10 +68,9 @@ export function returnActions(r, { admin, onDone }){
   if (r.status === 'approved' && r.type === 'return'){
     btns.push(actionBtn('Complete return', () => formDialog({
       title:`Complete return ${r.reqRef || r.id}`,
-      text:`Confirm items were received back for ${r.orderRef}.`,
+      text:`Confirm items were received back for ${r.orderRef}. The refund can be recorded after this.`,
       fields:[
-        { name:'restoreStock', type:'checkbox', value:r.restoreStock, label:'Add good returned units back into stock (tracked items only)' },
-        { name:'adminNote', label:'Update note (optional)', value:r.adminNote || '' }
+        { name:'restoreStock', type:'checkbox', value:r.restoreStock, label:'Add good returned units back into stock (tracked items only)' }
       ],
       submit:'Mark completed',
       onSubmit:v => post('complete', v)
@@ -85,7 +86,7 @@ export function returnActions(r, { admin, onDone }){
         { name:'courier', label:'Courier', value:r.courier || '', suggestions:COURIERS, required:true },
         { name:'trackingNo', label:'Tracking number (AWB)', value:r.trackingNo || '', required:true },
         ...(!r.stockUpdated ? [{ name:'deductStock', type:'checkbox', value:true, label:'Deduct replacement units from stock (tracked items only)' }] : []),
-        { name:'adminNote', label:'Note (optional)', value:r.adminNote || '' }
+        { name:'adminNote', label:'Internal note (optional)', value:r.adminNote || '' }
       ],
       submit:editing ? 'Save tracking' : 'Ship replacement',
       onSubmit:v => post('ship', v)
@@ -96,7 +97,7 @@ export function returnActions(r, { admin, onDone }){
     btns.push(actionBtn('Mark completed', () => formDialog({
       title:`Complete replacement ${r.reqRef || r.id}`,
       text:'Mark this replacement as delivered / completed.',
-      fields:[{ name:'adminNote', label:'Note (optional)', value:r.adminNote || '' }],
+      fields:[],
       submit:'Mark completed',
       onSubmit:v => post('complete', v)
     }), done, { tone:'small' }));
@@ -156,7 +157,7 @@ export async function render(view, { admin, params, onChange }){
     const returnNote = r.type === 'return'
       ? (r.refundedAt
           ? `Refunded ${inr(r.refundAmount)} on ${dateTime(r.refundedAt)}${r.refundRef ? ` (${r.refundRef})` : ''}`
-          : r.status !== 'rejected' && r.stockUpdated ? 'Stock restored' : '')
+          : !['rejected', 'cancelled'].includes(r.status) && r.stockUpdated ? 'Stock restored' : '')
       : '';
     const wa = whatsappLink(r, { plain:true, refText });
 
@@ -194,7 +195,7 @@ export async function render(view, { admin, params, onChange }){
             h('small', {}, 'Order'),
             h('div', { class:'q-kv-line' },
               h('a', { class:'mono', href:`#/orders/${r.orderRef}` }, r.orderRef),
-              r.type === 'return' && r.status !== 'rejected' ? h('span', {}, `· ${inr(r.refundAmount)}`) : null)))),
+              r.type === 'return' && !['rejected', 'cancelled'].includes(r.status) ? h('span', {}, `· ${inr(r.refundAmount)}`) : null)))),
 
       h('footer', { class:'q-foot' },
         h('div', { class:'q-acts' }, ...returnActions(r, { admin, onDone:() => { toast('Updated.'); reload(); } })),

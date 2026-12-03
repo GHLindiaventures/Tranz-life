@@ -78,6 +78,11 @@ function ordersRoutes({ orders, returns, support }){
     res.status(201).json(await returns.requestReturn(req.customer.id, req.params.ref, req.body));
   });
 
+  r.post('/me/orders/:ref/returns/:reqRef/cancel', requireCustomer, async (req, res) => {
+    limitCancel(req.ip);
+    res.json(await returns.cancelReturn(req.customer.id, req.params.ref, req.params.reqRef));
+  });
+
   r.post('/me/orders/:ref/support', requireCustomer, async (req, res) => {
     res.status(201).json(await support.requestSupport(req.customer.id, req.params.ref, req.body));
   });

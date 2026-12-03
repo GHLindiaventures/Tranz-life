@@ -24,3 +24,10 @@
 .toast::backdrop{background:transparent;pointer-events:none}
 .btn-cream{display:inline-flex;align-items:center;justify-content:space-between;gap:14px;background:var(--cream, #1f4423);color:var(--on-cream, #fff);border-radius:999px;padding:8px 8px 8px 22px;font-weight:700;font-stretch:85%;border:none;cursor:pointer}
 .btn-cream i{width:34px;height:34px;border-radius:50%;background:var(--on-cream, #fff);color:var(--cream, #1f4423);display:grid;place-items:center;font-style:normal}
+/* items that cannot be bought right now: kept in the bag, marked, with a Remove button */
+.d-item.d-off img,.d-item.d-off>div:first-child{opacity:.45;filter:grayscale(1)}
+.d-item.d-off b{color:var(--muted, #666)}
+.d-warn{display:block;margin-top:3px;font-size:12.5px;font-weight:700;color:#b23c0a}
+.d-warn.wait{color:#916107;font-weight:600}
+.d-remove{border:1px solid var(--line-strong, rgba(0,0,0,0.2));background:none;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:inherit}
+.d-remove:hover{border-color:#b23c0a;color:#b23c0a}

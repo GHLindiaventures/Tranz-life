@@ -68,12 +68,28 @@ function flash(text, say){
 }
 
 function render(addedId){
-  if (addedId) active = addedId;
-  if (!cart.has(active)) active = [...cart.keys()].pop(); // the active product was removed: the newest one left
-  const lines = [...cart].map(([id, qty]) => ({ id, qty, p:product(id) }));
+  // only products that can be bought count and get the − / + control; the rest (removed from the shop, sold out,
+  // or not checked yet) wait in the bag drawer, marked, and the bar says how many there are
+  const { buyable:lines, unavailable } = actions.lines?.() || { buyable:[], unavailable:[] };
+  const off = unavailable.length;
+  const offNote = off ? `${off} unavailable` : '';
+  if (!lines.length){
+    summary = `${off} item${off === 1 ? '' : 's'} unavailable`;
+    $('.mb-thumbs', bar).innerHTML = '';
+    $('.mb-qty', bar).hidden = true;
+    $('.mb-line', bar).textContent = summary;
+    $('.mb-ship', bar).textContent = unavailable.some(l => l.why === 'checking') ? 'Checking what is in stock…' : 'Open your bag to remove them';
+    $('.mb-ship', bar).classList.remove('done');
+    $('.mb-track i', bar).style.transform = 'scaleX(0)';
+    $('.mb-sum', bar).setAttribute('aria-label', `View bag: ${summary}`);
+    return;
+  }
+  $('.mb-qty', bar).hidden = false;
+  if (addedId && lines.some(l => l.id === addedId)) active = addedId;
+  if (!lines.some(l => l.id === active)) active = lines[lines.length - 1].id; // the active product left or became unavailable: the newest one left
   const count = lines.reduce((n, l) => n + l.qty, 0), total = lines.reduce((s, l) => s + l.p.price * l.qty, 0);
   const items = `${count} item${count === 1 ? '' : 's'}`;
-  summary = `${inr(total)} · ${items}`; // total first, so a narrow bar cuts the count, not the money
+  summary = `${inr(total)} · ${items}${offNote ? ` · ${offNote}` : ''}`; // total first, so a narrow bar cuts the count, not the money
 
   // the active product first
   const ordered = [lines.find(l => l.id === active), ...lines.filter(l => l.id !== active)];
@@ -97,8 +113,8 @@ function render(addedId){
   plus.disabled = n >= SHIPPING.maxQty;
   plus.title = plus.disabled ? `Up to ${SHIPPING.maxQty} of each product` : '';
 
-  if (addedId){
-    const a = product(addedId);
+  const a = addedId && product(addedId);
+  if (a){
     flash(`✓ ${a.short} added`, `${a.name} added. ${items} in your bag, ${inr(total)}.`);
     bar.classList.remove('pop'); void bar.offsetWidth; bar.classList.add('pop');
   } else if (!$('.mb-line', bar).classList.contains('flash')){

@@ -71,6 +71,7 @@ function createReturnService({ db, log = console }){
       const items = wanted.map(({ productId, qty }) => {
         const match = byItem.get(productId);
         if (!match) throw fieldError('items', 'One of the selected items is not in this order.');
+        if (match.cancelExhausted) throw fieldError('items', `Return or replacement limit reached for ${match.name}. Contact support if you still need help.`);
         if (match.remainingQty < 1) throw fieldError('items', `${match.name} already has an active return or replacement request.`);
         if (qty > match.remainingQty) throw fieldError('items', `You can request up to ${match.remainingQty} of ${match.name}.`);
         return { productId, name: match.name, price: match.price, qty };
@@ -95,6 +96,32 @@ function createReturnService({ db, log = console }){
 
     if (!reqRef) throw notFound('We could not find that order in your account.');
     log.info(`[returns] ${reqRef} (${type}) requested on ${orderRef}`);
+    const updatedOrder = await ordersRepo.getOrder(db, orderRef);
+    return { request: await findAdminReturn(reqRef), order: customerView(updatedOrder) };
+  }
+
+  async function cancelReturn(customerId, orderRef, reqRef){
+    if (!REF_PATTERN.test(orderRef || '') || !REQ_PATTERN.test(reqRef || '')){
+      throw notFound('That return request was not found.');
+    }
+    const outcome = await db.tx(async t => {
+      const r = await repo.lockReturn(t, reqRef);
+      if (!r || String(r.customerId) !== String(customerId) || r.orderRef !== orderRef) return null;
+      if (r.status === 'cancelled') return { alreadyCancelled:true, type:r.type };
+      if (r.refundedAt || !['requested', 'approved'].includes(r.status)){
+        const msg = r.status === 'shipped'
+          ? 'The replacement has already shipped, so this request can no longer be cancelled.'
+          : (r.status === 'completed' || r.refundedAt)
+            ? 'This request is already completed and cannot be cancelled.'
+            : 'This request is already closed.';
+        throw conflict('state', msg);
+      }
+      await repo.saveCancelled(t, reqRef, { by:'Customer' });
+      await ordersRepo.addEvent(t, orderRef, 'return_cancelled', { reqRef, type:r.type, by:'Customer' });
+      return { alreadyCancelled:false, type:r.type };
+    });
+    if (!outcome) throw notFound('That return request was not found.');
+    if (!outcome.alreadyCancelled) log.info(`[returns] ${reqRef} (${outcome.type}) cancelled by customer on ${orderRef}`);
     const updatedOrder = await ordersRepo.getOrder(db, orderRef);
     return { request: await findAdminReturn(reqRef), order: customerView(updatedOrder) };
   }
@@ -198,7 +225,7 @@ function createReturnService({ db, log = console }){
       const r = await repo.lockReturn(t, reqRef);
       if (!r) throw notFound('That return request was not found.');
       if (r.type !== 'return') throw conflict('state', 'Replacements do not issue a refund.');
-      if (!['approved', 'completed'].includes(r.status)) throw conflict('state', 'Approve or complete this return before recording the refund.');
+      if (r.status !== 'completed') throw conflict('state', 'Mark this return completed (item received back) before recording the refund.');
       if (r.refundedAt) return;
       await repo.saveReturnRefunded(t, reqRef, { refundRef });
       await ordersRepo.addEvent(t, r.orderRef, 'return_refunded', { reqRef, amount: r.refundAmount, note: refundRef, by: admin.name }, admin.id);
@@ -208,7 +235,7 @@ function createReturnService({ db, log = console }){
   }
 
   return {
-    requestReturn, list, detail, approve, reject, ship, complete, recordRefund,
+    requestReturn, cancelReturn, list, detail, approve, reject, ship, complete, recordRefund,
     counts: () => repo.countReturns(db)
   };
 }

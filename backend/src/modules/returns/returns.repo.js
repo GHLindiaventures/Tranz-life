@@ -2,7 +2,7 @@
 import { RETURN_REASON_LABELS } from '../../lib/shared.js';
 import { likeText } from '../../lib/sql.js';
 
-const RETURN_STATUSES = ['requested', 'approved', 'shipped', 'completed', 'rejected'];
+const RETURN_STATUSES = ['requested', 'approved', 'shipped', 'completed', 'rejected', 'cancelled'];
 const RETURN_TYPES = ['return', 'replacement'];
 
 function toReturnRequest(r, items = []){
@@ -25,7 +25,7 @@ function toReturnRequest(r, items = []){
     courier: r.courier,
     trackingNo: r.tracking_no,
     refundRef: r.refund_ref,
-    refundDue: r.type === 'return' && ['approved', 'completed'].includes(r.status) && !r.refunded_at && Number(r.refund_amount || 0) > 0,
+    refundDue: r.type === 'return' && r.status === 'completed' && !r.refunded_at && Number(r.refund_amount || 0) > 0,
     decidedBy: r.decided_by,
     decidedAt: r.decided_at,
     shippedAt: r.shipped_at,
@@ -102,7 +102,7 @@ async function insertReturn(db, { reqRef, orderId, customerId, type, reason, cus
   return getReturn(db, row.req_ref);
 }
 
-const REFUND_DUE_SQL = "rr.type = 'return' AND rr.status IN ('approved', 'completed') AND rr.refunded_at IS NULL AND rr.refund_amount > 0";
+const REFUND_DUE_SQL = "rr.type = 'return' AND rr.status = 'completed' AND rr.refunded_at IS NULL AND rr.refund_amount > 0";
 
 async function searchReturns(db, { status = 'requested', type = 'all', q = '' }, { limit, offset }){
   const where = [], params = [];
@@ -130,7 +130,8 @@ async function countReturns(db){
       count(*) FILTER (WHERE status = 'shipped') AS shipped,
       count(*) FILTER (WHERE status = 'completed') AS completed,
       count(*) FILTER (WHERE status = 'rejected') AS rejected,
-      count(*) FILTER (WHERE type = 'return' AND status IN ('approved', 'completed') AND refunded_at IS NULL AND refund_amount > 0) AS refund_due
+      count(*) FILTER (WHERE status = 'cancelled') AS cancelled,
+      count(*) FILTER (WHERE type = 'return' AND status = 'completed' AND refunded_at IS NULL AND refund_amount > 0) AS refund_due
     FROM return_requests`);
   return Object.fromEntries(Object.entries(row).map(([k, v]) => [k, Number(v)]));
 }
@@ -173,7 +174,14 @@ async function saveReturnRefunded(db, reqRef, { refundRef }){
     [reqRef, refundRef]);
 }
 
+async function saveCancelled(db, reqRef, { by }){
+  await db.query(
+    `UPDATE return_requests SET status = 'cancelled', decided_by = $2,
+       decided_at = coalesce(decided_at, now()), updated_at = now() WHERE req_ref = $1`,
+    [reqRef, by]);
+}
+
 export {
   RETURN_STATUSES, RETURN_TYPES, loadOrderReturns, getReturn, lockReturn, insertReturn,
-  searchReturns, countReturns, saveApproval, saveRejection, saveReplacementShipped, saveCompleted, saveReturnRefunded
+  searchReturns, countReturns, saveApproval, saveRejection, saveReplacementShipped, saveCompleted, saveReturnRefunded, saveCancelled
 };

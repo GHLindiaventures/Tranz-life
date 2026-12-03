@@ -84,7 +84,7 @@ function renderHelpBarHtml({ tickets, hasList, latest }){
     return `<div class="ac-help-top">
       <div class="ac-help-summary">
         <span class="ac-help-title">${HELP_SVG} <b>Need help with this order?</b></span>
-        <span class="ac-help-meta">Ask about delivery, missing items, payment or documents.</span>
+        <span class="ac-help-meta">Delivery, items, payment or documents.</span>
       </div>
       <div class="ac-help-btns">
         <button class="ac-btn ghost sm ac-btn-outline-green" type="button" data-help-open>Contact us</button>
@@ -96,23 +96,12 @@ function renderHelpBarHtml({ tickets, hasList, latest }){
       <div class="ac-help-summary">
         <span class="ac-help-title">${HELP_SVG} <b>Need help with this order?</b></span>
         ${statusPill(latest.status)}
-        <span class="ac-help-meta">${esc(latest.ticketRef || latest.id)} · ${tickets.length === 1 ? esc(latest.topicLabel || latest.topic) : `${tickets.length} requests`}</span>
+        <span class="ac-help-meta">${esc(latest.ticketRef || latest.id)} · ${latest.adminReply ? 'Reply received' : `${tickets.length} request${tickets.length > 1 ? 's' : ''}`}</span>
       </div>
       <div class="ac-help-btns">
-        <button class="ac-btn ghost sm" type="button" data-help-view>View ${tickets.length === 1 ? 'request' : `${tickets.length} requests`}</button>
+        <button class="ac-btn ghost sm" type="button" data-help-view>View ${tickets.length === 1 ? 'chat' : `${tickets.length} requests`}</button>
         <button class="ac-btn ghost sm ac-btn-outline-green" type="button" data-help-open>New request</button>
       </div>
-    </div>
-    <div class="ac-help-preview">
-      <p class="ac-help-q"><b>You:</b> ${esc(latest.customerMessage)}</p>
-      ${latest.adminReply ? `
-        <div class="ac-sup-reply">
-          <div class="ac-sup-reply-head">
-            <b>TranzLife Care</b>
-            ${latest.repliedAt ? `<small>${esc(dayDateTime(latest.repliedAt))}</small>` : ''}
-          </div>
-          <p>${esc(latest.adminReply)}</p>
-        </div>` : '<p class="ac-ret-meta">Waiting for our team to review and reply.</p>'}
     </div>`;
 }
 

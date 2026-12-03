@@ -33,5 +33,5 @@
 .sl{position:absolute;transform:translate(-50%,0) rotate(-4deg);font-family:var(--f-hand);font-weight:600;font-size:24px;color:var(--forest);white-space:nowrap;opacity:0;pointer-events:auto;cursor:pointer;text-decoration:none;transition:opacity .5s .5s, color .2s, transform .2s}
 .seq-final.play .sl{opacity:1}
 .sl:hover, .sl.is-hovered{color:var(--leafy);transform:translate(-50%,-3px) rotate(-4deg) scale(1.08)}
-.seq-cta{position:absolute;left:50%;top:calc(clamp(84px,12vh,130px) + 19vh);transform:translate(-50%,20px);opacity:0;pointer-events:auto;transition:opacity .5s .7s,transform .6s .7s var(--ease)}
-.seq-final.play .seq-cta{opacity:1;transform:translate(-50%,0)}
+.seq-cta{position:absolute;left:50%;width:max-content;white-space:nowrap;top:calc(clamp(84px,12vh,130px) + 19vh);transform:translate(-50%,20px);opacity:0;pointer-events:none;transition:opacity .5s .7s,transform .6s .7s var(--ease)}
+.seq-final.play .seq-cta{opacity:1;transform:translate(-50%,0);pointer-events:auto}

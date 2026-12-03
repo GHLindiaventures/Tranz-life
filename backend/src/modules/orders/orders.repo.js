@@ -22,7 +22,7 @@ const ADMIN_VIEWS = {
     OR EXISTS (
       SELECT 1 FROM return_requests rr
       WHERE rr.order_id = orders.id AND rr.type = 'return'
-        AND rr.status IN ('approved', 'completed') AND rr.refunded_at IS NULL AND rr.refund_amount > 0
+        AND rr.status = 'completed' AND rr.refunded_at IS NULL AND rr.refund_amount > 0
     ))`
 };
 

@@ -189,7 +189,7 @@ function createPaymentAdminService({ db, razorpay }){
                   SELECT 'return' AS kind, rr.req_ref, o.order_ref, o.ship_name, rr.refund_amount AS total,
                     rr.reason, coalesce(rr.decided_at, rr.created_at) AS at
                   FROM return_requests rr JOIN orders o ON o.id = rr.order_id
-                  WHERE rr.type = 'return' AND rr.status IN ('approved', 'completed')
+                  WHERE rr.type = 'return' AND rr.status = 'completed'
                     AND rr.refunded_at IS NULL AND rr.refund_amount > 0
                 ) d ORDER BY at DESC LIMIT 50`),
       db.query(`SELECT * FROM (

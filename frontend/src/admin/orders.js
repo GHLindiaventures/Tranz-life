@@ -107,7 +107,7 @@ const EVENT = {
   paid:'Payment confirmed', paid_twice:'Paid a second time', paid_after_cancel:'Paid after it was cancelled',
   packed:'Packed', shipped:'Shipped', out_for_delivery:'Out for delivery', delivered:'Delivered', cancelled:'Cancelled',
   refunded:'Refund recorded', return_requested:'Return / replacement requested', return_approved:'Return / replacement approved',
-  return_rejected:'Return / replacement rejected', replacement_shipped:'Replacement shipped',
+  return_rejected:'Return / replacement rejected', return_cancelled:'Return / replacement cancelled', replacement_shipped:'Replacement shipped',
   return_completed:'Return / replacement completed', return_refunded:'Return refund recorded',
   support_opened:'Support ticket opened', support_replied:'Support reply sent',
   support_resolved:'Support ticket resolved', support_reopened:'Support ticket reopened', note:'Note'
@@ -134,6 +134,7 @@ function eventText(e){
     case 'return_requested': return `${d.reqRef} (${d.type}) · ${d.reasonLabel || d.reason}`;
     case 'return_approved': return [d.reqRef, d.note].filter(Boolean).join(' · ') || null;
     case 'return_rejected': return [d.reqRef, d.reason].filter(Boolean).join(' · ') || null;
+    case 'return_cancelled': return d.reqRef || null;
     case 'replacement_shipped': return `${d.reqRef}: ${d.courier} · ${d.trackingNo}`;
     case 'return_completed': return d.reqRef || null;
     case 'return_refunded': return [d.reqRef, d.amount ? inr(d.amount) : null, d.note].filter(Boolean).join(' · ') || null;
@@ -346,8 +347,8 @@ function printInvoice(){
 function returnsCard(o, { admin, reload }){
   const list = o.returns || [];
   if (!list.length) return null;
-  const tone = { requested:'wait', approved:'info', shipped:'info', completed:'ok', rejected:'bad' };
-  const label = { requested:'Pending review', approved:'Approved', shipped:'Replacement shipped', completed:'Completed', rejected:'Rejected' };
+  const tone = { requested:'wait', approved:'info', shipped:'info', completed:'ok', rejected:'bad', cancelled:'' };
+  const label = { requested:'Pending review', approved:'Approved', shipped:'Replacement shipped', completed:'Completed', rejected:'Rejected', cancelled:'Cancelled' };
   const payMeta = { paymentId:o.payment?.id, orderUtr:o.utr };
   return h('section', { class:'card' },
     h('div', { class:'card-head' }, h('h2', {}, 'Returns & replacements'),
