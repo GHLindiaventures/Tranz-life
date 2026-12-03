@@ -135,7 +135,7 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
       await repo.markRejected(t, ref, reason);
       await repo.addEvent(t, ref, 'utr_rejected', { utr:order.utr, reason, by:admin.name }, admin.id);
     });
-    if (mailer?.isReady) await mailer.notify(orderUtrRejectedEmail({ order:await find(ref), reason }));
+    if (mailer?.isReady) await mailer.notify(orderUtrRejectedEmail({ order:await find(ref), reason, siteUrl:mailer.siteUrl }));
     return view;
   }
 
@@ -152,7 +152,7 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
       await repo.saveDeliveryStep(t, ref, step);
       await repo.addEvent(t, ref, step, { by:admin.name }, admin.id);
     });
-    if (mailer?.isReady) await mailer.notify(orderDeliveryEmail({ order:await find(ref), step }));
+    if (mailer?.isReady) await mailer.notify(orderDeliveryEmail({ order:await find(ref), step, siteUrl:mailer.siteUrl }));
     return view;
   }
 
@@ -171,7 +171,7 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
       await repo.saveShipment(t, ref, { courier, trackingNo });
       await repo.addEvent(t, ref, 'shipped', { courier, trackingNo, by:admin.name }, admin.id);
     });
-    if (mailer?.isReady) await mailer.notify(orderDeliveryEmail({ order:await find(ref), step:'shipped', courier, trackingNo }));
+    if (mailer?.isReady) await mailer.notify(orderDeliveryEmail({ order:await find(ref), step:'shipped', courier, trackingNo, siteUrl:mailer.siteUrl }));
     return view;
   }
 
@@ -194,7 +194,7 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
       await repo.markRefunded(t, ref, note);
       await repo.addEvent(t, ref, 'refunded', { note, amount:order.total, by:admin.name }, admin.id);
     });
-    if (mailer?.isReady) await mailer.notify(orderRefundedEmail({ order:await find(ref), note }));
+    if (mailer?.isReady) await mailer.notify(orderRefundedEmail({ order:await find(ref), note, siteUrl:mailer.siteUrl }));
     return view;
   }
 

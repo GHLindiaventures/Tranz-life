@@ -37,7 +37,7 @@ function normaliseItems(rawItems){
 function createReturnService({ db, mailer = null, log = console }){
   async function notifyReturn(reqRef, action){
     const req = await findAdminReturn(reqRef);
-    if (mailer?.isReady) await mailer.notify(returnUpdateEmail({ request:req, action }));
+    if (mailer?.isReady) await mailer.notify(returnUpdateEmail({ request:req, action, siteUrl:mailer.siteUrl }));
     return req;
   }
   async function findAdminReturn(reqRef){

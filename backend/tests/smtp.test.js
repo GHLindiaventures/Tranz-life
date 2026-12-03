@@ -208,7 +208,7 @@ describe('SMTP OTP login & transactional email integration', () => {
     const payRes = await post(`/api/orders/${ref}/test-card`, { number:'4111111111111111', cvv:'123' });
     expect(payRes.status).toBe(200);
     expect(sent).toHaveLength(3);
-    expect(sent[1].subject).toContain(`Order confirmed · #${ref}`);
+    expect(sent[1].subject).toContain(`Your TranzLife order #${ref} is confirmed`);
     expect(sent[1].to).toBe('asha@example.com');
     expect(sent[2].to).toBe('ops@tranzlife.in'); // the team alert for the new paid order
     expect(sent[2].subject).toContain(`[New order] #${ref}`);

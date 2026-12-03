@@ -35,7 +35,7 @@ async function cancelOrder(db, { ref, customerId = null, reasonInput = '', defau
   if (!outcome.alreadyCancelled){
     log.info(`[orders] ${ref} cancelled by ${outcome.by}: ${outcome.reason}${outcome.wasPaid ? ` (refund ₹${outcome.total} due)` : ''}`);
     if (updated && mailer?.isReady){
-      await mailer.notify(orderCancelledEmail({ order:updated, reason:outcome.reason, refundDue:outcome.wasPaid }));
+      await mailer.notify(orderCancelledEmail({ order:updated, reason:outcome.reason, refundDue:outcome.wasPaid, siteUrl:mailer.siteUrl }));
     }
   }
   return updated;

@@ -6,26 +6,26 @@ const inr = n => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 function layout({ preheader, title, subtitle = '', bodyHtml, footerNote = 'TranzLife Biosciences · Bengaluru, India' }){
   return `<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f4f2eb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1b261c;">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&display=swap" rel="stylesheet"></head>
+<body style="margin:0;padding:0;background:#e6eddf;font-family:Archivo,'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;color:#1f4423;">
   <span style="display:none!important;opacity:0;color:transparent;height:0;width:0;overflow:hidden;">${esc(preheader)}</span>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f2eb;padding:28px 16px;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#e6eddf;padding:28px 16px;">
     <tr><td align="center">
-      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e3dfd2;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #cfdcc4;box-shadow:0 6px 24px rgba(36,80,42,0.10);">
         <tr>
-          <td style="background:#17321d;padding:22px 28px;border-bottom:3px solid #c9a64c;">
-            <div style="font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:#d6be76;font-weight:700;">TranzLife Biosciences</div>
-            <div style="font-size:21px;font-weight:700;color:#ffffff;margin-top:4px;line-height:1.25;">${esc(title)}</div>
-            ${subtitle ? `<div style="font-size:13px;color:#cfe0d0;margin-top:4px;">${esc(subtitle)}</div>` : ''}
+          <td style="background:#24502a;padding:22px 28px;border-bottom:3px solid #e3a21a;">
+            <div style="font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:#f0c35e;font-weight:700;">TranzLife Biosciences</div>
+            <div style="font-size:22px;font-weight:800;letter-spacing:-0.01em;color:#ffffff;margin-top:4px;line-height:1.25;">${esc(title)}</div>
+            ${subtitle ? `<div style="font-size:13px;color:#d3e6c3;margin-top:4px;">${esc(subtitle)}</div>` : ''}
           </td>
         </tr>
         <tr>
-          <td style="padding:26px 28px;font-size:15px;line-height:1.6;color:#223023;">
+          <td style="padding:26px 28px;font-size:15px;line-height:1.6;color:#1f4423;">
             ${bodyHtml}
           </td>
         </tr>
         <tr>
-          <td style="padding:16px 28px;background:#faf8f2;border-top:1px solid #ece8db;font-size:12px;color:#626d63;">
+          <td style="padding:16px 28px;background:#f4f8ef;border-top:1px solid #d9e4d0;font-size:12px;color:#4c6648;">
             ${esc(footerNote)}
           </td>
         </tr>
@@ -39,8 +39,8 @@ function layout({ preheader, title, subtitle = '', bodyHtml, footerNote = 'Tranz
 function itemsTableHtml(items = []){
   const rows = items.map(i => `
     <tr>
-      <td style="padding:8px 0;border-bottom:1px solid #eeeae0;">${esc(i.name)} <span style="color:#657266;">× ${Number(i.qty)}</span></td>
-      <td align="right" style="padding:8px 0;border-bottom:1px solid #eeeae0;font-weight:600;">${esc(inr(i.total ?? (i.price * i.qty)))}</td>
+      <td style="padding:8px 0;border-bottom:1px solid #e1eadb;">${esc(i.name)} <span style="color:#4c6648;">× ${Number(i.qty)}</span></td>
+      <td align="right" style="padding:8px 0;border-bottom:1px solid #e1eadb;font-weight:600;">${esc(inr(i.total ?? (i.price * i.qty)))}</td>
     </tr>`).join('');
   return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:14px 0;border-collapse:collapse;">${rows}</table>`;
 }
@@ -63,7 +63,7 @@ function otpCodeEmail({ to, code, expiresMinutes = 10 }){
     subtitle:'One-time verification code',
     bodyHtml:`
       <p style="margin:0 0 14px;">Enter this 6-digit verification code to continue signing in:</p>
-      <div style="margin:18px 0;padding:16px 20px;background:#f4f2eb;border:1px solid #dfd9c5;border-radius:12px;text-align:center;font-size:32px;font-weight:800;letter-spacing:0.24em;color:#17321d;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;">
+      <div style="margin:18px 0;padding:16px 20px;background:#e6eddf;border:1px solid #cfdcc4;border-radius:12px;text-align:center;font-size:32px;font-weight:800;letter-spacing:0.24em;color:#24502a;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;">
         ${esc(code)}
       </div>
       <p style="margin:14px 0 0;font-size:13px;color:#5d695e;">This code is valid for <b>${expiresMinutes} minutes</b>. Never share this code with anyone.</p>
@@ -75,35 +75,79 @@ function otpCodeEmail({ to, code, expiresMinutes = 10 }){
 // "Track your order": this order in My Orders (the customer signs in first, if they are not already)
 const trackOrderUrl = (siteUrl, ref) => (siteUrl ? `${String(siteUrl).replace(/\/+$/, '')}/account.html#orders/${encodeURIComponent(ref)}` : '');
 const trackButtonHtml = url => (url
-  ? `<div style="margin-top:22px;text-align:center;"><a href="${esc(url)}" style="display:inline-block;background:#17321d;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 28px;border-radius:999px;">Track your order</a></div>`
+  ? `<div style="margin-top:22px;text-align:center;"><a href="${esc(url)}" style="display:inline-block;background:#24502a;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 28px;border-radius:999px;">Track your order</a></div>`
   : '');
 
 // ---------- 2. Order Confirmed / Paid ----------
+const PAY_LABEL = { card:'Card', upi:'UPI', netbanking:'Net banking', wallet:'Wallet', emi:'EMI' };
+const orderDate = d => { const t = d ? new Date(d) : new Date(); return (Number.isNaN(t.getTime()) ? new Date() : t).toLocaleDateString('en-IN', { day:'numeric', month:'long', year:'numeric', timeZone:'Asia/Kolkata' }); };
+
 function orderConfirmedEmail({ order, siteUrl = '' }){
   const to = order?.customer?.email;
-  const subject = `Order confirmed · #${order.ref}`;
+  const subject = `Your TranzLife order #${order.ref} is confirmed`;
   const addrLines = addressBlock(order.customer);
   const trackUrl = trackOrderUrl(siteUrl, order.ref);
-  const totalsHtml = `
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:8px;">
-      <tr><td style="color:#626d63;padding:3px 0;">Subtotal</td><td align="right">${esc(inr(order.subtotal))}</td></tr>
-      <tr><td style="color:#626d63;padding:3px 0;">Shipping</td><td align="right">${order.shipping ? esc(inr(order.shipping)) : 'Free'}</td></tr>
-      <tr><td style="padding:8px 0 0;font-weight:700;font-size:16px;border-top:1px solid #dfd9c5;">Total Paid</td><td align="right" style="padding:8px 0 0;font-weight:700;font-size:16px;border-top:1px solid #dfd9c5;color:#17321d;">${esc(inr(order.total))}</td></tr>
+  const name = order.customer?.name || 'Customer';
+  const placedOn = orderDate(order.paidAt || order.createdAt);
+  const method = PAY_LABEL[String(order.payments?.[0]?.method || '').toLowerCase()] || 'Online payment';
+  const lbl = 'font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#4c6648;font-weight:700;';
+
+  const itemRows = (order.items || []).map(i => `
+    <tr>
+      <td style="padding:10px 0;border-bottom:1px solid #e1eadb;">${esc(i.name)}<div style="font-size:12px;color:#4c6648;margin-top:2px;">${esc(inr(i.price))} each</div></td>
+      <td align="center" style="padding:10px 8px;border-bottom:1px solid #e1eadb;color:#4c6648;">${Number(i.qty)}</td>
+      <td align="right" style="padding:10px 0;border-bottom:1px solid #e1eadb;font-weight:600;">${esc(inr(i.total ?? (i.price * i.qty)))}</td>
+    </tr>`).join('');
+  const itemsHtml = `
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:6px;">
+      <tr>
+        <td style="${lbl}padding:0 0 8px;border-bottom:2px solid #24502a;">Item</td>
+        <td align="center" style="${lbl}padding:0 8px 8px;border-bottom:2px solid #24502a;">Qty</td>
+        <td align="right" style="${lbl}padding:0 0 8px;border-bottom:2px solid #24502a;">Amount</td>
+      </tr>${itemRows}
+    </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:10px;">
+      <tr><td style="color:#4c6648;padding:3px 0;">Subtotal</td><td align="right">${esc(inr(order.subtotal))}</td></tr>
+      <tr><td style="color:#4c6648;padding:3px 0;">Shipping</td><td align="right">${order.shipping ? esc(inr(order.shipping)) : 'Free'}</td></tr>
+      <tr><td style="padding:10px 0 0;font-weight:700;font-size:16px;border-top:1px solid #cfdcc4;">Total paid</td><td align="right" style="padding:10px 0 0;font-weight:700;font-size:16px;border-top:1px solid #cfdcc4;color:#24502a;">${esc(inr(order.total))}</td></tr>
+    </table>`;
+  const summaryHtml = `
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;background:#f4f8ef;border:1px solid #d9e4d0;border-radius:10px;">
+      <tr>
+        <td style="padding:12px 16px;"><div style="${lbl}">Order number</div><div style="font-weight:700;margin-top:2px;">#${esc(order.ref)}</div></td>
+        <td style="padding:12px 16px;"><div style="${lbl}">Order date</div><div style="font-weight:700;margin-top:2px;">${esc(placedOn)}</div></td>
+        <td style="padding:12px 16px;"><div style="${lbl}">Payment</div><div style="font-weight:700;margin-top:2px;">${esc(method)} · Paid</div></td>
+      </tr>
     </table>`;
   const bodyHtml = `
-    <p style="margin:0 0 10px;">Hi ${esc(order.customer?.name || 'there')},</p>
-    <p style="margin:0 0 16px;">Thank you for your order! We have received your payment and are preparing your TranzLife wellness package.</p>
-    ${itemsTableHtml(order.items)}
-    ${totalsHtml}
-    <div style="margin-top:18px;padding:12px 16px;background:#faf8f2;border-radius:10px;border:1px solid #ece8db;">
-      <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#626d63;font-weight:700;margin-bottom:4px;">Delivery Address</div>
-      <div style="font-size:14px;line-height:1.5;">${addrLines.map(esc).join('<br>')}</div>
+    <p style="margin:0 0 10px;">Dear ${esc(name)},</p>
+    <p style="margin:0 0 18px;">Thank you for choosing TranzLife Biosciences. We have received your payment and your order is now being prepared for dispatch. Your order details are below.</p>
+    ${summaryHtml}
+    ${itemsHtml}
+    <div style="margin-top:20px;padding:14px 16px;background:#f4f8ef;border-radius:10px;border:1px solid #d9e4d0;">
+      <div style="${lbl}margin-bottom:6px;">Delivery address</div>
+      <div style="font-size:14px;line-height:1.55;">${addrLines.map(esc).join('<br>')}</div>
     </div>
-    ${trackButtonHtml(trackUrl)}`;
-  const text = `Hi ${order.customer?.name || 'there'},\n\nYour TranzLife order #${order.ref} is confirmed and paid.\n\nItems:\n${itemsText(order.items)}\n\nSubtotal: ${inr(order.subtotal)}\nShipping: ${order.shipping ? inr(order.shipping) : 'Free'}\nTotal Paid: ${inr(order.total)}\n\nDelivering to:\n${addrLines.join('\n')}\n\nTrack your order: ${trackUrl || 'open My Orders on our website'}`;
+    <p style="margin:20px 0 0;"><b>What happens next</b><br>We will email you again with the courier name and tracking number as soon as your order is shipped. You can also follow its progress at any time in My Orders.</p>
+    ${trackButtonHtml(trackUrl)}
+    <p style="margin:22px 0 0;font-size:13px;color:#4c6648;">Questions about your order? Simply reply to this email and our team will be happy to help. Please quote order #${esc(order.ref)}.</p>
+    <p style="margin:18px 0 0;">Warm regards,<br><b>TranzLife Biosciences</b></p>`;
+  const text = [
+    `Dear ${name},`, '',
+    'Thank you for choosing TranzLife Biosciences. We have received your payment and your order is now being prepared for dispatch.', '',
+    `Order number: #${order.ref}`, `Order date: ${placedOn}`, `Payment: ${method} (paid)`, '',
+    'Items:', itemsText(order.items), '',
+    `Subtotal: ${inr(order.subtotal)}`, `Shipping: ${order.shipping ? inr(order.shipping) : 'Free'}`, `Total paid: ${inr(order.total)}`, '',
+    'Delivery address:', addrLines.join('\n'), '',
+    'What happens next: we will email you the courier name and tracking number as soon as your order is shipped.', '',
+    `Track your order: ${trackUrl || 'open My Orders on our website'}`, '',
+    `Questions? Reply to this email and quote order #${order.ref}.`, '',
+    'Warm regards,', 'TranzLife Biosciences'
+  ].join('\n');
   return {
     to, subject, text,
-    html:layout({ preheader:`Order #${order.ref} confirmed (${inr(order.total)})`, title:'Order Confirmed', subtitle:`Order #${order.ref}`, bodyHtml })
+    html:layout({ preheader:`Thank you, ${name}. Order #${order.ref} (${inr(order.total)}) is confirmed.`, title:'Order Confirmed', subtitle:`Order #${order.ref}`, bodyHtml,
+      footerNote:'TranzLife Biosciences · Bengaluru, India · TranzLife products are wellness products and are not intended to diagnose, treat, cure or prevent any disease.' })
   };
 }
 
@@ -119,131 +163,174 @@ function orderAdminAlertEmail({ order, to }){
     subtitle:`Order #${order.ref} · ${inr(order.total)}`,
     bodyHtml:`
       <p style="margin:0 0 4px;"><b>Customer:</b> ${esc(order.customer?.name || '')}</p>
-      ${contact ? `<p style="margin:0 0 14px;color:#626d63;">${esc(contact)}</p>` : ''}
+      ${contact ? `<p style="margin:0 0 14px;color:#4c6648;">${esc(contact)}</p>` : ''}
       ${itemsTableHtml(order.items)}
       <p style="margin:12px 0 0;font-weight:700;font-size:16px;">Total: ${esc(inr(order.total))}</p>
-      <div style="margin-top:16px;padding:12px 16px;background:#faf8f2;border-radius:10px;border:1px solid #ece8db;">
-        <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#626d63;font-weight:700;margin-bottom:4px;">Ship to</div>
+      <div style="margin-top:16px;padding:12px 16px;background:#f4f8ef;border-radius:10px;border:1px solid #d9e4d0;">
+        <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#4c6648;font-weight:700;margin-bottom:4px;">Ship to</div>
         <div style="font-size:14px;line-height:1.5;">${addrLines.map(esc).join('<br>')}</div>
       </div>`
   });
   return { to, subject, text, html, ...(order.customer?.email ? { replyTo:order.customer.email } : {}) };
 }
 
+// ---------- shared builder for order / return status emails ----------
+const LBL = 'font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#4c6648;font-weight:700;';
+const FOOTER_NOTE = 'TranzLife Biosciences · Bengaluru, India · TranzLife products are wellness products and are not intended to diagnose, treat, cure or prevent any disease.';
+
+// facts: [[label, value], ...] shown in a summary row at the top
+function summaryRowHtml(facts){
+  const cells = facts.filter(f => f && f[1]).map(([l, v]) => `<td style="padding:12px 16px;"><div style="${LBL}">${esc(l)}</div><div style="font-weight:700;margin-top:2px;">${esc(v)}</div></td>`).join('');
+  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;background:#f4f8ef;border:1px solid #d9e4d0;border-radius:10px;"><tr>${cells}</tr></table>`;
+}
+
+function noticeBoxHtml(label, html, tone = 'neutral'){
+  const c = tone === 'warn' ? 'background:#fff4f2;border:1px solid #f0c9c2;color:#7a2216;' : 'background:#f4f8ef;border:1px solid #d9e4d0;';
+  return `<div style="margin-top:16px;padding:14px 16px;border-radius:10px;${c}">${label ? `<div style="${LBL}margin-bottom:6px;">${esc(label)}</div>` : ''}<div style="font-size:14px;line-height:1.55;">${html}</div></div>`;
+}
+
+function compactItemsHtml(items = []){
+  if (!items.length) return '';
+  const rows = items.map(i => `<tr><td style="padding:8px 0;border-bottom:1px solid #e1eadb;">${esc(i.name)}</td><td align="center" style="padding:8px;border-bottom:1px solid #e1eadb;color:#4c6648;">${Number(i.qty)}</td></tr>`).join('');
+  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:16px;"><tr><td style="${LBL}padding:0 0 8px;border-bottom:2px solid #24502a;">Item</td><td align="center" style="${LBL}padding:0 8px 8px;border-bottom:2px solid #24502a;">Qty</td></tr>${rows}</table>`;
+}
+
+// blocks: { name, intro, facts, boxes:[{label,html,tone}], items, closing, trackUrl, ref }
+function statusEmail({ title, subtitle, preheader, name, paragraphs = [], facts = [], boxes = [], items = [], closing = '', trackUrl = '', ref = '', textLines = [] }){
+  const bodyHtml = `
+    <p style="margin:0 0 10px;">Dear ${esc(name)},</p>
+    ${paragraphs.map(p => `<p style="margin:0 0 14px;">${p.html || esc(p)}</p>`).join('')}
+    ${facts.length ? summaryRowHtml(facts) : ''}
+    ${boxes.map(b => noticeBoxHtml(b.label, b.html, b.tone)).join('')}
+    ${compactItemsHtml(items)}
+    ${closing ? `<p style="margin:20px 0 0;">${closing}</p>` : ''}
+    ${trackButtonHtml(trackUrl)}
+    <p style="margin:22px 0 0;font-size:13px;color:#4c6648;">Questions? Simply reply to this email and our team will be happy to help. Please quote ${esc(ref)}.</p>
+    <p style="margin:18px 0 0;">Warm regards,<br><b>TranzLife Biosciences</b></p>`;
+  const text = [`Dear ${name},`, '', ...textLines, '', trackUrl ? `Track your order: ${trackUrl}` : '', `Questions? Reply to this email and quote ${ref}.`, '', 'Warm regards,', 'TranzLife Biosciences'].filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
+  return { html:layout({ preheader, title, subtitle, bodyHtml, footerNote:FOOTER_NOTE }), text };
+}
+
 // ---------- 3. UTR Rejected ----------
-function orderUtrRejectedEmail({ order, reason }){
+function orderUtrRejectedEmail({ order, reason, siteUrl = '' }){
   const to = order?.customer?.email;
+  const name = order.customer?.name || 'Customer';
   const subject = `Payment check needed for order #${order.ref}`;
-  const text = `Hi ${order.customer?.name || 'there'},\n\nWe could not match the UTR submitted for order #${order.ref}.\nReason: ${reason}\n\nPlease check your UPI transaction reference number in your payment app and submit it again in My Orders.`;
-  const html = layout({
-    preheader:`Action needed for order #${order.ref}`,
-    title:'Payment Verification Needed',
-    subtitle:`Order #${order.ref}`,
-    bodyHtml:`
-      <p style="margin:0 0 12px;">Hi ${esc(order.customer?.name || 'there')},</p>
-      <p style="margin:0 0 12px;">We could not match the UTR submitted for your order:</p>
-      <div style="padding:12px 16px;background:#fff4f2;border:1px solid #f0c9c2;border-radius:10px;color:#7a2216;margin-bottom:14px;">${esc(reason)}</div>
-      <p style="margin:0;">Please open <b>My Orders</b> on TranzLife to submit a corrected 12-digit UTR or retry payment.</p>`
+  const { html, text } = statusEmail({
+    title:'Payment Verification Needed', subtitle:`Order #${order.ref}`, preheader:`Action needed for order #${order.ref}`, name,
+    paragraphs:[`We were unable to match the UTR (UPI transaction reference) you submitted for order #${order.ref} with a payment received in our account.`],
+    facts:[['Order number', `#${order.ref}`], ['Order total', inr(order.total)]],
+    boxes:[{ label:'Reason', html:esc(reason), tone:'warn' }],
+    closing:'<b>What to do next</b><br>Please check the 12-digit UTR in your UPI app and submit the corrected number in My Orders, or retry the payment. Your order will be processed once the payment is verified.',
+    trackUrl:trackOrderUrl(siteUrl, order.ref), ref:`order #${order.ref}`,
+    textLines:[`We were unable to match the UTR you submitted for order #${order.ref} with a payment received in our account.`, `Reason: ${reason}`, '', 'What to do next: check the 12-digit UTR in your UPI app and submit the corrected number in My Orders, or retry the payment.']
   });
   return { to, subject, text, html };
 }
 
 // ---------- 4. Delivery & Shipment Updates ----------
 const STEP_COPY = {
-  packed: { title:'Order Packed', lead:'Your order has been packed carefully and is waiting for courier pickup.' },
-  shipped: { title:'Order Shipped', lead:'Great news — your package is on the way!' },
-  out_for_delivery: { title:'Out for Delivery', lead:'Your package is out for delivery today. Keep your phone handy for the delivery partner.' },
-  delivered: { title:'Order Delivered', lead:'Your TranzLife order has been delivered. We hope you love it!' }
+  packed: { title:'Order Packed', lead:'Your order has been carefully packed and is ready to be handed over to our courier partner. We will notify you again as soon as it is shipped.' },
+  shipped: { title:'Order Shipped', lead:'We are pleased to let you know that your order has been shipped and is on its way to you. You can use the courier details below to follow its journey.' },
+  out_for_delivery: { title:'Out for Delivery', lead:'Your order is out for delivery and should reach you today. Please keep your phone handy so the delivery partner can contact you if needed.' },
+  delivered: { title:'Order Delivered', lead:'Your order has been delivered. We hope you enjoy your TranzLife products, and thank you for choosing us.' }
 };
 
-function orderDeliveryEmail({ order, step, courier, trackingNo }){
+function orderDeliveryEmail({ order, step, courier, trackingNo, siteUrl = '' }){
   const to = order?.customer?.email;
-  const copy = STEP_COPY[step] || { title:'Order Update', lead:`Order #${order.ref} status updated to ${step}.` };
+  const name = order.customer?.name || 'Customer';
+  const copy = STEP_COPY[step] || { title:'Order Update', lead:`The status of your order #${order.ref} has been updated.` };
   const cName = courier || order.courier;
   const tNum = trackingNo || order.trackingNo;
-  const trackHtml = cName || tNum ? `
-    <div style="margin:14px 0;padding:12px 16px;background:#f4f2eb;border:1px solid #dfd9c5;border-radius:10px;">
-      ${cName ? `<div><b>Courier:</b> ${esc(cName)}</div>` : ''}
-      ${tNum ? `<div><b>Tracking (AWB):</b> <span style="font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:700;">${esc(tNum)}</span></div>` : ''}
-    </div>` : '';
-  const trackText = [cName ? `Courier: ${cName}` : '', tNum ? `Tracking Number: ${tNum}` : ''].filter(Boolean).join('\n');
-  const subject = `${copy.title} · #${order.ref}`;
-  const text = `Hi ${order.customer?.name || 'there'},\n\n${copy.lead}\n${trackText ? `\n${trackText}\n` : ''}\nOrder: #${order.ref}\n${itemsText(order.items)}`;
-  const html = layout({
-    preheader:`${copy.title} — Order #${order.ref}`,
-    title:copy.title,
-    subtitle:`Order #${order.ref}`,
-    bodyHtml:`<p style="margin:0 0 12px;">Hi ${esc(order.customer?.name || 'there')},</p><p style="margin:0 0 12px;">${esc(copy.lead)}</p>${trackHtml}${itemsTableHtml(order.items)}`
+  const boxes = [];
+  if (cName || tNum){
+    boxes.push({ label:'Shipment details', html:[
+      cName ? `<b>Courier:</b> ${esc(cName)}` : '',
+      tNum ? `<b>Tracking number (AWB):</b> <span style="font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:700;">${esc(tNum)}</span>` : ''
+    ].filter(Boolean).join('<br>') });
+  }
+  const addr = addressBlock(order.customer);
+  if (step === 'shipped' || step === 'out_for_delivery') boxes.push({ label:'Delivering to', html:addr.map(esc).join('<br>') });
+  const { html, text } = statusEmail({
+    title:copy.title, subtitle:`Order #${order.ref}`, preheader:`${copy.title}: order #${order.ref}`, name,
+    paragraphs:[copy.lead],
+    facts:[['Order number', `#${order.ref}`], ['Order total', inr(order.total)]],
+    boxes, items:order.items,
+    closing:step === 'delivered' ? 'If anything is not as expected with your delivery, please reply to this email within 7 days and we will make it right.' : '',
+    trackUrl:trackOrderUrl(siteUrl, order.ref), ref:`order #${order.ref}`,
+    textLines:[copy.lead, '', `Order number: #${order.ref}`, cName ? `Courier: ${cName}` : '', tNum ? `Tracking number (AWB): ${tNum}` : '', '', 'Items:', itemsText(order.items)]
   });
-  return { to, subject, text, html };
+  return { to, subject:`${copy.title} · #${order.ref}`, text, html };
 }
 
 // ---------- 5. Cancellation & Refund ----------
-function orderCancelledEmail({ order, reason, refundDue }){
+function orderCancelledEmail({ order, reason, refundDue, siteUrl = '' }){
   const to = order?.customer?.email;
-  const subject = `Order cancelled · #${order.ref}`;
-  const refundNote = refundDue ? `Since this order was paid (${inr(order.total)}), your refund is queued and will be processed back to your original payment method.` : '';
-  const text = `Hi ${order.customer?.name || 'there'},\n\nYour order #${order.ref} has been cancelled.\nReason: ${reason}\n${refundNote ? `\n${refundNote}\n` : ''}`;
-  const html = layout({
-    preheader:`Order #${order.ref} cancelled`,
-    title:'Order Cancelled',
-    subtitle:`Order #${order.ref}`,
-    bodyHtml:`
-      <p style="margin:0 0 12px;">Hi ${esc(order.customer?.name || 'there')},</p>
-      <p style="margin:0 0 12px;">Your order #${esc(order.ref)} has been cancelled.</p>
-      <p style="margin:0 0 12px;"><b>Reason:</b> ${esc(reason)}</p>
-      ${refundDue ? `<div style="padding:12px 16px;background:#faf8f2;border:1px solid #dfd9c5;border-radius:10px;">${esc(refundNote)}</div>` : ''}`
+  const name = order.customer?.name || 'Customer';
+  const refundNote = refundDue ? `As this order was paid, a refund of ${inr(order.total)} will be returned to your original payment method. We will email you once it has been processed; depending on your bank this can take 5 to 7 working days to appear.` : '';
+  const { html, text } = statusEmail({
+    title:'Order Cancelled', subtitle:`Order #${order.ref}`, preheader:`Order #${order.ref} has been cancelled`, name,
+    paragraphs:[`This is to confirm that your order #${order.ref} has been cancelled.`],
+    facts:[['Order number', `#${order.ref}`], ['Order total', inr(order.total)]],
+    boxes:[{ label:'Reason for cancellation', html:esc(reason) }, ...(refundDue ? [{ label:'Your refund', html:esc(refundNote) }] : [])],
+    items:order.items,
+    closing:'We are sorry for any inconvenience. If you would still like to order, you are always welcome to place a new order on our website.',
+    trackUrl:trackOrderUrl(siteUrl, order.ref), ref:`order #${order.ref}`,
+    textLines:[`This is to confirm that your order #${order.ref} has been cancelled.`, `Reason: ${reason}`, refundNote ? `\nRefund: ${refundNote}` : '', '', 'Items:', itemsText(order.items)]
   });
-  return { to, subject, text, html };
+  return { to, subject:`Order cancelled · #${order.ref}`, text, html };
 }
 
-function orderRefundedEmail({ order, note }){
+function orderRefundedEmail({ order, note, siteUrl = '' }){
   const to = order?.customer?.email;
-  const subject = `Refund processed · #${order.ref}`;
-  const text = `Hi ${order.customer?.name || 'there'},\n\nYour refund of ${inr(order.total)} for order #${order.ref} has been recorded.${note ? `\nReference/Note: ${note}` : ''}`;
-  const html = layout({
-    preheader:`Refund of ${inr(order.total)} processed for #${order.ref}`,
-    title:'Refund Processed',
-    subtitle:`Order #${order.ref}`,
-    bodyHtml:`
-      <p style="margin:0 0 12px;">Hi ${esc(order.customer?.name || 'there')},</p>
-      <p style="margin:0 0 12px;">A refund of <b>${esc(inr(order.total))}</b> for order #${esc(order.ref)} has been processed.</p>
-      ${note ? `<p style="margin:0;"><b>Reference:</b> ${esc(note)}</p>` : ''}`
+  const name = order.customer?.name || 'Customer';
+  const { html, text } = statusEmail({
+    title:'Refund Processed', subtitle:`Order #${order.ref}`, preheader:`Refund of ${inr(order.total)} processed for order #${order.ref}`, name,
+    paragraphs:[`We have processed a refund of ${inr(order.total)} for your order #${order.ref}. It will be credited to your original payment method; depending on your bank this can take 5 to 7 working days to reflect.`],
+    facts:[['Order number', `#${order.ref}`], ['Refund amount', inr(order.total)]],
+    boxes:note ? [{ label:'Reference', html:esc(note) }] : [],
+    closing:'Thank you for your patience and for giving TranzLife a try.',
+    trackUrl:trackOrderUrl(siteUrl, order.ref), ref:`order #${order.ref}`,
+    textLines:[`We have processed a refund of ${inr(order.total)} for your order #${order.ref}. It will be credited to your original payment method within 5 to 7 working days.`, note ? `Reference: ${note}` : '']
   });
-  return { to, subject, text, html };
+  return { to, subject:`Refund processed · #${order.ref}`, text, html };
 }
 
 // ---------- 6. Return / Replacement Updates ----------
+const kind = r => (r.type === 'replacement' ? 'Replacement' : 'Return');
 const RETURN_ACTION_COPY = {
-  requested: r => ({ title:`${r.type === 'replacement' ? 'Replacement' : 'Return'} Request Received`, lead:`We received your ${r.type} request (${r.reqRef}) for order #${r.orderRef}. Our team will review it shortly.` }),
-  approved: r => ({ title:`${r.type === 'replacement' ? 'Replacement' : 'Return'} Request Approved`, lead:`Your ${r.type} request (${r.reqRef}) has been approved.` }),
-  rejected: r => ({ title:`${r.type === 'replacement' ? 'Replacement' : 'Return'} Request Declined`, lead:`Your ${r.type} request (${r.reqRef}) could not be approved.` }),
-  replacement_shipped: r => ({ title:'Replacement Shipped', lead:`Your replacement for request ${r.reqRef} has been shipped!` }),
-  completed: r => ({ title:`${r.type === 'replacement' ? 'Replacement' : 'Return'} Completed`, lead:`Your ${r.type} request (${r.reqRef}) has been marked completed.` }),
-  refunded: r => ({ title:'Return Refund Issued', lead:`Your return refund of ${inr(r.refundAmount)} for ${r.reqRef} has been issued.` })
+  requested: r => ({ title:`${kind(r)} Request Received`, lead:`We have received your ${r.type} request ${r.reqRef} for order #${r.orderRef}. Our team will review it and update you within 1 to 2 working days.` }),
+  approved: r => ({ title:`${kind(r)} Request Approved`, lead:r.type === 'replacement' ? `Your replacement request ${r.reqRef} has been approved. We will dispatch the replacement shortly and send you the tracking details.` : `Your return request ${r.reqRef} has been approved. Please follow the instructions below to send the item back; your refund will be issued once we receive and check it.` }),
+  rejected: r => ({ title:`${kind(r)} Request Declined`, lead:`After reviewing your ${r.type} request ${r.reqRef}, we are unable to approve it. The reason is given below, and we are happy to help further if you reply to this email.` }),
+  replacement_shipped: r => ({ title:'Replacement Shipped', lead:`Your replacement for request ${r.reqRef} has been shipped. You can use the courier details below to follow it.` }),
+  completed: r => ({ title:`${kind(r)} Completed`, lead:`Your ${r.type} request ${r.reqRef} has now been completed. Thank you for your patience.` }),
+  refunded: r => ({ title:'Return Refund Issued', lead:`We have issued a refund of ${inr(r.refundAmount)} for your return request ${r.reqRef}. Depending on your bank it can take 5 to 7 working days to reflect in your account.` })
 };
 
-function returnUpdateEmail({ request, action }){
+function returnUpdateEmail({ request, action, siteUrl = '' }){
   const to = request?.customer?.email;
+  const name = request.customer?.name || 'Customer';
   const copy = (RETURN_ACTION_COPY[action] || RETURN_ACTION_COPY.requested)(request);
-  const extra = [
-    request.adminNote ? `Note: ${request.adminNote}` : '',
-    request.courier ? `Courier: ${request.courier}` : '',
-    request.trackingNo ? `Tracking: ${request.trackingNo}` : '',
-    request.refundRef ? `Refund Ref: ${request.refundRef}` : ''
-  ].filter(Boolean);
-  const subject = `${copy.title} · ${request.reqRef}`;
-  const text = `Hi ${request.customer?.name || 'there'},\n\n${copy.lead}${extra.length ? `\n\n${extra.join('\n')}` : ''}\n\nOrder: #${request.orderRef}`;
-  const html = layout({
-    preheader:`${copy.title} — ${request.reqRef}`,
-    title:copy.title,
-    subtitle:`${request.reqRef} · Order #${request.orderRef}`,
-    bodyHtml:`
-      <p style="margin:0 0 12px;">Hi ${esc(request.customer?.name || 'there')},</p>
-      <p style="margin:0 0 12px;">${esc(copy.lead)}</p>
-      ${extra.length ? `<div style="padding:12px 16px;background:#f4f2eb;border-radius:10px;border:1px solid #dfd9c5;">${extra.map(esc).join('<br>')}</div>` : ''}`
+  const boxes = [];
+  if (request.adminNote) boxes.push({ label:action === 'rejected' ? 'Reason' : 'Note from our team', html:esc(request.adminNote), tone:action === 'rejected' ? 'warn' : 'neutral' });
+  if (request.courier || request.trackingNo){
+    boxes.push({ label:'Shipment details', html:[
+      request.courier ? `<b>Courier:</b> ${esc(request.courier)}` : '',
+      request.trackingNo ? `<b>Tracking number:</b> <span style="font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:700;">${esc(request.trackingNo)}</span>` : ''
+    ].filter(Boolean).join('<br>') });
+  }
+  if (request.refundRef) boxes.push({ label:'Refund reference', html:esc(request.refundRef) });
+  const { html, text } = statusEmail({
+    title:copy.title, subtitle:`${request.reqRef} · Order #${request.orderRef}`, preheader:`${copy.title}: ${request.reqRef}`, name,
+    paragraphs:[copy.lead],
+    facts:[['Request', request.reqRef], ['Order number', `#${request.orderRef}`], ['Type', kind(request)]],
+    boxes,
+    trackUrl:trackOrderUrl(siteUrl, request.orderRef), ref:`request ${request.reqRef}`,
+    textLines:[copy.lead, '', `Request: ${request.reqRef}`, `Order number: #${request.orderRef}`,
+      request.adminNote ? `${action === 'rejected' ? 'Reason' : 'Note'}: ${request.adminNote}` : '',
+      request.courier ? `Courier: ${request.courier}` : '', request.trackingNo ? `Tracking number: ${request.trackingNo}` : '', request.refundRef ? `Refund reference: ${request.refundRef}` : '']
   });
-  return { to, subject, text, html };
+  return { to, subject:`${copy.title} · ${request.reqRef}`, text, html };
 }
 
 // ---------- 7. Support Tickets ----------
@@ -258,7 +345,7 @@ function supportReplyEmail({ ticket }){
     bodyHtml:`
       <p style="margin:0 0 12px;">Hi ${esc(ticket.customer?.name || 'there')},</p>
       <p style="margin:0 0 12px;">Here is an update on your request regarding <b>${esc(ticket.topicLabel || ticket.topic)}</b>:</p>
-      <div style="padding:14px 16px;background:#f4f2eb;border-left:4px solid #17321d;border-radius:6px;white-space:pre-line;">${esc(ticket.adminReply)}</div>`
+      <div style="padding:14px 16px;background:#e6eddf;border-left:4px solid #24502a;border-radius:6px;white-space:pre-line;">${esc(ticket.adminReply)}</div>`
   });
   return { to, subject, text, html };
 }
@@ -273,7 +360,7 @@ function supportAdminAlertEmail({ ticket, to }){
     bodyHtml:`
       <p style="margin:0 0 8px;"><b>Customer:</b> ${esc(ticket.customer?.name || '—')} (${esc(ticket.customer?.phone || '—')})</p>
       <p style="margin:0 0 12px;"><b>Topic:</b> ${esc(ticket.topicLabel || ticket.topic)}</p>
-      <div style="padding:12px 16px;background:#faf8f2;border:1px solid #ece8db;border-radius:10px;white-space:pre-line;">${esc(ticket.customerMessage)}</div>`
+      <div style="padding:12px 16px;background:#f4f8ef;border:1px solid #d9e4d0;border-radius:10px;white-space:pre-line;">${esc(ticket.customerMessage)}</div>`
   });
   return { to, subject, text, html, ...(ticket.customer?.email ? { replyTo:ticket.customer.email } : {}) };
 }
@@ -290,7 +377,7 @@ function enquiryReceiptEmail({ enquiry }){
     bodyHtml:`
       <p style="margin:0 0 12px;">Hi ${esc(enquiry.name)},</p>
       <p style="margin:0 0 12px;">Thank you for contacting us. We received your enquiry${enquiry.topic ? ` about <b>${esc(enquiry.topic)}</b>` : ''} and our team will get back to you shortly.</p>
-      <div style="padding:12px 16px;background:#faf8f2;border:1px solid #ece8db;border-radius:10px;white-space:pre-line;font-size:14px;color:#4f5b50;">${esc(enquiry.message)}</div>`
+      <div style="padding:12px 16px;background:#f4f8ef;border:1px solid #d9e4d0;border-radius:10px;white-space:pre-line;font-size:14px;color:#4c6648;">${esc(enquiry.message)}</div>`
   });
   return { to, subject, text, html };
 }
@@ -305,7 +392,7 @@ function enquiryAdminAlertEmail({ enquiry, to }){
     bodyHtml:`
       <p style="margin:0 0 8px;"><b>From:</b> ${esc(enquiry.name)} &lt;${esc(enquiry.email)}&gt;</p>
       ${enquiry.topic ? `<p style="margin:0 0 12px;"><b>Topic:</b> ${esc(enquiry.topic)}</p>` : ''}
-      <div style="padding:12px 16px;background:#faf8f2;border:1px solid #ece8db;border-radius:10px;white-space:pre-line;">${esc(enquiry.message)}</div>`
+      <div style="padding:12px 16px;background:#f4f8ef;border:1px solid #d9e4d0;border-radius:10px;white-space:pre-line;">${esc(enquiry.message)}</div>`
   });
   return { to, subject, text, html, replyTo:enquiry.email };
 }
@@ -318,7 +405,7 @@ function testSmtpEmail({ to, from, host }){
     preheader:'SMTP test succeeded',
     title:'SMTP Test Succeeded',
     subtitle:`Connected to ${host}`,
-    bodyHtml:`<p style="margin:0 0 10px;">Your TranzLife backend is successfully configured to send emails via SMTP.</p><p style="margin:0;font-size:13px;color:#626d63;"><b>Sender:</b> ${esc(from)}<br><b>Host:</b> ${esc(host)}</p>`
+    bodyHtml:`<p style="margin:0 0 10px;">Your TranzLife backend is successfully configured to send emails via SMTP.</p><p style="margin:0;font-size:13px;color:#4c6648;"><b>Sender:</b> ${esc(from)}<br><b>Host:</b> ${esc(host)}</p>`
   });
   return { to, subject, text, html };
 }
