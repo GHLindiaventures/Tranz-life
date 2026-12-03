@@ -1,4 +1,0 @@
-/* ---------- toast (the bag drawer was removed: buying happens on the separate online store) ---------- */
-.toast{position:fixed;z-index:95;left:50%;bottom:calc(26px + env(safe-area-inset-bottom,0px));transform:translate(-50%,calc(100% + 80px));visibility:hidden;padding:12px 20px;border-radius:999px;background:var(--cream);color:var(--on-cream);font-size:14px;font-weight:600;transition:transform .5s var(--ease);max-width:calc(100% - 32px)}
-.toast.show{transform:translate(-50%,0);visibility:visible}
-

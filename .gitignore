@@ -1,49 +1,11 @@
 # dependencies
 node_modules/
+frontend/node_modules/
+backend/node_modules/
 
 # build output
 dist/
 dist-single/
-
-# local environment (copy .env.example to .env)
-.env
-.env.local
-.env.*.local
-
-# Tulsi anonymous insights (customer data stays on the server, never in git)
-# (root folder only, so src/data stays tracked: server/insights.js writes data/insights.jsonl at the project root)
-/data/
-
-# tooling and OS noise
-scripts/_out/
-.playwright-mcp/
-.vite/
-coverage/
-*.log
-.DS_Store
-Thumbs.db
-.idea/
-.vscode/
-.claude/
-__pycache__/
-
-# raw hero video sources (28 MB); the web versions are in public/videos/hero
-scripts/source/videos/
-# temporary downloads and raw scan models
-*.crdownload
-meshy-model*.glb
-raw/
-reviva-rollon*.glb
-scratch/
-
-# client reference documents & assets
-brochures/
-new resource/
-
-# --- from mani-dev (backend/frontend/deployments) ---
-frontend/node_modules/
-backend/node_modules/
-
 frontend/dist/
 frontend/dist-single/
 
@@ -51,6 +13,9 @@ frontend/dist-single/
 backend/.data/
 
 # local environment (copy frontend/.env.example or backend/.env.example to .env)
+.env
+.env.local
+.env.*.local
 frontend/.env
 frontend/.env.local
 frontend/.env.*.local
@@ -59,8 +24,17 @@ backend/.env.local
 backend/.env.*.local
 
 # tooling, local backups and OS noise
+.vite/
 frontend/.vite/
+.playwright-mcp/
 .local-backup/
+coverage/
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+__pycache__/
 
 .vercel
 deployments/**/.vercel
