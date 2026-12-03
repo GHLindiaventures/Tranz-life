@@ -1,0 +1,84 @@
+// Starts the TranzLife API: `npm start`, or `npm run dev` to restart whenever a file changes.
+// Reads backend/.env, connects to the database, brings its tables up to date (and copies in the website's six
+// products the first time), then listens.
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createApp } from './app.js';
+import { ConfigError, loadSettings } from './config.js';
+import { connectDb } from './db/index.js';
+import { migrate } from './db/migrate.js';
+import { createMailer } from './lib/mailer.js';
+import { syncFirstOwner } from './modules/admin/admins.service.js';
+import { chooseCodeSender } from './modules/auth/otp.js';
+import { createRazorpay } from './modules/payments/razorpay.client.js';
+import { addBuiltInProducts } from './modules/products/products.service.js';
+
+async function start() {
+  const config = loadSettings();
+  const db = await connectDb({ url: config.databaseUrl, dir: config.localDbDir });
+  await migrate(db);
+  await addBuiltInProducts(db);
+  await syncFirstOwner(db, { email: config.adminEmail, password: config.adminPassword });
+  const razorpay = config.razorpay ? createRazorpay(config.razorpay) : null;
+  const mailer = createMailer({ smtp: config.smtp, log: console });
+  const codes = chooseCodeSender({ config, db, mailer, log: console });
+  const app = createApp({ db, config, razorpay, codes, mailer });
+
+  const server = app.listen(config.port, () => printSummary({ config, db, razorpay, codes, mailer }));
+  server.on('error', async err => {
+    console.error(err.code === 'EADDRINUSE'
+      ? `Port ${config.port} is already in use. Stop the existing server before starting a new one.`
+      : err);
+    mailer.close();
+    await db.close().catch(() => {});
+    process.exit(1);
+  });
+  const stop = () => server.close(async () => { mailer.close(); await db.close(); process.exit(0); });
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+}
+
+// one line per part, saying what is on and what to set to turn the rest on
+function printSummary({ config, db, razorpay, codes, mailer }) {
+  const say = line => console.log(`  ${line}`);
+  const hasWeb = existsSync(fileURLToPath(new URL('../../frontend/dist/index.html', import.meta.url)));
+  if (hasWeb) {
+    console.log(`TranzLife Website & API running on http://localhost:${config.port}/`);
+    say(`Website: http://localhost:${config.port}/`);
+  } else {
+    console.log(`TranzLife API on http://localhost:${config.port}/api`);
+  }
+  say(db.kind === 'postgres' ? 'Database: PostgreSQL (DATABASE_URL)' : `Database: local PostgreSQL in ${config.localDbDir}`);
+  if (codes?.name === 'twilio') {
+    const emailVia = codes.viaEmail === 'smtp' ? ' and by email (SMTP)' : codes.email ? ' and by email' : ' (email login off: configure SMTP_* or TWILIO_VERIFY_EMAIL)';
+    say(`Customer login: codes by SMS${emailVia} through Twilio Verify`);
+  }
+  else if (codes?.name === 'smtp') say(`Customer login: codes by email through SMTP (${mailer.from})`);
+  else if (codes?.name === 'test') say(`Customer login: TEST MODE${codes.viaEmail === 'smtp' ? ' (SMS test code + real SMTP email)' : ' (codes show on the login screen; never use this on the live shop)'}.`);
+  else say('Customer login: off. Set TWILIO_* / SMTP_* or OTP_TEST_MODE=true in backend/.env.');
+  if (mailer?.isReady) say(`Email (SMTP): ${mailer.from} via ${mailer.host}:${mailer.port}${mailer.notifyTo ? ` (alerts -> ${mailer.notifyTo})` : ''}`);
+  else say('Email (SMTP): off. Set SMTP_HOST, SMTP_USER and SMTP_PASS in backend/.env.');
+  if (razorpay) say(`Payments: Razorpay ${razorpay.mode === 'live' ? 'LIVE (real money)' : 'test mode (no real money)'}${razorpay.webhooks ? '' : '. Set RAZORPAY_WEBHOOK_SECRET so payments confirm even when the customer closes the page'}`);
+  else say('Payments: Razorpay off. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
+  say('Default card: 4111 1111 1111 1111, any future expiry, CVV 123 always pays (no money moves). Remove before going live.');
+  if (config.merchant.upiId) say(`Fallback QR code pays ${config.merchant.upiId}; customers send the UTR, you confirm it on the admin page`);
+  if (!config.merchant.upiId && !razorpay) say('NOT TAKING ORDERS: set the Razorpay keys and/or MERCHANT_UPI_ID.');
+  const adminUrl = hasWeb ? `http://localhost:${config.port}/admin (origin: http://localhost:${config.port}/api/admin)` : `http://localhost:${config.port}/api/admin`;
+  if (!config.adminPassword) say(`Admin panel: ${adminUrl} (staff sign in with their own accounts; to create the first owner, set ADMIN_PASSWORD)`);
+  else say(`Admin panel: ${adminUrl}, first owner: ${config.adminEmail === 'owner' ? 'the password alone' : config.adminEmail}${config.adminPassword.length < 12 ? ' (warning: use a password of at least 12 characters)' : ''}`);
+}
+
+// what to do about the usual reasons the database cannot be reached
+const DATABASE_HELP = {
+  ECONNREFUSED: 'Nothing answers at the address in DATABASE_URL. Is PostgreSQL running? (Windows: Services → postgresql-x64-…)',
+  ENOTFOUND: 'The server name in DATABASE_URL was not found. Check the address after the @.',
+  '28P01': 'PostgreSQL refused the user name or password in DATABASE_URL. If the password has @ # / : ? or %, write them as %40 %23 %2F %3A %3F %25.',
+  '3D000': 'The database named at the end of DATABASE_URL does not exist. Create it in pgAdmin (Databases → Create → Database).'
+};
+
+start().catch(err => {
+  if (err instanceof ConfigError) console.error(err.message);
+  else if (DATABASE_HELP[err.code]) console.error(`Could not connect to the database: ${err.message}\n  ${DATABASE_HELP[err.code]}`);
+  else console.error(err);
+  process.exit(1);
+});

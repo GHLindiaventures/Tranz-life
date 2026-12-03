@@ -16,7 +16,10 @@
     "insights": "node --env-file-if-exists=.env scripts/insights-report.mjs",
     "test:real": "node --env-file-if-exists=.env scripts/understand-eval.mjs --set real && node --env-file-if-exists=.env scripts/understand-eval.mjs --set real2",
     "optimize:glb": "node scripts/optimize-glb.mjs",
-    "verify:glb": "node scripts/verify-models.mjs"
+    "verify:glb": "node scripts/verify-models.mjs",
+    "backend": "npm --prefix backend run dev",
+    "backend:install": "npm --prefix backend install",
+    "backend:test": "npm --prefix backend test"
   },
   "dependencies": {
     "@google/genai": "^3.3.0",

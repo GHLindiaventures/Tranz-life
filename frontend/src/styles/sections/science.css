@@ -1,0 +1,447 @@
+/* =========================================================
+   SCIENCE SECTION — Clean Editorial Botanical Showcase
+   ========================================================= */
+
+/* ---- Section Background ---- */
+.sci-bg {
+  background: var(--ground-2);
+  position: relative;
+}
+
+/* ---- Main 2-Col Grid ---- */
+.sci {
+  display: grid;
+  grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+  gap: clamp(32px, 5vw, 68px);
+  align-items: start;
+}
+
+/* ---- Left Column: Intro ---- */
+.sci-intro {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- Eyebrow Row ---- */
+.sci-eyebrow-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sci-lab-tag {
+  font-family: var(--f-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+  color: var(--sage);
+  background: rgba(111, 158, 76, .1);
+  border: 1px solid rgba(111, 158, 76, .2);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+/* ---- Herb Selector Chips ---- */
+.herbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 28px;
+}
+
+.herbs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, .55);
+  font-family: var(--f-body);
+  font-weight: 700;
+  font-stretch: 85%;
+  font-size: 13.5px;
+  color: var(--ink);
+  cursor: pointer;
+  transition: all .25s var(--ease);
+}
+
+.herb-chip-num {
+  font-family: var(--f-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--faint);
+  letter-spacing: .02em;
+}
+
+.herbs button:hover {
+  background: rgba(255, 255, 255, .95);
+  border-color: var(--sage);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(31, 70, 35, .08);
+}
+
+.herbs button.on {
+  background: var(--cream);
+  color: var(--on-cream);
+  border-color: var(--cream);
+  box-shadow: 0 4px 14px rgba(36, 80, 42, .24);
+}
+
+.herbs button.on .herb-chip-num {
+  color: rgba(244, 248, 239, .7);
+}
+
+/* ---- Quality Standards Bar (Left Column Footer) ---- */
+.sci-standards {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 36px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.sci-standard-item b {
+  display: block;
+  font-family: var(--f-mono);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--sage);
+  letter-spacing: .02em;
+}
+
+.sci-standard-item small {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--faint);
+  margin-top: 2px;
+  letter-spacing: .02em;
+}
+
+.sci-standard-div {
+  width: 1px;
+  height: 26px;
+  background: var(--line);
+}
+
+/* =========================================================
+   RIGHT COLUMN: BOTANICAL SPECIMEN SHOWCASE WITH THE IMAGE
+   ========================================================= */
+.sci-art {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- Specimen Header ---- */
+.sci-specimen-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sci-specimen-badge {
+  display: block;
+  font-family: var(--f-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .16em;
+  color: var(--sage);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.sci-herb-title {
+  font-family: var(--f-display);
+  font-size: clamp(2rem, 3.2vw, 2.7rem);
+  font-weight: 700;
+  font-stretch: 66%;
+  text-transform: uppercase;
+  line-height: 1.05;
+  color: var(--ink);
+  margin: 0;
+}
+
+.sci-herb-latin {
+  font-family: var(--f-hand);
+  font-size: 24px;
+  color: var(--sage);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* ---- Botanical Image Stage with 3D Tilt & Halo ---- */
+.sci-stage {
+  position: relative;
+  width: 100%;
+  height: 480px;
+  max-height: 56vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 900px;
+  cursor: grab;
+  margin: 10px 0 4px;
+}
+
+.sci-stage:active {
+  cursor: grabbing;
+}
+
+/* Soft ambient colour halo behind the botanical */
+.sci-herb-halo {
+  position: absolute;
+  width: 65%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(140, 184, 106, .14) 0%, transparent 68%);
+  pointer-events: none;
+  transition: background .6s, transform .3s ease;
+}
+
+/* The actual ingredient image — balanced size for high-detail prominence while preserving clearance */
+.sci-herb-photo {
+  position: relative;
+  max-width: 78%;
+  max-height: 78%;
+  object-fit: contain;
+  filter: drop-shadow(0 22px 38px rgba(28, 48, 20, .16));
+  transition: opacity .35s, filter .3s ease;
+  will-change: transform, filter;
+  z-index: 2;
+}
+
+.sci-herb-photo.entering {
+  opacity: 0;
+  transform: scale(.92) translateY(10px);
+}
+
+/* =========================================================
+   INTERACTIVE CALLOUT CARDS BESIDE THE INGREDIENT
+   ========================================================= */
+/* =========================================================
+   DECORATIVE BOTANICAL ARROW OVERLAY
+   (Curved hand-drawn arrows coming from near ingredient to name —
+    NEVER touching or overlapping product image)
+   ========================================================= */
+.sci-arrow-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.sci-arrow-path {
+  fill: none;
+  stroke: var(--forest);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke-width .24s var(--ease), stroke .24s var(--ease), filter .24s var(--ease);
+}
+
+.sci-arrow-path.highlighted {
+  stroke: #0a260e;
+  stroke-width: 3.2;
+  filter: drop-shadow(0 2px 8px rgba(18, 56, 23, .45));
+}
+
+@media (max-width: 640px) {
+  .sci-arrow-overlay {
+    display: none;
+  }
+}
+
+/* =========================================================
+   HANDWRITTEN BOTANICAL STYLING NOTES
+   (Clean calligraphy in deep ink — transparent, no boxes, no glowing dots, no dullness)
+   ========================================================= */
+.herb-callouts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.herb-callout-note {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 2px 4px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  cursor: pointer;
+  transition: transform .28s var(--ease);
+  user-select: none;
+  overflow: visible;
+}
+
+.herb-callout-note.note-cmp {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.herb-callout-note:hover,
+.herb-callout-note.active-focus {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  transform: translateY(-2px) scale(1.04) !important;
+}
+
+.herb-callout-note .herb-fact-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #123817;
+}
+
+.herb-callout-note .herb-fact-head svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  color: #123817;
+  opacity: 1;
+}
+
+.herb-callout-note .herb-fact-label {
+  display: block;
+  font-family: var(--f-hand);
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--forest);
+  line-height: 1.1;
+  letter-spacing: .01em;
+  opacity: .92;
+}
+
+.herb-callout-note .herb-fact-val {
+  display: block;
+  font-family: var(--f-hand);
+  font-size: 27px;
+  font-weight: 500;
+  color: var(--forest);
+  margin-top: 2px;
+  line-height: 1.1;
+  white-space: nowrap;
+  opacity: .96;
+}
+
+/* Positioning in open whitespace — GENEROUS BREATHING ROOM FROM INGREDIENT PHOTO */
+/* Note 1: Part used — Upper-left whitespace */
+.herb-callout-note.note-part {
+  top: 6%;
+  left: 8px;
+}
+
+/* Note 2: Key compound — Upper-right whitespace (moved to topside so longer names like Ascorbic acid never overlap arrows) */
+.herb-callout-note.note-cmp {
+  top: 22%;
+  right: 12px;
+}
+
+/* Note 3: Standardized in — Lower-left whitespace */
+.herb-callout-note.note-found {
+  bottom: 6%;
+  left: 8px;
+}
+
+/* ---- Botanical Phytotherapy Dossier (Centered Description & Context) ---- */
+.sci-specimen-dossier {
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: 100%;
+}
+
+.sci-herb-desc {
+  color: var(--ink);
+  opacity: .88;
+  font-size: 15.5px;
+  line-height: 1.65;
+  margin: 0;
+  width: 100%;
+  max-width: 100%;
+  text-align: center;
+}
+
+/* =========================================================
+   RESPONSIVE
+   ========================================================= */
+@media (max-width: 980px) {
+  .sci {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 36px;
+  }
+  .sci-art {
+    justify-self: center;
+    max-width: 540px;
+    width: 100%;
+  }
+  .sci-stage {
+    height: 380px;
+  }
+}
+
+@media (max-width: 680px) {
+  .sci-arrow-overlay,
+  .sci-hand-note {
+    display: none;
+  }
+  .sci-stage {
+    height: auto;
+    min-height: 320px;
+    flex-direction: column;
+    padding-bottom: 16px;
+  }
+  .herb-callouts {
+    position: relative;
+    inset: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+    justify-content: center;
+  }
+  .herb-callout-note.note-part,
+  .herb-callout-note.note-cmp,
+  .herb-callout-note.note-found {
+    position: relative;
+    top: auto;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    flex: 1 1 calc(50% - 8px);
+    min-width: 140px;
+    align-items: flex-start;
+    text-align: left;
+  }
+  .sci-specimen-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .sci-standards {
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+}
