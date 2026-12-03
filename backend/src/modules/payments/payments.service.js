@@ -6,7 +6,7 @@
 import { badRequest, conflict, HttpError } from '../../lib/errors.js';
 import { toPaise } from '../../lib/shared.js';
 import * as repo from '../orders/orders.repo.js';
-import { takeStockForOrder } from '../products/stock.repo.js';
+import { shortText, takeStockForOrder } from '../products/stock.repo.js';
 
 const PAYMENT_ID = /^pay_[A-Za-z0-9]{6,40}$/;
 const CHECK_EVERY_MS = 8000; // ask Razorpay about one order at most this often
@@ -29,6 +29,22 @@ function createPaymentService({ db, razorpay, log = console }){
         log.warn(`[razorpay] ${order.ref} was already paid, and payment ${p.id} paid ₹${order.total} again. Refund it from the Razorpay dashboard.`);
         return true;
       }
+      if (status === 'cancelled' && order.expiredAt && !order.paidAt){
+        // the checkout expired, but the customer paid after all (e.g. a slow UPI app): the order goes ahead when the
+        // stock is still there, otherwise it stays cancelled and its refund is due
+        const taken = await takeStockForOrder(t, order.ref);
+        await repo.markPaid(t, order.ref);
+        await repo.addEvent(t, order.ref, 'paid', { via:'razorpay', paymentId:p.id, source, late:true, ...(p.method ? { method:p.method } : {}) });
+        if (taken.ok){
+          log.info(`[razorpay] ${order.ref}: paid after its checkout expired. Stock was still there, so the order goes ahead.`);
+          return true;
+        }
+        const reason = `Out of stock: ${shortText(taken.short)}`;
+        await repo.markCancelled(t, order.ref, reason);
+        await repo.addEvent(t, order.ref, 'cancelled', { reason, refundDue:true, by:'Shop' });
+        log.warn(`[razorpay] ${order.ref}: paid ₹${order.total} (${p.id}) after its checkout expired, but ${shortText(taken.short)}. Refund it from the Razorpay dashboard, then record it on the admin page.`);
+        return true;
+      }
       if (status === 'cancelled'){
         await repo.markPaidAfterCancel(t, order.ref);
         await repo.addEvent(t, order.ref, 'paid_after_cancel', { paymentId:p.id });
@@ -37,7 +53,17 @@ function createPaymentService({ db, razorpay, log = console }){
       }
       if (status === 'verifying') log.warn(`[razorpay] ${order.ref}: paid by Razorpay after UTR ${order.utr} was sent. Check whether the customer paid twice.`);
       await repo.markPaid(t, order.ref);
-      await takeStockForOrder(t, order.ref);
+      const taken = await takeStockForOrder(t, order.ref);
+      if (!taken.ok){
+        // the money is in, but the units are gone (the order waited too long and others bought them): it is cancelled
+        // and shows under Refunds due. Stock is untouched, so it never goes below 0.
+        const reason = `Out of stock: ${shortText(taken.short)}`;
+        await repo.addEvent(t, order.ref, 'paid', { via:'razorpay', paymentId:p.id, source, ...(p.method ? { method:p.method } : {}) });
+        await repo.markCancelled(t, order.ref, reason);
+        await repo.addEvent(t, order.ref, 'cancelled', { reason, refundDue:true, by:'Shop' });
+        log.warn(`[razorpay] ${order.ref}: paid ₹${order.total} (${p.id}) but ${shortText(taken.short)}. Cancelled; refund it from the Razorpay dashboard, then record it on the admin page.`);
+        return true;
+      }
       await repo.addEvent(t, order.ref, 'paid', {
         via:'razorpay',
         paymentId:p.id,

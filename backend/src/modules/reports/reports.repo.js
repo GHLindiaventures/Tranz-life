@@ -69,7 +69,8 @@ async function pipelineBetween(db, from, to){
             count(*) FILTER (WHERE status = 'paid' AND delivery_step IN ('shipped', 'out_for_delivery')) AS shipped,
             count(*) FILTER (WHERE status = 'paid' AND delivery_step = 'delivered') AS delivered,
             count(*) FILTER (WHERE status = 'rejected') AS rejected,
-            count(*) FILTER (WHERE status = 'cancelled') AS cancelled
+            count(*) FILTER (WHERE status = 'cancelled' AND (expired_at IS NULL OR paid_at IS NOT NULL)) AS cancelled,
+            count(*) FILTER (WHERE status = 'cancelled' AND expired_at IS NOT NULL AND paid_at IS NULL) AS abandoned
      FROM orders WHERE created_at >= $1 AND created_at < $2`, [from, to]);
   return Object.fromEntries(Object.entries(row).map(([k, v]) => [k, Number(v)]));
 }
@@ -123,20 +124,33 @@ async function topCustomersBetween(db, from, to, limit = 8){
   return rows.map(r => ({ id:r.customer_id, name:r.name, phone:r.phone, orders:Number(r.orders), spent:Number(r.spent) }));
 }
 
-// how paid orders were paid: the method Razorpay reported, or "upi_qr" (TranzLife's own QR code, with a UTR)
+// how paid orders were paid, grouped into the two checkout payment types: 'upi' and 'card'
 async function paymentMixBetween(db, from, to){
   const rows = await db.query(
-    `SELECT coalesce((SELECT method FROM payments p WHERE p.order_id = o.id ORDER BY created_at LIMIT 1), 'upi_qr') AS method,
+    `SELECT CASE
+       WHEN coalesce(
+         (SELECT p.method FROM payments p WHERE p.order_id = o.id ORDER BY p.created_at LIMIT 1),
+         (SELECT e.detail->>'method' FROM order_events e WHERE e.order_id = o.id AND e.type IN ('paid', 'utr_confirmed') ORDER BY e.id DESC LIMIT 1),
+         'upi'
+       ) = 'card' THEN 'card'
+       ELSE 'upi'
+     END AS method,
        count(*) AS orders, sum(total) AS revenue
      FROM orders o WHERE status = 'paid' AND created_at >= $1 AND created_at < $2 GROUP BY 1 ORDER BY orders DESC`, [from, to]);
   return rows.map(r => ({ method:r.method, orders:Number(r.orders), revenue:Number(r.revenue) }));
 }
 
-// refunds recorded in a span (cancelled orders that had been paid)
+// refunds recorded in a span: cancelled paid orders (`cancelled`) and returns (`returns`). amount is both together.
 async function refundsBetween(db, from, to){
   const row = await db.one(
-    'SELECT count(*) AS n, coalesce(sum(total), 0) AS amount FROM orders WHERE refunded_at >= $1 AND refunded_at < $2', [from, to]);
-  return { count:Number(row.n), amount:Number(row.amount) };
+    `SELECT
+       (SELECT count(*) FROM orders WHERE refunded_at >= $1 AND refunded_at < $2) AS cancelled_n,
+       (SELECT coalesce(sum(total), 0) FROM orders WHERE refunded_at >= $1 AND refunded_at < $2) AS cancelled_amount,
+       (SELECT count(*) FROM return_requests WHERE type = 'return' AND refunded_at >= $1 AND refunded_at < $2) AS returns_n,
+       (SELECT coalesce(sum(refund_amount), 0) FROM return_requests WHERE type = 'return' AND refunded_at >= $1 AND refunded_at < $2) AS returns_amount`,
+    [from, to]);
+  const cancelled = Number(row.cancelled_amount), returns = Number(row.returns_amount);
+  return { count:Number(row.cancelled_n) + Number(row.returns_n), amount:cancelled + returns, cancelled, returns };
 }
 
 export {

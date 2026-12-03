@@ -113,6 +113,8 @@ function createApp({ db, config, razorpay = null, codes = null, log = console })
   }
 
   app.use(errorHandler(log));
+  // background work server.js runs on a timer (not part of any request)
+  app.locals.jobs = { expireUnpaid: orders.expireUnpaid };
   return app;
 }
 

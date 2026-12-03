@@ -15,36 +15,36 @@ function setStatus(id, status, done, { className = 'btn small' } = {}){
   }, status === 'handled' ? 'Mark handled' : status === 'spam' ? 'Mark spam' : 'Reopen');
 }
 
-const dot = () => h('span', { class:'ticket-dot', 'aria-hidden':'true' }, '·');
-
 function card(e, refresh){
   const [label, tone] = STATUS[e.status] || [e.status, ''];
   const subject = `Re: ${e.topic || 'Your message to TranzLife'}`;
   const gmailBody = e.message ? `\n\n---\n${e.message}` : '';
   const mailHref = e.email ? `mailto:${encodeURIComponent(e.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(gmailBody)}` : '';
 
-  return h('article', { class:`card ticket-card${e.status === 'new' ? ' is-open' : e.status === 'spam' ? ' is-spam' : ''}` },
-    h('header', { class:'ticket-head' },
-      h('div', { class:'ticket-title-row' },
-        h('strong', { class:'ticket-topic' }, e.topic || 'General enquiry')),
-      h('div', { class:'ticket-status-wrap' },
+  return h('article', { class:`card q-card${e.status === 'new' ? ' is-open' : e.status === 'spam' ? ' is-muted' : ''}` },
+    h('header', { class:'q-head' },
+      h('div', { class:'q-head-l' },
+        h('strong', { class:'q-title' }, e.topic || 'General enquiry')),
+      h('div', { class:'q-head-r' },
         badge(label, tone),
         h('span', { class:'faint small', title:dateTime(e.createdAt) }, ago(e.createdAt)))),
 
-    h('div', { class:'ticket-context' },
-      h('b', {}, e.name),
-      dot(),
-      e.email ? h('a', { class:'link', href:mailHref }, e.email) : h('span', {}, 'No email provided'),
-      e.handledAt ? [dot(), h('span', { class:'faint' }, `${e.status === 'spam' ? 'Marked spam' : 'Handled'} by ${e.handledBy || 'staff'} · ${dateTime(e.handledAt)}`)] : null),
+    h('div', { class:'q-grid' },
+      h('div', { class:'q-body' },
+        e.message ? h('p', { class:'q-msg' }, e.message) : h('p', { class:'faint small' }, 'No message body.'),
+        e.handledAt ? h('p', { class:'q-item-line' }, `${e.status === 'spam' ? 'Marked spam' : 'Handled'} by ${e.handledBy || 'staff'} · ${dateTime(e.handledAt)}`) : null),
+      h('div', { class:'q-meta' },
+        h('div', { class:'q-kv' },
+          h('small', {}, 'From'),
+          h('div', { class:'q-kv-line' }, h('b', {}, e.name)),
+          e.email ? h('a', { class:'q-kv-sub', href:mailHref }, e.email) : h('span', { class:'q-kv-sub' }, 'No email provided')))),
 
-    e.message ? h('p', { class:'ticket-msg' }, e.message) : null,
-
-    h('footer', { class:'ticket-foot' },
-      h('div', { class:'ticket-foot-main' },
+    h('footer', { class:'q-foot' },
+      h('div', { class:'q-acts' },
         e.email && e.status !== 'spam' ? h('a', { class:`btn small${e.status === 'new' ? ' primary' : ''}`, href:mailHref }, 'Reply ↗') : null,
         e.status !== 'handled' ? setStatus(e.id, 'handled', refresh) : null,
         e.status !== 'new' ? setStatus(e.id, 'new', refresh) : null),
-      h('div', { class:'ticket-foot-links' },
+      h('div', { class:'q-acts' },
         e.status !== 'spam' ? setStatus(e.id, 'spam', refresh, { className:'btn small ghost subtle-danger' }) : null)));
 }
 

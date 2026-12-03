@@ -30,7 +30,17 @@ async function start() {
     await db.close().catch(() => {});
     process.exit(1);
   });
-  const stop = () => server.close(async () => { await db.close(); process.exit(0); });
+  // every minute: unpaid checkouts older than 30 minutes end, so they stop holding stock (orders.service.js expireUnpaid)
+  let expiring = false;
+  const expireTimer = setInterval(async () => {
+    if (expiring) return;
+    expiring = true;
+    try { await app.locals.jobs.expireUnpaid(); }
+    catch (err) { console.error('[orders] expiring unpaid checkouts failed:', err.message); }
+    finally { expiring = false; }
+  }, 60e3);
+  expireTimer.unref();
+  const stop = () => { clearInterval(expireTimer); server.close(async () => { await db.close(); process.exit(0); }); };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }

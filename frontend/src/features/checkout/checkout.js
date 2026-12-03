@@ -69,6 +69,8 @@ const utrText = u => String(u ?? '').replace(/(\d{4})(?=\d)/g, '$1 ');
 let gw = null, box = null;
 // upiView: 'qr' (computer: Razorpay's QR code) | 'apps' (phone: UPI app buttons) | 'company' (TranzLife's own QR)
 let lines = [], customer = null, order = null, view = 'details', method = 'upi', upiView = 'qr', temporaryCart = false;
+// the last order this checkout made that is not paid yet: the next order replaces it (the server ends it first)
+let unpaidRef = null;
 let accountStrip = null; // login offer / saved addresses at the top of the details step (checkout-account.js)
 let busy = false, payRun = 0, poll = 0, pollCheck = null, simClose = null, payCancel = null, lastFocus = null;
 let qrPay = null, qrTimer = 0, reorderTimer = 0, reorderRun = 0;
@@ -290,7 +292,7 @@ async function submitDetails(e){
   if (errors){ showErr('Please check the highlighted details.'); $(`#co-${Object.keys(errors)[0]}`, box).focus(); return; }
   customer = checked.customer; showErr('');
   setBusy('Creating your order…');
-  try { order = await gw.createOrder({ lines, customer }); }
+  try { order = await gw.createOrder({ lines, customer, replaces:unpaidRef }); unpaidRef = order.ref; }
   catch(err){ setBusy(''); showErr(err.message); return; }
   setBusy('');
   renderSummary(order); fillPayment(order);
@@ -330,7 +332,7 @@ function queueReorder(){
   const run = ++reorderRun;
   reorderTimer = setTimeout(async () => {
     let o;
-    try { o = await gw.createOrder({ lines, customer }); }
+    try { o = await gw.createOrder({ lines, customer, replaces:unpaidRef }); unpaidRef = o.ref; }
     catch(err){
       if (run !== reorderRun) return;
       box.classList.remove('co-reordering');
@@ -539,6 +541,7 @@ function ask(req){
 // ---------- step 3: submitted / confirmed ----------
 // st: { status:'paid'|'processing'|'verifying', utr, paymentId, via:'upi'|'card', paidWith }
 function placed(st){
+  unpaidRef = null; // paid (or sent for checking): nothing left to replace
   order.placedAt ||= new Date().toISOString();
   recordOrder({ ...order, method:st.via, utr:st.utr, paymentId:st.paymentId, brand:st.brand, last4:st.last4 }, st.status);
   renderDone(st); setView('done');

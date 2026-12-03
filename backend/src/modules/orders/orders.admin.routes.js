@@ -24,7 +24,7 @@ function ordersAdminRoutes({ orderAdmin }){
   r.get('/orders/export', requireOwner, async (req, res) => sendCsv(res, 'orders', await orderAdmin.exportCsv(req.query)));
   r.get('/orders/:ref', async (req, res) => res.json(await orderAdmin.detail(req.params.ref)));
 
-  r.post('/orders/:ref/confirm', async (req, res) => res.json(await orderAdmin.confirmPayment(req.params.ref, req.body.utr, req.admin)));
+  r.post('/orders/:ref/confirm', async (req, res) => res.json(await orderAdmin.confirmPayment(req.params.ref, req.body, req.admin)));
   r.post('/orders/:ref/reject', async (req, res) => res.json(await orderAdmin.rejectPayment(req.params.ref, req.body.reason, req.admin)));
   r.post('/orders/:ref/delivery', async (req, res) => res.json(await orderAdmin.moveDelivery(req.params.ref, String(req.body.step ?? ''), req.admin)));
   r.post('/orders/:ref/ship', async (req, res) => res.json(await orderAdmin.ship(req.params.ref, req.body, req.admin)));

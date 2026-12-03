@@ -67,8 +67,7 @@ function renderForm(o, expanded, canCancel){
     </form>`;
 }
 
-function renderHelpSection(o){
-  if (o.ref !== stateRef){ stateRef = o.ref; panelOpen = false; formOpen = false; }
+function helpViewModel(o){
   const tickets = o.supportTickets || [];
   const hasList = tickets.length > 0;
   const latest = tickets[0] || null;
@@ -77,39 +76,89 @@ function renderHelpSection(o){
   const intro = hasList
     ? 'Track replies from TranzLife Care or raise a new help request for this order.'
     : 'Ask our team about delivery, missing items, payment, or documents for this order.';
+  return { tickets, hasList, latest, showForm, intro };
+}
 
+function renderHelpBarHtml({ tickets, hasList, latest }){
+  if (!hasList){
+    return `<div class="ac-help-top">
+      <div class="ac-help-summary">
+        <span class="ac-help-title">${HELP_SVG} <b>Need help with this order?</b></span>
+        <span class="ac-help-meta">Ask about delivery, missing items, payment or documents.</span>
+      </div>
+      <div class="ac-help-btns">
+        <button class="ac-btn ghost sm ac-btn-outline-green" type="button" data-help-open>Contact us</button>
+      </div>
+    </div>`;
+  }
   return `
-    <div class="ac-help ac-help-order${hasList ? ' has-tickets' : ''}" data-help-box>
-      ${hasList ? `
-        <div class="ac-help-summary">
-          <span class="ac-help-title">${HELP_SVG} <b>Need help with this order?</b></span>
-          ${statusPill(latest.status)}
-          <span class="ac-help-meta">${esc(latest.ticketRef || latest.id)} · ${latest.adminReply ? 'Reply received' : `${tickets.length} request${tickets.length > 1 ? 's' : ''}`}</span>
-        </div>
-        <div class="ac-help-btns">
-          <button class="ac-btn ghost sm" type="button" data-help-view>View ${tickets.length === 1 ? 'request' : `${tickets.length} requests`}</button>
-          <button class="ac-btn ghost sm ac-btn-outline-green" type="button" data-help-open>New request</button>
-        </div>`
-      : `<span>Need help with this order? <button class="ac-link" type="button" data-help-open>Contact us</button></span>`}
+    <div class="ac-help-top">
+      <div class="ac-help-summary">
+        <span class="ac-help-title">${HELP_SVG} <b>Need help with this order?</b></span>
+        ${statusPill(latest.status)}
+        <span class="ac-help-meta">${esc(latest.ticketRef || latest.id)} · ${tickets.length === 1 ? esc(latest.topicLabel || latest.topic) : `${tickets.length} requests`}</span>
+      </div>
+      <div class="ac-help-btns">
+        <button class="ac-btn ghost sm" type="button" data-help-view>View ${tickets.length === 1 ? 'request' : `${tickets.length} requests`}</button>
+        <button class="ac-btn ghost sm ac-btn-outline-green" type="button" data-help-open>New request</button>
+      </div>
+    </div>
+    <div class="ac-help-preview">
+      <p class="ac-help-q"><b>You:</b> ${esc(latest.customerMessage)}</p>
+      ${latest.adminReply ? `
+        <div class="ac-sup-reply">
+          <div class="ac-sup-reply-head">
+            <b>TranzLife Care</b>
+            ${latest.repliedAt ? `<small>${esc(dayDateTime(latest.repliedAt))}</small>` : ''}
+          </div>
+          <p>${esc(latest.adminReply)}</p>
+        </div>` : '<p class="ac-ret-meta">Waiting for our team to review and reply.</p>'}
+    </div>`;
+}
+
+function renderHelpDialogBodyHtml(o, { tickets, hasList, showForm }){
+  return `
+    ${hasList ? `<div class="ac-dialog-bar" data-help-new-bar${showForm ? ' hidden' : ''}>
+      <button class="ac-btn ghost sm ac-btn-outline-green" type="button" data-help-open>+ New help request</button>
+    </div>` : ''}
+    ${renderForm(o, showForm, hasList)}
+    ${hasList ? `<div class="ac-ret-list">${tickets.map(ticketCard).join('')}</div>` : ''}`;
+}
+
+function renderHelpSection(o){
+  if (o.ref !== stateRef){ stateRef = o.ref; panelOpen = false; formOpen = false; }
+  const vm = helpViewModel(o);
+  return `
+    <section class="ac-card ac-help-order${vm.hasList ? ' has-tickets' : ''}" data-help-box>
+      <div class="ac-help-bar" data-help-bar>${renderHelpBarHtml(vm)}</div>
       <dialog class="ac-dialog" data-help-dialog aria-labelledby="ac-help-dlg-title-${esc(o.ref)}">
         <div class="ac-dialog-card">
           <header class="ac-dialog-head">
             <div>
               <h2 class="ac-card-title ac-icon-head" id="ac-help-dlg-title-${esc(o.ref)}">${HELP_SVG} Order help · ${esc(o.ref)}</h2>
-              <p class="ac-rev-intro">${esc(intro)}</p>
+              <p class="ac-rev-intro" data-help-dialog-intro>${esc(vm.intro)}</p>
             </div>
             <button class="ac-dialog-close" type="button" data-help-close aria-label="Close">×</button>
           </header>
-          <div class="ac-dialog-body">
-            ${hasList ? `<div class="ac-dialog-bar" data-help-new-bar${showForm ? ' hidden' : ''}>
-              <button class="ac-btn ghost sm ac-btn-outline-green" type="button" data-help-open>+ New help request</button>
-            </div>` : ''}
-            ${renderForm(o, showForm, hasList)}
-            ${hasList ? `<div class="ac-ret-list">${tickets.map(ticketCard).join('')}</div>` : ''}
+          <div class="ac-dialog-body" data-help-dialog-body>
+            ${renderHelpDialogBodyHtml(o, vm)}
           </div>
         </div>
       </dialog>
-    </div>`;
+    </section>`;
+}
+
+function updateHelpSection(main, o){
+  const box = $('[data-help-box]', main);
+  if (!box) return;
+  const vm = helpViewModel(o);
+  box.classList.toggle('has-tickets', vm.hasList);
+  const bar = $('[data-help-bar]', box);
+  const introEl = $('[data-help-dialog-intro]', box);
+  const bodyEl = $('[data-help-dialog-body]', box);
+  if (bar) bar.innerHTML = renderHelpBarHtml(vm);
+  if (introEl) introEl.textContent = vm.intro;
+  if (bodyEl) bodyEl.innerHTML = renderHelpDialogBodyHtml(o, vm);
 }
 
 function syncDialog(box, hasList){
@@ -180,10 +229,10 @@ async function handleHelpSubmit(form, o, onDone){
 
   if (btn) btn.disabled = true;
   try {
-    await account.requestOrderSupport(o.ref, { topic, message });
+    const res = await account.requestOrderSupport(o.ref, { topic, message });
     panelOpen = true;
     formOpen = false;
-    await onDone?.();
+    await onDone?.(res?.order || null);
   } catch(err){
     fail(err.message || 'Could not send your help request. Please try again.', err.field === 'topic' ? topicEl : msgEl);
   } finally {
@@ -191,4 +240,4 @@ async function handleHelpSubmit(form, o, onDone){
   }
 }
 
-export { bindHelpDialog, renderHelpSection, handleHelpClick, handleHelpSubmit };
+export { bindHelpDialog, renderHelpSection, updateHelpSection, handleHelpClick, handleHelpSubmit };

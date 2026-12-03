@@ -2,7 +2,6 @@
 
 const ORDER_FILTERS = [
   { key:'all', label:'All' },
-  { key:'pending', label:'Payment pending' },
   { key:'on_the_way', label:'On the way' },
   { key:'delivered', label:'Delivered' },
   { key:'cancelled', label:'Cancelled' }

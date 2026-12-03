@@ -18,7 +18,12 @@ const ADMIN_VIEWS = {
   delivered:"status = 'paid' AND delivery_step = 'delivered'",
   rejected:"status = 'rejected'",
   cancelled:"status = 'cancelled'",
-  refund_due:"status = 'cancelled' AND paid_at IS NOT NULL AND refunded_at IS NULL"
+  refund_due:`((status = 'cancelled' AND paid_at IS NOT NULL AND refunded_at IS NULL)
+    OR EXISTS (
+      SELECT 1 FROM return_requests rr
+      WHERE rr.order_id = orders.id AND rr.type = 'return'
+        AND rr.status IN ('approved', 'completed') AND rr.refunded_at IS NULL AND rr.refund_amount > 0
+    ))`
 };
 
 function toOrder(row, items = [], payments = [], events = [], reviews = [], returns = [], supportTickets = []){
@@ -32,7 +37,7 @@ function toOrder(row, items = [], payments = [], events = [], reviews = [], retu
     upiId:row.upi_id, razorpayOrderId:row.razorpay_order_id,
     utr:row.utr, utrSubmittedAt:row.utr_submitted_at, rejectedReason:row.rejected_reason, reviewedAt:row.reviewed_at,
     paidAt:row.paid_at, deliveredAt:row.delivered_at, createdAt:row.created_at,
-    courier:row.courier, trackingNo:row.tracking_no, cancelledAt:row.cancelled_at, cancelReason:row.cancel_reason,
+    courier:row.courier, trackingNo:row.tracking_no, cancelledAt:row.cancelled_at, cancelReason:row.cancel_reason, expiredAt:row.expired_at || null,
     refundedAt:row.refunded_at, refundNote:row.refund_note, stockTaken:row.stock_taken,
     payments:payments.map(p => ({ id:p.razorpay_payment_id, method:p.method, vpa:p.vpa, rrn:p.rrn, amount:p.amount, source:p.source, at:p.created_at })),
     events:events.map(e => ({ type:e.type, detail:e.detail, at:e.created_at })),
@@ -79,8 +84,12 @@ async function getOrderByRazorpayId(db, razorpayOrderId){
   return row ? (await withDetails(db, [row]))[0] : null;
 }
 
+// an abandoned checkout: it expired before it was paid. Customers never see it (My Orders, notifications).
+const NOT_ABANDONED = '(expired_at IS NULL OR paid_at IS NOT NULL)';
+const NOT_ABANDONED_O = '(o.expired_at IS NULL OR o.paid_at IS NOT NULL)';
+
 async function listCustomerOrders(db, customerId){
-  return withDetails(db, await db.query('SELECT * FROM orders WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 100', [customerId]));
+  return withDetails(db, await db.query(`SELECT * FROM orders WHERE customer_id = $1 AND ${NOT_ABANDONED} ORDER BY created_at DESC LIMIT 100`, [customerId]));
 }
 
 async function listCustomerNotifications(db, customerId, limit = 60){
@@ -90,7 +99,7 @@ async function listCustomerNotifications(db, customerId, limit = 60){
      FROM order_events e
      JOIN orders o ON o.id = e.order_id
      JOIN customers c ON c.id = o.customer_id
-     WHERE o.customer_id = $1 AND e.type <> 'note'
+     WHERE o.customer_id = $1 AND e.type <> 'note' AND ${NOT_ABANDONED_O}
      ORDER BY e.id DESC
      LIMIT $2`,
     [customerId, limit]);
@@ -105,7 +114,7 @@ async function markNotificationsRead(db, customerId){
     `UPDATE customers SET notifications_read_id = GREATEST(
        notifications_read_id,
        coalesce((SELECT max(e.id) FROM order_events e JOIN orders o ON o.id = e.order_id
-                 WHERE o.customer_id = $1 AND e.type <> 'note'), 0)
+                 WHERE o.customer_id = $1 AND e.type <> 'note' AND ${NOT_ABANDONED_O}), 0)
      ) WHERE id = $1`,
     [customerId]);
 }
@@ -238,6 +247,22 @@ async function markCancelled(db, ref, reason){
   await db.query("UPDATE orders SET status = 'cancelled', cancel_reason = $2, cancelled_at = now() WHERE order_ref = $1", [ref, reason]);
 }
 
+// an unpaid checkout ran out of time or was replaced: cancelled, and marked expired. Only while it is still waiting for
+// its payment and was never paid (returns false otherwise, e.g. the payment just arrived).
+async function markExpired(db, ref, reason){
+  return !!(await db.one(
+    `UPDATE orders SET status = 'cancelled', cancel_reason = $2, cancelled_at = now(), expired_at = now()
+     WHERE order_ref = $1 AND status = 'awaiting_payment' AND paid_at IS NULL RETURNING id`, [ref, reason]));
+}
+
+// order numbers still waiting for payment after `minutes` (oldest first)
+async function staleUnpaidRefs(db, minutes, limit = 200){
+  const rows = await db.query(
+    `SELECT order_ref FROM orders WHERE status = 'awaiting_payment' AND created_at < now() - make_interval(mins => $1)
+     ORDER BY created_at LIMIT $2`, [minutes, limit]);
+  return rows.map(r => r.order_ref);
+}
+
 async function markRefunded(db, ref, note){
   await db.query('UPDATE orders SET refunded_at = now(), refund_note = $2 WHERE order_ref = $1', [ref, note]);
 }
@@ -269,5 +294,5 @@ export {
   ADMIN_VIEWS, getOrder, getOrderByRazorpayId, listCustomerOrders, listCustomerNotifications, markNotificationsRead,
   searchOrders, countOrdersByView, ordersPlacedSince, customerOrderStats, recentUnpaidRazorpayOrders, utrInUse,
   utrRejectedBefore, insertOrder, lockOrderStatus, lockOrderForCancel, saveUtr, markPaid, markPaidAfterCancel,
-  markRejected, saveDeliveryStep, saveShipment, markCancelled, markRefunded, saveOrderFeedback, addPayment, addEvent
+  markRejected, markExpired, staleUnpaidRefs, saveDeliveryStep, saveShipment, markCancelled, markRefunded, saveOrderFeedback, addPayment, addEvent
 };

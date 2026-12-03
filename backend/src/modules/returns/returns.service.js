@@ -134,6 +134,8 @@ function createReturnService({ db, log = console }){
       const r = await repo.lockReturn(t, reqRef);
       if (!r) throw notFound('That return request was not found.');
       if (!['requested', 'approved'].includes(r.status)) throw conflict('state', 'This request can no longer be rejected.');
+      // the money already went back to the customer: rejecting now would leave the ledger saying "refunded"
+      if (r.refundedAt) throw conflict('refunded', 'The refund for this return is already recorded, so it can no longer be rejected.');
       await repo.saveRejection(t, reqRef, { adminNote, by: admin.name });
       await ordersRepo.addEvent(t, r.orderRef, 'return_rejected', { reqRef, type: r.type, reason: adminNote, by: admin.name }, admin.id);
     });

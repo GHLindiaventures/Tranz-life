@@ -66,17 +66,24 @@ function checkAddress(a = {}){
   return result('address', address, errors);
 }
 
+// The refund for a return request: the price of its items. The request that completes the return of the whole
+// order (with the earlier returns, in one go or item by item) also gets the delivery fee back, so the customer always
+// ends up refunded the full order total, however they split it. Never more than what is left of the order total.
 function calcReturnRefund({ order, requestedItems = [], existingReturns = [] }){
   const priorReturns = existingReturns.filter(r => r.status !== 'rejected' && r.type === 'return');
   const alreadyRefundable = priorReturns.reduce((s, r) => s + Number(r.refundAmount || 0), 0);
   const remainingCap = Math.max(0, Number(order?.total || 0) - alreadyRefundable);
   const itemsTotal = requestedItems.reduce((s, i) => s + Number(i.price || 0) * Number(i.qty || 0), 0);
+  // units returned for money per product: the earlier returns plus this request (replacements don't count)
+  const returned = new Map();
+  for (const i of [...priorReturns.flatMap(r => r.items || []), ...requestedItems]){
+    const id = i.productId || i.id;
+    returned.set(id, (returned.get(id) || 0) + Number(i.qty || 0));
+  }
   const orderItems = order?.items || [];
-  const coversEntireOrder = priorReturns.length === 0 && orderItems.length > 0 && orderItems.every(oi => {
-    const hit = requestedItems.find(ri => (ri.productId || ri.id) === oi.id);
-    return hit && Number(hit.qty) === Number(oi.qty);
-  });
-  return Math.min(remainingCap, coversEntireOrder ? Number(order?.total || 0) : itemsTotal);
+  const completesOrder = requestedItems.length > 0 && orderItems.length > 0
+    && orderItems.every(oi => (returned.get(oi.id) || 0) >= Number(oi.qty));
+  return Math.min(remainingCap, completesOrder ? remainingCap : itemsTotal);
 }
 
 function computeReturnSummary({ status, deliveryStep, deliveredAt, items = [], returns = [], now = new Date() }){

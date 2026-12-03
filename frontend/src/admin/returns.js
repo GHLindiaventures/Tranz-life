@@ -2,8 +2,9 @@
 // restore/deduct stock accurately, and record refunds (owners). Shares action dialogs with orders.js.
 import {
   ago, api, badge, copyButton, dateTime, empty, fill, formDialog, h, inr, loading, num, pageHead, pager, plural,
-  problem, toast, utrText
+  problem, toast
 } from './lib.js';
+import { whatsappLink } from './support.js';
 
 const TABS = [
   ['requested', 'Pending review'],
@@ -103,11 +104,12 @@ export function returnActions(r, { admin, onDone }){
 
   if (r.refundDue){
     if (admin?.role === 'owner'){
-      const payHint = r.paymentId
-        ? `Refund ${inr(r.refundAmount)} in Razorpay for payment ${r.paymentId}, then record it here.`
-        : r.orderUtr
-          ? `Send ${inr(r.refundAmount)} back from your bank/UPI app (order UTR ${utrText(r.orderUtr)}), then record the reference here.`
-          : `Refund ${inr(r.refundAmount)} to the customer and record the reference here.`;
+      const isTestCard = String(r.paymentId || '').startsWith('pay_TEST');
+      const payHint = isTestCard
+        ? `Order paid via test card (${r.paymentId}). Record the refund reference below.`
+        : r.paymentId
+          ? `Refund ${inr(r.refundAmount)} in Razorpay for payment ${r.paymentId}, then record it here.`
+          : `Refund ${inr(r.refundAmount)} to the customer (${r.paymentMethod === 'card' ? 'Card' : 'UPI / bank'}) and record the reference here.`;
       btns.push(actionBtn(`Record refund (${inr(r.refundAmount)})`, () => formDialog({
         title:`Record refund · ${r.reqRef || r.id}`,
         text:payHint,
@@ -128,7 +130,7 @@ export function returnActions(r, { admin, onDone }){
       submit:'Reject request',
       danger:true,
       onSubmit:v => post('reject', v)
-    }), done, { tone:'small ghost' }));
+    }), done, { tone:'small ghost subtle-danger' }));
   }
 
   return btns;
@@ -142,46 +144,85 @@ export async function render(view, { admin, params, onChange }){
     page:Number(params.get('page')) || 1
   };
   const tabs = h('nav', { class:'tabs', 'aria-label':'Return status' });
-  const results = h('div', {}, loading());
+  const results = h('div', { class:'stack' }, loading('Loading return requests…'));
+  let reqSeq = 0, typing = 0;
 
   const reload = () => { onChange?.(); load(); };
 
   function card(r){
     const c = r.customer;
-    const refundLine = r.type === 'return' ? (
-      r.refundedAt
-        ? h('p', { class:'muted small' }, `Refunded ${inr(r.refundAmount)} · ${dateTime(r.refundedAt)}${r.refundRef ? ` (${r.refundRef})` : ''}`)
-        : r.status !== 'rejected'
-          ? h('p', { class:'muted small' }, `Refund amount: ${inr(r.refundAmount)}${r.refundDue ? ' · Refund due' : ''}${r.stockUpdated ? ' · Returned units added to stock' : ''}`)
-          : null
-    ) : (r.trackingNo
-      ? h('p', { class:'muted small' }, `Replacement shipped: ${r.courier} · `, h('span', { class:'mono' }, r.trackingNo), ' ', copyButton(r.trackingNo),
-          r.stockUpdated ? ' · Stock deducted' : '')
-      : r.stockUpdated ? h('p', { class:'muted small' }, 'Replacement stock deducted') : null);
+    const refText = `${r.type === 'replacement' ? 'Replacement' : 'Return'} ${r.reqRef}`;
+    const itemSummary = r.items.map(i => `${num(i.qty)} × ${i.name}`).join(', ');
+    const returnNote = r.type === 'return'
+      ? (r.refundedAt
+          ? `Refunded ${inr(r.refundAmount)} on ${dateTime(r.refundedAt)}${r.refundRef ? ` (${r.refundRef})` : ''}`
+          : r.status !== 'rejected' && r.stockUpdated ? 'Stock restored' : '')
+      : '';
+    const wa = whatsappLink(r, { plain:true, refText });
 
-    return h('article', { class:`card enquiry ${r.status === 'requested' ? 'new' : r.status === 'rejected' ? 'spam' : ''}` },
-      h('header', {},
-        h('div', {},
-          h('b', {}, h('span', { class:'mono' }, r.reqRef), ' ', copyButton(r.reqRef)),
-          c ? h('span', { class:'muted small' },
-            h('a', { class:'link', href:`#/orders/${r.orderRef}` }, r.orderRef), ' · ',
-            r.customerId ? h('a', { class:'link', href:`#/customers/${r.customerId}` }, c.name) : c.name,
-            ` · +91 ${c.phone}`) : null),
-        h('div', { class:'enquiry-meta' },
-          badge(r.type === 'replacement' ? 'Replacement' : 'Return', r.type === 'replacement' ? 'info' : ''),
-          retBadge(r),
+    return h('article', { class:`card q-card${r.status === 'requested' ? ' is-open' : r.status === 'rejected' ? ' is-muted' : ''}` },
+      h('header', { class:'q-head' },
+        h('div', { class:'q-head-l' },
+          h('span', { class:`q-kind${r.type === 'replacement' ? ' info' : ''}` }, r.type === 'replacement' ? 'Replacement' : 'Return'),
+          h('strong', { class:'q-title' }, r.reasonLabel || 'Return / Replacement'),
+          h('span', { class:'mono q-ref' }, r.reqRef),
+          copyButton(r.reqRef)),
+        h('div', { class:'q-head-r' },
           r.refundDue ? badge(`Refund due ${inr(r.refundAmount)}`, 'bad') : null,
-          h('span', { class:'faint', title:dateTime(r.createdAt) }, ago(r.createdAt)))),
-      h('ul', { class:'plain-list' },
-        r.items.map(i => h('li', {}, `${num(i.qty)} × ${i.name} (${inr(i.price * i.qty)})`))),
-      h('p', { class:'enquiry-text' },
-        h('b', {}, `${r.reasonLabel}: `), r.customerNote || h('span', { class:'faint' }, '(no customer note)')),
-      r.adminNote ? h('p', { class:'faint small' }, `Team note: ${r.adminNote}${r.decidedBy ? ` · ${r.decidedBy}` : ''}`) : null,
-      refundLine,
-      h('div', { class:'actions' }, ...returnActions(r, { admin, onDone:() => { toast('Updated.'); reload(); } })));
+          retBadge(r),
+          h('span', { class:'faint small', title:dateTime(r.createdAt) }, ago(r.createdAt)))),
+
+      h('div', { class:'q-grid' },
+        h('div', { class:'q-body' },
+          h('p', { class:'q-item-line' }, h('b', {}, itemSummary), returnNote ? ` · ${returnNote}` : ''),
+          r.customerNote ? h('p', { class:'q-msg' }, r.customerNote) : h('p', { class:'faint small' }, 'No additional note from customer.'),
+          r.type === 'replacement' && (r.trackingNo || r.stockUpdated) ? h('p', { class:'q-item-line' },
+            r.trackingNo ? [`Shipped via ${r.courier} · `, h('span', { class:'mono' }, r.trackingNo), ' ', copyButton(r.trackingNo)] : null,
+            r.trackingNo && r.stockUpdated ? ' · ' : null,
+            r.stockUpdated ? 'Stock deducted' : null) : null,
+          r.adminNote ? h('div', { class:'q-reply' },
+            h('div', { class:'q-reply-head' }, h('b', {}, `Team note${r.decidedBy ? ` · ${r.decidedBy}` : ''}`)),
+            h('p', {}, r.adminNote)) : null),
+
+        h('div', { class:'q-meta' },
+          c ? h('div', { class:'q-kv' },
+            h('small', {}, 'Customer'),
+            h('div', { class:'q-kv-line' },
+              r.customerId ? h('a', { href:`#/customers/${r.customerId}` }, c.name || 'Customer') : h('b', {}, c.name || 'Customer')),
+            c.phone ? h('span', { class:'q-kv-sub' }, `+91 ${c.phone}`) : null) : null,
+          h('div', { class:'q-kv' },
+            h('small', {}, 'Order'),
+            h('div', { class:'q-kv-line' },
+              h('a', { class:'mono', href:`#/orders/${r.orderRef}` }, r.orderRef),
+              r.type === 'return' && r.status !== 'rejected' ? h('span', {}, `· ${inr(r.refundAmount)}`) : null)))),
+
+      h('footer', { class:'q-foot' },
+        h('div', { class:'q-acts' }, ...returnActions(r, { admin, onDone:() => { toast('Updated.'); reload(); } })),
+        h('div', { class:'q-links' },
+          wa,
+          h('a', { href:`#/orders/${r.orderRef}` }, 'Open order →'))));
   }
 
+  const runSearch = (immediate = false) => {
+    clearTimeout(typing);
+    clearBtn.hidden = !search.value;
+    const apply = () => { state.q = search.value.trim(); state.page = 1; load(); };
+    if (immediate || !search.value.trim()) apply();
+    else typing = setTimeout(apply, 300);
+  };
+  const search = h('input', {
+    type:'search', value:state.q,
+    placeholder:'Search request, order, customer or item…',
+    'aria-label':'Search returns and replacements',
+    on:{ input:() => runSearch(), search:() => runSearch(true) }
+  });
+  const clearBtn = h('button', {
+    class:'btn small ghost', type:'button', hidden:!state.q,
+    on:{ click:() => { clearTimeout(typing); search.value = ''; state.q = ''; state.page = 1; clearBtn.hidden = true; load(); search.focus(); } }
+  }, 'Clear');
+
   async function load(){
+    const seq = ++reqSeq;
     const qs = new URLSearchParams({
       status:state.status,
       ...(state.type !== 'all' ? { type:state.type } : {}),
@@ -189,40 +230,34 @@ export async function render(view, { admin, params, onChange }){
       ...(state.page > 1 ? { page:state.page } : {})
     }).toString();
     history.replaceState(null, '', `#/returns?${qs}`);
+    clearBtn.hidden = !state.q && !search.value;
     let d;
-    try { d = await api(`/returns?${qs}`); } catch(err){ fill(results, problem(err)); return; }
+    try { d = await api(`/returns?${qs}`); } catch(err){ if (seq === reqSeq) fill(results, problem(err)); return; }
+    if (seq !== reqSeq) return;
     fill(tabs, TABS.map(([k, label]) => h('a', {
       href:`#/returns?status=${k}`,
       'aria-current':k === state.status ? 'page' : null,
       on:{ click:ev => { ev.preventDefault(); state.status = k; state.page = 1; load(); } }
     }, label, h('em', {}, num(d.counts[k] || 0)))));
     fill(results,
-      d.returns.length ? h('div', { class:'stack' }, d.returns.map(card))
+      d.returns.length ? d.returns.map(card)
         : empty(state.q ? 'No return or replacement requests match this search.' : 'Nothing here right now.'),
-      h('p', { class:'pager faint' }, d.total ? plural(d.total, 'request') : null),
-      pager(state.page, d.pages, page => { state.page = page; load(); }));
+      d.total ? h('div', { class:'inbox-foot' },
+        h('span', { class:'faint small' }, plural(d.total, 'request')),
+        pager(state.page, d.pages, page => { state.page = page; load(); view.scrollIntoView(); })) : null);
   }
-
-  let typing = 0;
-  const search = h('input', { type:'search', value:state.q, placeholder:'Request ID, order ID, customer name, phone or item',
-    on:{ input:e => { clearTimeout(typing); typing = setTimeout(() => { state.q = e.target.value.trim(); state.page = 1; load(); }, 300); } } });
 
   fill(view,
     pageHead('Returns & Replacements', 'Customer requests submitted within 7 days of delivery.'),
     tabs,
-    h('div', { class:'filters' },
+    h('div', { class:'inbox-bar' },
       h('div', { class:'segmented', role:'group', 'aria-label':'Type' },
         TYPES.map(([k, label]) => h('button', { type:'button', 'aria-pressed':String(state.type === k), on:{ click:e => {
           state.type = k; state.page = 1;
           e.currentTarget.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
           load();
         } } }, label))),
-      h('label', { class:'field' }, h('span', {}, 'Search'), search),
-      h('button', { class:'btn ghost', type:'button', on:{ click:() => {
-        search.value = ''; state.q = ''; state.type = 'all'; state.page = 1;
-        view.querySelectorAll('.segmented button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === 0)));
-        load();
-      } } }, 'Clear')),
+      h('div', { class:'inbox-search' }, search, clearBtn)),
     results);
   await load();
 }
