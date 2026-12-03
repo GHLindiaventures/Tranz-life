@@ -30,6 +30,8 @@ function loadConfig(env = process.env){
   if (problems.length) throw new ConfigError(problems);
   const notifyTo = adminNotifyEmail || (adminEmail || '');
   if (smtp && !smtp.notifyTo) smtp.notifyTo = notifyTo;
+  // the website address used for links in emails ("Track your order"): SITE_URL, else ALLOWED_ORIGIN, else this server
+  if (smtp) smtp.siteUrl = (get('SITE_URL') || allowedOrigin || `http://localhost:${Number(get('PORT')) || 8787}`).replace(/\/+$/, '');
   return {
     port:Number(get('PORT')) || 8787,
     trustProxy:get('TRUST_PROXY') === 'true',

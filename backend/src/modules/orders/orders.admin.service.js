@@ -122,7 +122,7 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
       await takeStockForOrder(t, ref);
       await repo.addEvent(t, ref, 'utr_confirmed', { utr, by:admin.name }, admin.id);
     });
-    if (mailer?.isReady) await mailer.notify(orderConfirmedEmail({ order:await find(ref) }));
+    if (mailer?.isReady) await mailer.notify(orderConfirmedEmail({ order:await find(ref), siteUrl:mailer.siteUrl }));
     return view;
   }
 

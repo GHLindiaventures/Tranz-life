@@ -134,7 +134,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     log.info(`[orders] ${ref} paid: ₹${order.total}, default card ${paymentId} (no money moved)`);
     const updated = await find(ref);
     if (justPaid && mailer?.isReady){
-      await mailer.notify(orderConfirmedEmail({ order:updated }));
+      await mailer.notify(orderConfirmedEmail({ order:updated, siteUrl:mailer.siteUrl }));
       if (mailer.notifyTo) await mailer.notify(orderAdminAlertEmail({ order:updated, to:mailer.notifyTo }));   // the team hears about every new paid order
     }
     return publicStatus(updated);

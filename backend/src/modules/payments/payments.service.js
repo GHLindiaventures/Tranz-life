@@ -58,7 +58,7 @@ function createPaymentService({ db, razorpay, mailer = null, log = console }){
     if (justPaid && mailer?.isReady){
       const fresh = await repo.getOrder(db, order.ref);
       if (fresh){
-        await mailer.notify(orderConfirmedEmail({ order:fresh }));
+        await mailer.notify(orderConfirmedEmail({ order:fresh, siteUrl:mailer.siteUrl }));
         if (mailer.notifyTo) await mailer.notify(orderAdminAlertEmail({ order:fresh, to:mailer.notifyTo }));   // the team hears about every new paid order
       }
     }

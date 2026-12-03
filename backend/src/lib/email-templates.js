@@ -72,11 +72,18 @@ function otpCodeEmail({ to, code, expiresMinutes = 10 }){
   return { to, subject, text, html };
 }
 
+// "Track your order": this order in My Orders (the customer signs in first, if they are not already)
+const trackOrderUrl = (siteUrl, ref) => (siteUrl ? `${String(siteUrl).replace(/\/+$/, '')}/account.html#orders/${encodeURIComponent(ref)}` : '');
+const trackButtonHtml = url => (url
+  ? `<div style="margin-top:22px;text-align:center;"><a href="${esc(url)}" style="display:inline-block;background:#17321d;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 28px;border-radius:999px;">Track your order</a></div>`
+  : '');
+
 // ---------- 2. Order Confirmed / Paid ----------
-function orderConfirmedEmail({ order }){
+function orderConfirmedEmail({ order, siteUrl = '' }){
   const to = order?.customer?.email;
   const subject = `Order confirmed · #${order.ref}`;
   const addrLines = addressBlock(order.customer);
+  const trackUrl = trackOrderUrl(siteUrl, order.ref);
   const totalsHtml = `
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:8px;">
       <tr><td style="color:#626d63;padding:3px 0;">Subtotal</td><td align="right">${esc(inr(order.subtotal))}</td></tr>
@@ -91,8 +98,9 @@ function orderConfirmedEmail({ order }){
     <div style="margin-top:18px;padding:12px 16px;background:#faf8f2;border-radius:10px;border:1px solid #ece8db;">
       <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#626d63;font-weight:700;margin-bottom:4px;">Delivery Address</div>
       <div style="font-size:14px;line-height:1.5;">${addrLines.map(esc).join('<br>')}</div>
-    </div>`;
-  const text = `Hi ${order.customer?.name || 'there'},\n\nYour TranzLife order #${order.ref} is confirmed and paid.\n\nItems:\n${itemsText(order.items)}\n\nSubtotal: ${inr(order.subtotal)}\nShipping: ${order.shipping ? inr(order.shipping) : 'Free'}\nTotal Paid: ${inr(order.total)}\n\nDelivering to:\n${addrLines.join('\n')}\n\nTrack anytime in My Orders on our website.`;
+    </div>
+    ${trackButtonHtml(trackUrl)}`;
+  const text = `Hi ${order.customer?.name || 'there'},\n\nYour TranzLife order #${order.ref} is confirmed and paid.\n\nItems:\n${itemsText(order.items)}\n\nSubtotal: ${inr(order.subtotal)}\nShipping: ${order.shipping ? inr(order.shipping) : 'Free'}\nTotal Paid: ${inr(order.total)}\n\nDelivering to:\n${addrLines.join('\n')}\n\nTrack your order: ${trackUrl || 'open My Orders on our website'}`;
   return {
     to, subject, text,
     html:layout({ preheader:`Order #${order.ref} confirmed (${inr(order.total)})`, title:'Order Confirmed', subtitle:`Order #${order.ref}`, bodyHtml })

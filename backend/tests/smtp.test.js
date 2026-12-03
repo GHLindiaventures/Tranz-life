@@ -50,7 +50,7 @@ describe('SMTP config validation', () => {
       host:'smtp.gmail.com', port:587, secure:false,
       user:'care@tranzlife.in', pass:'secret',
       from:'TranzLife Biosciences <care@tranzlife.in>',
-      notifyTo:'team@tranzlife.in'
+      notifyTo:'team@tranzlife.in', siteUrl:'http://localhost:8787'
     });
 
     const c465 = loadConfig({

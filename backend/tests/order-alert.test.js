@@ -15,3 +15,18 @@ describe('orderAdminAlertEmail', () => {
     expect(m.text).toContain('PulmoClear');
   });
 });
+
+import { orderConfirmedEmail } from '../src/lib/email-templates.js';
+
+describe('orderConfirmedEmail track link', () => {
+  const order = { ref:'TL-1001', subtotal:549, shipping:0, total:549, customer:{ name:'Asha', email:'asha@example.com' }, items:[{ name:'PulmoClear', qty:1, price:549 }] };
+  it('has a Track your order button to this order in My Orders', () => {
+    const m = orderConfirmedEmail({ order, siteUrl:'https://tranzlife.in/' });
+    expect(m.html).toContain('Track your order');
+    expect(m.html).toContain('href="https://tranzlife.in/account.html#orders/TL-1001"');
+    expect(m.text).toContain('https://tranzlife.in/account.html#orders/TL-1001');
+  });
+  it('still works without a site address (no button)', () => {
+    expect(orderConfirmedEmail({ order }).html).not.toContain('Track your order');
+  });
+});
