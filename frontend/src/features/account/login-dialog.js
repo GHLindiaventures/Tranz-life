@@ -7,7 +7,7 @@ import { state } from '../../app/state.js';
 import { toast } from '../../components/toast.js';
 import { $, $$ } from '../../utils/dom.js';
 import { esc } from '../../utils/html.js';
-import { account, currentUser, emailLogin, loginMode, ready, setUser } from './account-state.js';
+import { account, currentUser, emailLogin, loginMode, ready, setUser, smsLogin } from './account-state.js';
 
 const REASON = 'Get to your orders, saved addresses and a faster checkout.';
 const HELP = {
@@ -91,7 +91,7 @@ function useMethod(next){
   method = next;
   $$('[data-by]', box).forEach(el => { el.hidden = el.dataset.by !== method; });
   const sw = $('[data-lg-switch]', box);
-  sw.hidden = !emailLogin();
+  sw.hidden = !(smsLogin() && emailLogin());
   sw.textContent = method === 'phone' ? 'Use email instead' : 'Use mobile number instead';
   $('[data-lg-help]', box).textContent = HELP[method];
   showError('');
@@ -207,14 +207,19 @@ function openLogin({ reason } = {}){
   login = null; user = null;
   ['#lg-phone', '#lg-mail', '#lg-name', '#lg-email'].forEach(id => { $(id, box).value = ''; });
   $('[data-lg-reason]', box).textContent = reason || REASON;
-  $('[data-lg-perk]', box).textContent = emailLogin() ? 'No password: a code by SMS or email' : 'No password: a code by SMS';
+  const perk = smsLogin() && emailLogin()
+    ? 'No password: a code by SMS or email'
+    : emailLogin()
+      ? 'No password: a code by email'
+      : 'No password: a code by SMS';
+  $('[data-lg-perk]', box).textContent = perk;
   lastFocus = document.activeElement;
   box.hidden = false;
   document.documentElement.classList.add('lg-open');
   requestAnimationFrame(() => box.classList.add('open'));
   state.lenis?.stop();
   showStep('start');
-  useMethod('phone');
+  useMethod(!smsLogin() && emailLogin() ? 'email' : 'phone');
   return new Promise(resolve => { resolveOpen = resolve; });
 }
 

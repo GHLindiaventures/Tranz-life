@@ -206,6 +206,10 @@ All in `backend/.env` (copy `.env.example`). Real environment variables win over
 | `TWILIO_VERIFY_SERVICE_SID` | Twilio Console → Verify → Services → your service, starts with `VA` |
 | `TWILIO_VERIFY_EMAIL` | `true` once the Verify service can send codes by email (below). Turns on **Use email instead** on the login screen |
 | `OTP_TEST_MODE` | `true` shows the code on screen instead of texting it. Only for trying it out |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` | SMTP server for sending emails (login OTP codes, order receipts, shipping alerts, enquiry & support updates). Port defaults to `587`; `SMTP_SECURE` defaults to `true` on port `465` |
+| `SMTP_USER`, `SMTP_PASS` | SMTP username and password (or App Password). Leave both empty only for unauthenticated local mail servers |
+| `SMTP_FROM` | Sender address, e.g. `TranzLife Biosciences <care@tranzlife.in>` (defaults to `SMTP_USER` when it is an email) |
+| `ADMIN_NOTIFY_EMAIL` | Email address that receives alerts for new orders, contact enquiries, returns and support tickets (defaults to `ADMIN_EMAIL`) |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Razorpay → API Keys (`rzp_test_…` first, `rzp_live_…` after KYC) |
 | `RAZORPAY_WEBHOOK_SECRET` | The secret of the Razorpay webhook to `https://<site>/api/webhooks/razorpay` |
 | `MERCHANT_UPI_ID`, `MERCHANT_NAME` | Your own UPI ID for the fallback QR code, and the payee name |
@@ -246,7 +250,15 @@ These need your accounts, money or decisions, so they can't be done from the cod
 3. A **trial** Twilio account only texts numbers you have verified (Console → Phone Numbers → Verified Caller IDs). **Upgrade** the account (add a card) before real customers log in. Twilio charges for each verification. See its Verify pricing page for India.
 4. Test: `npm run dev` in `backend/`, log in on the website with your own phone, and check the SMS arrives. If SMS to Indian numbers don't arrive, look at Twilio Console → Monitor → Logs → Errors.
 
-**For email login (Twilio Verify sends the code through SendGrid):**
+**For email login & email alerts (SMTP — recommended):**
+
+Set `SMTP_HOST`, `SMTP_PORT` (`587` for STARTTLS or `465` for SSL), `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` in `backend/.env` (works with Gmail App Passwords, Zoho Mail, Brevo, Resend, or AWS SES). Once set:
+- Customers immediately see **Use email instead** on the login screen and receive a 6-digit OTP by email (works with or without Twilio).
+- Order confirmations, shipping/delivery updates, cancellations, refunds, return updates, support replies, and contact-form acknowledgements are sent automatically.
+- Set `ADMIN_NOTIFY_EMAIL` (or `ADMIN_EMAIL`) to receive team alerts for new website enquiries and order support tickets.
+- Owners can verify delivery anytime from **Admin → System health → Send test email**.
+
+**Alternative email login via Twilio Verify + SendGrid:**
 
 5. Create a [SendGrid](https://sendgrid.com) account (it is Twilio's email service) and verify the address the codes come from, for example `care@tranzlife.in` (Settings → Sender Authentication; authenticating the whole domain keeps the emails out of spam).
 6. SendGrid → Settings → **API Keys** → Create, with **Mail Send** access. Keep the key secret.

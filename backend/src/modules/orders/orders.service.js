@@ -11,6 +11,7 @@
 // Delivery, once paid (the admin moves it along): packed -> shipped -> out_for_delivery -> delivered
 import { randomBytes } from 'node:crypto';
 import { badRequest, conflict, notFound, unauthorized, unavailable } from '../../lib/errors.js';
+import { orderAdminAlertEmail, orderConfirmedEmail } from '../../lib/email-templates.js';
 import { takeStockForOrder } from '../products/stock.repo.js';
 import { cardBrand, checkCustomer, isDefaultCard, normaliseUtr, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
 import { cancelOrder } from './cancel-order.js';
@@ -20,7 +21,7 @@ import { customerView, notificationView, publicStatus } from './orders.views.js'
 
 const UTR_HELP = 'Enter the 12-digit UTR (UPI reference number) from your UPI app.';
 
-function createOrderService({ db, razorpay, payments, customers, products, merchant, log = console }){
+function createOrderService({ db, razorpay, payments, customers, products, merchant, mailer = null, log = console }){
   // an order by its number, or a 404 (order numbers are long and random, so they cannot be guessed)
   async function find(ref){
     const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
@@ -118,6 +119,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     if (order.status === 'cancelled') throw conflict('cancelled', 'This order was cancelled. Please contact us with your order number.');
     if (!isDefaultCard({ number:body.number, cvv:body.cvv })) throw badRequest('Please check your card details.', 'invalid');
     const paymentId = `pay_TEST${randomBytes(7).toString('hex')}`;
+    let justPaid = false;
     await db.tx(async t => {
       const status = await repo.lockOrderStatus(t, ref);
       if (status === 'paid') return;
@@ -127,9 +129,15 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
       await repo.markPaid(t, ref);
       await takeStockForOrder(t, ref);
       await repo.addEvent(t, ref, 'paid', { via:'test_card', paymentId, last4, ...(brand ? { brand } : {}) });
+      justPaid = true;
     });
     log.info(`[orders] ${ref} paid: ₹${order.total}, default card ${paymentId} (no money moved)`);
-    return publicStatus(await find(ref));
+    const updated = await find(ref);
+    if (justPaid && mailer?.isReady){
+      await mailer.notify(orderConfirmedEmail({ order:updated }));
+      if (mailer.notifyTo) await mailer.notify(orderAdminAlertEmail({ order:updated, to:mailer.notifyTo }));   // the team hears about every new paid order
+    }
+    return publicStatus(updated);
   }
 
   async function myOrders(customerId){
@@ -148,7 +156,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     if (!order || String(order.customerId) !== String(customerId)) throw notFound('We could not find that order in your account.');
     if (order.status === 'awaiting_payment') await payments.check(order);
     return customerView(await cancelOrder(db, {
-      ref, customerId, reasonInput, defaultReason:'Cancelled by customer.', by:'Customer', log
+      ref, customerId, reasonInput, defaultReason:'Cancelled by customer.', by:'Customer', mailer, log
     }));
   }
 

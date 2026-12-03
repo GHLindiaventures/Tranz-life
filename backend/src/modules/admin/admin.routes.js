@@ -22,8 +22,10 @@
 import { readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { Router } from 'express';
-import { notFound } from '../../lib/errors.js';
+import { testSmtpEmail } from '../../lib/email-templates.js';
+import { badRequest, notFound, unavailable } from '../../lib/errors.js';
 import { rateLimit } from '../../lib/http.js';
+import { validEmail } from '../../lib/shared.js';
 import { recordActivity } from '../activity/activity.middleware.js';
 import { insertActivity } from '../activity/activity.repo.js';
 import { activityRoutes } from '../activity/activity.routes.js';
@@ -71,7 +73,7 @@ async function sendAsset(req, res){
   res.send(await readFile(new URL(name, SCRIPTS)));
 }
 
-function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, log = console }){
+function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, mailer = null, log = console }){
   const r = Router();
   const limitLogin = rateLimit(10, 15 * 60e3, 'Too many sign-in attempts. Wait 15 minutes and try again.');
 
@@ -103,6 +105,14 @@ function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports,
   panel.get('/search', async (req, res) => res.json(await workspace.search(req.query.q)));
   panel.get('/alerts', async (req, res) => res.json(await workspace.alerts()));
   panel.get('/system', async (req, res) => res.json(await workspace.system()));
+  panel.post('/system/test-email', requireOwner, async (req, res) => {
+    if (!mailer?.isReady) throw unavailable('Email delivery (SMTP) is not set up in backend/.env.');
+    const fallback = validEmail(req.admin?.email) ? req.admin.email : mailer.notifyTo;
+    const to = String(req.body?.to || fallback || '').trim().toLowerCase();
+    if (!validEmail(to)) throw badRequest('Enter a valid recipient email address.');
+    await mailer.send(testSmtpEmail({ to, from:mailer.from, host:mailer.host }));
+    res.json({ ok:true, to });
+  });
   panel.use(reportsRoutes({ reports }), ordersAdminRoutes({ orderAdmin }), productsAdminRoutes({ products }), customersAdminRoutes({ customerAdmin }),
     paymentsAdminRoutes({ paymentAdmin }), enquiriesAdminRoutes({ enquiries }), certificatesAdminRoutes({ certificates }),
     returnsAdminRoutes({ returns }), supportAdminRoutes({ support }), activityRoutes({ db }));

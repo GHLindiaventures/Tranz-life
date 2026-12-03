@@ -3,6 +3,9 @@
 // refund, and notes. Each step goes into the order's history with the name of whoever took it.
 import { toCsv } from '../../lib/csv.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import {
+  orderConfirmedEmail, orderDeliveryEmail, orderRefundedEmail, orderUtrRejectedEmail
+} from '../../lib/email-templates.js';
 import { DELIVERY_STEPS, normaliseUtr, REF_PATTERN } from '../../lib/shared.js';
 import { takeStockForOrder } from '../products/stock.repo.js';
 import { istText } from '../reports/periods.js';
@@ -31,7 +34,7 @@ function checkFilters(query = {}){
   return { view, q:tidy(query.q, 80), from, to, page };
 }
 
-function createOrderAdminService({ db, payments, log = console }){
+function createOrderAdminService({ db, payments, mailer = null, log = console }){
   async function find(ref){
     const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
     if (!order) throw notFound('We could not find that order.');
@@ -114,11 +117,13 @@ function createOrderAdminService({ db, payments, log = console }){
     if (!utr) throw badRequest('Enter the UTR you found in your bank app for this payment.');
     if (await repo.utrInUse(db, utr, ref)) throw conflict('utr_used', `UTR ${utr} is already on another order.`);
     log.info(`[orders] ${ref} confirmed as paid by ${admin.name} (UTR ${utr}, ₹${order.total})`);
-    return change(ref, async t => {
+    const view = await change(ref, async t => {
       await repo.markPaid(t, ref, { utr, reviewed:true });
       await takeStockForOrder(t, ref);
       await repo.addEvent(t, ref, 'utr_confirmed', { utr, by:admin.name }, admin.id);
     });
+    if (mailer?.isReady) await mailer.notify(orderConfirmedEmail({ order:await find(ref) }));
+    return view;
   }
 
   async function rejectPayment(ref, reasonInput, admin){
@@ -126,10 +131,12 @@ function createOrderAdminService({ db, payments, log = console }){
     if (order.status !== 'verifying') throw conflict('state', 'Only orders waiting for a check can be rejected.');
     const reason = tidy(reasonInput, 200) || 'We could not find this payment in our bank account.';
     log.info(`[orders] ${ref} rejected by ${admin.name} (UTR ${order.utr}): ${reason}`);
-    return change(ref, async t => {
+    const view = await change(ref, async t => {
       await repo.markRejected(t, ref, reason);
       await repo.addEvent(t, ref, 'utr_rejected', { utr:order.utr, reason, by:admin.name }, admin.id);
     });
+    if (mailer?.isReady) await mailer.notify(orderUtrRejectedEmail({ order:await find(ref), reason }));
+    return view;
   }
 
   // ---------- delivery ----------
@@ -141,10 +148,12 @@ function createOrderAdminService({ db, payments, log = console }){
     if (order.deliveryStep === step) return adminView(order);
     if (DELIVERY_STEPS.indexOf(step) < DELIVERY_STEPS.indexOf(order.deliveryStep)) throw conflict('state', 'This order is already further along.');
     log.info(`[orders] ${ref}: ${step.replace(/_/g, ' ')} (${admin.name})`);
-    return change(ref, async t => {
+    const view = await change(ref, async t => {
       await repo.saveDeliveryStep(t, ref, step);
       await repo.addEvent(t, ref, step, { by:admin.name }, admin.id);
     });
+    if (mailer?.isReady) await mailer.notify(orderDeliveryEmail({ order:await find(ref), step }));
+    return view;
   }
 
   // ships a paid order with the courier and its tracking number (the customer sees both in My Orders). Can be sent
@@ -158,17 +167,19 @@ function createOrderAdminService({ db, payments, log = console }){
     if (courier.length < 2) throw badRequest('Enter the courier (for example Delhivery or India Post).');
     if (!TRACKING.test(trackingNo)) throw badRequest('Enter the tracking number (AWB) from the courier slip.');
     log.info(`[orders] ${ref}: shipped with ${courier}, ${trackingNo} (${admin.name})`);
-    return change(ref, async t => {
+    const view = await change(ref, async t => {
       await repo.saveShipment(t, ref, { courier, trackingNo });
       await repo.addEvent(t, ref, 'shipped', { courier, trackingNo, by:admin.name }, admin.id);
     });
+    if (mailer?.isReady) await mailer.notify(orderDeliveryEmail({ order:await find(ref), step:'shipped', courier, trackingNo }));
+    return view;
   }
 
   // ---------- cancelling and refunds ----------
   // cancels an order that has not shipped. A paid one gets its units back into stock and is marked for a refund.
   async function cancel(ref, reasonInput, admin){
     return adminView(await cancelOrder(db, {
-      ref, reasonInput, defaultReason:'Cancelled by TranzLife.', by:admin, log
+      ref, reasonInput, defaultReason:'Cancelled by TranzLife.', by:admin, mailer, log
     }));
   }
 
@@ -179,10 +190,12 @@ function createOrderAdminService({ db, payments, log = console }){
     if (order.refundedAt) return adminView(order);
     const note = tidy(noteInput, 200);
     log.info(`[orders] ${ref}: refund of ₹${order.total} recorded by ${admin.name}${note ? ` (${note})` : ''}`);
-    return change(ref, async t => {
+    const view = await change(ref, async t => {
       await repo.markRefunded(t, ref, note);
       await repo.addEvent(t, ref, 'refunded', { note, amount:order.total, by:admin.name }, admin.id);
     });
+    if (mailer?.isReady) await mailer.notify(orderRefundedEmail({ order:await find(ref), note }));
+    return view;
   }
 
   // a note for the team (customers never see it)

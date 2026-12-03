@@ -2,7 +2,7 @@
 
 ## Page flow
 
-`index.html` holds the markup for every section, in this order:
+`frontend/index.html` holds the markup for every section, in this order:
 
 1. hero (`#home`)
 2. Why TranzLife (`#insider`)
@@ -18,7 +18,7 @@
 
 JavaScript only fills in and animates that markup.
 
-## Boot order (`src/main.js`)
+## Boot order (`frontend/src/main.js`)
 
 1. **Static UI.** Cart and contact handlers (the checkout dialog is built the first time someone opens it), marquee, the curved band at the foot of the hero, lab board, product finder buttons, dock and menu.
 2. **Product images.** `features/products/product-images.js` imports the client's six product images into `thumbs`. The shop cards, finder, menu card, bag, Why TranzLife cards and benefits panel all use them. `components/lightbox.js` opens the full design board for any `[data-design]` button.
@@ -37,7 +37,7 @@ A 25-second fail-safe always hides the loader, even if a 3D scene fails.
   - `state` (the Lenis instance and scene handles)
 
   ES module imports are read-only, so shared values live on these objects rather than as `let` exports.
-- **Content lives in `src/data/`.** Features import it and never hard-code copy.
+- **Content lives in `frontend/src/data/`.** Features import it and never hard-code copy.
 - **Events.**
   - `tl:page` fires when the current section or theme changes. The nav and dock listen to it.
   - `tl:goStage` jumps to a pipeline stage.
@@ -54,7 +54,7 @@ A 25-second fail-safe always hides the loader, even if a 3D scene fails.
   - A Razorpay order (QR code, UPI app or card) is marked paid only when Razorpay reports a captured payment for that Razorpay order and the full amount. It hears through the checkout's signed response (`POST /api/orders/:ref/razorpay`), the signed webhook (`POST /api/webhooks/razorpay`), or by asking Razorpay when the customer's page or the admin page checks an unpaid order (at most every 8 s per order). All three go through one idempotent function, so repeats are harmless, and a second payment on a paid order is recorded for a refund.
   - Order status: Razorpay: `awaiting_payment` → `paid`. Fallback QR: `awaiting_payment` → `verifying` (UTR sent) → `paid`, or → `rejected` (the customer can send a corrected UTR). Once paid, the admin moves the delivery step: `packed` → `shipped` (with courier and tracking number) → `out_for_delivery` → `delivered`. Before it ships, an admin can cancel it (`cancelled`); a paid one then gets its stock back and a refund due.
   - **Catalogue and stock.** Prices and stock live in the backend's `products` table. `features/products/catalogue.js` loads `GET /api/products` when `VITE_PAYMENT_API` is set and applies it: live prices on the built-in products (`data/products.js` stays the source of their text and 3D scenes), hidden ones leave the shop, products added on the admin panel join the shop grid, bag and checkout with their photo, and `canBuy` / `isSoldOut` limit the bag. It fires `tl:catalogue`, on which the grid and bag redraw. `utils/order.js` `priceOrder(lines, catalogue)` prices from whichever catalogue it is given (the backend passes its table).
-  - **Admin panel** (`admin.html` + `src/admin/`): plain ES modules and CSS with a hash router (`#/orders/TL-…`). Vite builds it as the website's `/admin` page; the backend also serves the same files at `/api/admin` under a strict CSP (`script-src 'self'`), so there is one copy. Pages build the DOM with `h()` (text is always text). Staff sign in with their own accounts; owners vs staff is checked on the server (`requireOwner`).
+  - **Admin panel** (`frontend/admin.html` + `frontend/src/admin/`): plain ES modules and CSS with a hash router (`#/orders/TL-…`). Vite builds it as the website's `/admin` page; the backend also serves the same files at `/api/admin` under a strict CSP (`script-src 'self'`), so there is one copy. Pages build the DOM with `h()` (text is always text). Staff sign in with their own accounts; owners vs staff is checked on the server (`requireOwner`).
     - Menu groups: Dashboard · Sell (Orders, Payments) · Catalogue (Products, Inventory, Licences & certificates) · Insights (Sales analytics) · People (Customers, Enquiries, Team) · Settings (System health, Activity log, My account). Ctrl K (or `/`) searches orders, customers, products and pages (`/api/admin/search`); the bell lists work waiting (`/api/admin/alerts`); light and dark themes.
     - Dashboard and analytics take a date range (`today`, `7d`, `30d`, `90d`, `month`, `365d`, `custom`; `backend/src/modules/reports/ranges.js`) and compare it with the period of the same length before. Charts are inline SVG (`src/admin/chart.js`).
     - Every successful change made on the panel is written to `activity_log` by one middleware (`backend/src/modules/activity/activity.middleware.js`, named from the URL); sign-ins are logged too. Passwords are never stored there.
@@ -64,14 +64,14 @@ A 25-second fail-safe always hides the loader, even if a 3D scene fails.
   - `features/account/account-api.js` is the account behind one interface (`me`, `requestCode`, `verifyCode`, `logout`, `saveProfile`, address calls, `orders`, `order`), with a **live** provider (the backend, login cookie sent with `credentials:'include'`) and a **demo** provider (everything in `localStorage`, the code shown on screen), picked by `VITE_PAYMENT_API` like the payment gateway.
   - `features/account/account-state.js` holds who is logged in for the whole page (`ready`, `currentUser`, `onUser`, `setUser`). The account menu, the checkout strip and the account page all follow it.
   - `features/account/account-menu.js` adds the person icon to `#nav .nav-act` on every page; `login-dialog.js` is the login window (`openLogin()` → the customer, or null).
-  - `account.html` + `src/account-page.js`: the account page, with the view picked by the hash (`#orders`, `#orders/<ref>`, `#profile`, `#addresses`): `orders-view.js`, `profile-view.js`, `addresses-view.js`.
+  - `frontend/account.html` + `frontend/src/account-page.js`: the account page, with the view picked by the hash (`#orders`, `#orders/<ref>`, `#profile`, `#addresses`): `orders-view.js`, `profile-view.js`, `addresses-view.js`.
   - `features/checkout/checkout-account.js`: the strip at the top of the checkout's delivery step (log in, or pick a saved address). Logged-in orders are linked to the account by the backend; in test mode `recordOrder` keeps them in the browser.
 - **3D.** Three.js is used only for the molecule scenes (science viewer and pipeline reactor).
   - `lib/environment.js` provides the reflection cube maps.
 
 ## Styles
 
-`src/styles/main.css` imports the files in cascade order:
+`frontend/src/styles/main.css` imports the files in cascade order:
 
 1. tokens
 2. global base
@@ -85,7 +85,7 @@ Colour themes are CSS custom properties. Adding `.t-green` or `.t-cream` to any 
 
 | File | Source |
 |---|---|
-| `src/assets/products/*` | Made by `scripts/make-product-assets.py` from the client's five product designs (Nov 2026): square product images and full design boards (Energy Booster: `scripts/make-energy-assets.py`); `*-cut.webp` cut-outs by `scripts/make-product-cutouts.py` |
-| `src/assets/logo/*` | Made by `scripts/cut-logo.py` from the client's banyan-tree logo (Nov 2026) |
-| `src/assets/images/botanical-background.jpg` | Original image made by `scripts/make-botanical-background.py` |
-| `src/assets/images/dna-helix.webp` | Client-supplied DNA reference image, cut out and upscaled. **Confirm usage rights before launch.** |
+| `frontend/src/assets/products/*` | Made by `frontend/scripts/make-product-assets.py` from the client's five product designs (Nov 2026): square product images and full design boards (Energy Booster: `frontend/scripts/make-energy-assets.py`); `*-cut.webp` cut-outs by `frontend/scripts/make-product-cutouts.py` |
+| `frontend/src/assets/logo/*` | Made by `frontend/scripts/cut-logo.py` from the client's banyan-tree logo (Nov 2026) |
+| `frontend/src/assets/images/botanical-background.jpg` | Original image made by `frontend/scripts/make-botanical-background.py` |
+| `frontend/src/assets/images/dna-helix.webp` | Client-supplied DNA reference image, cut out and upscaled. **Confirm usage rights before launch.** |

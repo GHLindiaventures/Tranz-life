@@ -11,7 +11,7 @@ import { createAccountApi } from './account-api.js';
 
 const account = createAccountApi();
 const listeners = new Set();
-let user = null, mode = null, byEmail = false;
+let user = null, mode = null, byEmail = false, bySms = false;
 
 function setUser(next){
   user = next || null;
@@ -20,12 +20,18 @@ function setUser(next){
 }
 
 const ready = account.me()
-  .then(r => { mode = r.login ?? null; byEmail = !!r.emailLogin; return setUser(r.user); })
+  .then(r => {
+    mode = r.login ?? null;
+    byEmail = !!r.emailLogin;
+    bySms = r.smsLogin !== undefined ? !!r.smsLogin : mode != null;
+    return setUser(r.user);
+  })
   .catch(() => null); // backend unreachable: the page works as logged out
 
 const currentUser = () => user;
 const loginMode = () => mode;
 const emailLogin = () => byEmail;
+const smsLogin = () => bySms;
 const loginLabel = u => u?.phone ? `+91 ${u.phone.slice(0, 5)} ${u.phone.slice(5)}` : u?.loginEmail || '';
 
 function onUser(fn){
@@ -38,4 +44,4 @@ async function logout(){
   try { await account.logout(); } finally { setUser(null); }
 }
 
-export { account, ready, currentUser, loginMode, emailLogin, loginLabel, onUser, setUser, logout };
+export { account, ready, currentUser, loginMode, emailLogin, smsLogin, loginLabel, onUser, setUser, logout };

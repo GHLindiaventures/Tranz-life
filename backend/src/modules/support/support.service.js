@@ -1,6 +1,7 @@
 // Order support service: customer help tickets linked to orders, admin replies, status lifecycle, and order events.
 import { randomBytes } from 'node:crypto';
 import { badRequest, notFound } from '../../lib/errors.js';
+import { supportAdminAlertEmail, supportReplyEmail } from '../../lib/email-templates.js';
 import { orderRef as makeRef, REF_PATTERN, SUPPORT_TOPIC_LABELS } from '../../lib/shared.js';
 import * as ordersRepo from '../orders/orders.repo.js';
 import { customerView } from '../orders/orders.views.js';
@@ -16,7 +17,7 @@ const fieldError = (field, message) => {
   return err;
 };
 
-function createSupportService({ db, log = console }){
+function createSupportService({ db, mailer = null, log = console }){
   async function findAdminTicket(ticketRef){
     if (!TICKET_PATTERN.test(ticketRef || '')) throw notFound('That support ticket was not found.');
     const ticket = await repo.getTicket(db, ticketRef);
@@ -48,8 +49,10 @@ function createSupportService({ db, log = console }){
 
     if (!ticketRef) throw notFound('We could not find that order in your account.');
     log.info(`[support] ${ticketRef} (${topic}) opened on ${orderRef}`);
+    const ticket = await findAdminTicket(ticketRef);
+    if (mailer?.isReady && mailer.notifyTo) await mailer.notify(supportAdminAlertEmail({ ticket, to:mailer.notifyTo }));
     const updatedOrder = await ordersRepo.getOrder(db, orderRef);
-    return { ticket:await findAdminTicket(ticketRef), order:customerView(updatedOrder) };
+    return { ticket, order:customerView(updatedOrder) };
   }
 
   // ---------- admin ----------
@@ -85,7 +88,9 @@ function createSupportService({ db, log = console }){
     });
 
     log.info(`[support] ${ticketRef} replied (${status}) by ${admin.name}`);
-    return findAdminTicket(ticketRef);
+    const ticket = await findAdminTicket(ticketRef);
+    if (mailer?.isReady) await mailer.notify(supportReplyEmail({ ticket }));
+    return ticket;
   }
 
   async function setStatus(ticketRef, body = {}, admin){

@@ -4,6 +4,7 @@
 //   webhook   Razorpay calls us (signed with the webhook secret)
 //   check     we ask Razorpay, when the customer's page or the admin page looks at an unpaid order
 import { badRequest, conflict, HttpError } from '../../lib/errors.js';
+import { orderAdminAlertEmail, orderConfirmedEmail } from '../../lib/email-templates.js';
 import { toPaise } from '../../lib/shared.js';
 import * as repo from '../orders/orders.repo.js';
 import { takeStockForOrder } from '../products/stock.repo.js';
@@ -11,7 +12,7 @@ import { takeStockForOrder } from '../products/stock.repo.js';
 const PAYMENT_ID = /^pay_[A-Za-z0-9]{6,40}$/;
 const CHECK_EVERY_MS = 8000; // ask Razorpay about one order at most this often
 
-function createPaymentService({ db, razorpay, log = console }){
+function createPaymentService({ db, razorpay, mailer = null, log = console }){
   const lastCheck = new Map();
 
   // records one Razorpay payment and marks the order paid. Safe to call again with the same payment.
@@ -21,7 +22,8 @@ function createPaymentService({ db, razorpay, log = console }){
       log.error(`[razorpay] ${order.ref}: payment ${p.id} is for ${p.currency} ${p.amount / 100}, not ₹${order.total}. Not marked paid; check it in the Razorpay dashboard.`);
       return false;
     }
-    return db.tx(async t => {
+    let justPaid = false;
+    const recorded = await db.tx(async t => {
       if (!await repo.addPayment(t, order.ref, p, source)) return true; // already recorded
       const status = await repo.lockOrderStatus(t, order.ref);
       if (status === 'paid'){
@@ -49,9 +51,18 @@ function createPaymentService({ db, razorpay, log = console }){
         ...(p.bank ? { bank:p.bank } : {}),
         ...(p.wallet ? { wallet:p.wallet } : {})
       });
+      justPaid = true;
       log.info(`[orders] ${order.ref} paid: ₹${order.total}, Razorpay ${p.id} (${source})`);
       return true;
     });
+    if (justPaid && mailer?.isReady){
+      const fresh = await repo.getOrder(db, order.ref);
+      if (fresh){
+        await mailer.notify(orderConfirmedEmail({ order:fresh }));
+        if (mailer.notifyTo) await mailer.notify(orderAdminAlertEmail({ order:fresh, to:mailer.notifyTo }));   // the team hears about every new paid order
+      }
+    }
+    return recorded;
   }
 
   // asks Razorpay for the order's payments (when the webhook has not arrived, or is not set up). Never throws.

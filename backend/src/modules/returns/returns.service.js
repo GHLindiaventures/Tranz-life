@@ -2,6 +2,7 @@
 // admin approval/rejection, replacement shipment tracking, stock adjustments, and refund recording.
 import { randomBytes } from 'node:crypto';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
+import { returnUpdateEmail } from '../../lib/email-templates.js';
 import { calcReturnRefund, computeReturnSummary, orderRef as makeRef, REF_PATTERN, RETURN_REASON_LABELS } from '../../lib/shared.js';
 import * as ordersRepo from '../orders/orders.repo.js';
 import { customerView } from '../orders/orders.views.js';
@@ -33,7 +34,12 @@ function normaliseItems(rawItems){
   return [...byId.entries()].map(([productId, qty]) => ({ productId, qty }));
 }
 
-function createReturnService({ db, log = console }){
+function createReturnService({ db, mailer = null, log = console }){
+  async function notifyReturn(reqRef, action){
+    const req = await findAdminReturn(reqRef);
+    if (mailer?.isReady) await mailer.notify(returnUpdateEmail({ request:req, action }));
+    return req;
+  }
   async function findAdminReturn(reqRef){
     if (!REQ_PATTERN.test(reqRef || '')) throw notFound('That return request was not found.');
     const r = await repo.getReturn(db, reqRef);
@@ -95,8 +101,9 @@ function createReturnService({ db, log = console }){
 
     if (!reqRef) throw notFound('We could not find that order in your account.');
     log.info(`[returns] ${reqRef} (${type}) requested on ${orderRef}`);
+    const request = await notifyReturn(reqRef, 'requested');
     const updatedOrder = await ordersRepo.getOrder(db, orderRef);
-    return { request: await findAdminReturn(reqRef), order: customerView(updatedOrder) };
+    return { request, order: customerView(updatedOrder) };
   }
 
   // ---------- admin ----------
@@ -123,7 +130,7 @@ function createReturnService({ db, log = console }){
       await ordersRepo.addEvent(t, r.orderRef, 'return_approved', { reqRef, type: r.type, note: adminNote, by: admin.name }, admin.id);
     });
     log.info(`[returns] ${reqRef} approved by ${admin.name}`);
-    return findAdminReturn(reqRef);
+    return notifyReturn(reqRef, 'approved');
   }
 
   async function reject(reqRef, body = {}, admin){
@@ -138,7 +145,7 @@ function createReturnService({ db, log = console }){
       await ordersRepo.addEvent(t, r.orderRef, 'return_rejected', { reqRef, type: r.type, reason: adminNote, by: admin.name }, admin.id);
     });
     log.info(`[returns] ${reqRef} rejected by ${admin.name}: ${adminNote}`);
-    return findAdminReturn(reqRef);
+    return notifyReturn(reqRef, 'rejected');
   }
 
   async function ship(reqRef, body = {}, admin){
@@ -164,16 +171,17 @@ function createReturnService({ db, log = console }){
       await ordersRepo.addEvent(t, r.orderRef, 'replacement_shipped', { reqRef, courier, trackingNo, by: admin.name }, admin.id);
     });
     log.info(`[returns] ${reqRef} replacement shipped with ${courier} ${trackingNo} by ${admin.name}`);
-    return findAdminReturn(reqRef);
+    return notifyReturn(reqRef, 'replacement_shipped');
   }
 
   async function complete(reqRef, body = {}, admin){
     if (!REQ_PATTERN.test(reqRef || '')) throw notFound('That return request was not found.');
     const adminNote = tidy(body.adminNote, 300);
+    let alreadyCompleted = false;
     await db.tx(async t => {
       const r = await repo.lockReturn(t, reqRef);
       if (!r) throw notFound('That return request was not found.');
-      if (r.status === 'completed') return;
+      if (r.status === 'completed'){ alreadyCompleted = true; return; }
       if (r.type === 'return' && r.status !== 'approved') throw conflict('state', 'Approve this return before marking it completed.');
       if (r.type === 'replacement' && !['approved', 'shipped'].includes(r.status)) throw conflict('state', 'Approve or ship this replacement before completing it.');
       const restoreStock = r.type === 'return' && typeof body.restoreStock === 'boolean' ? body.restoreStock : r.restoreStock;
@@ -186,23 +194,24 @@ function createReturnService({ db, log = console }){
       await ordersRepo.addEvent(t, r.orderRef, 'return_completed', { reqRef, type: r.type, restoreStock, by: admin.name }, admin.id);
     });
     log.info(`[returns] ${reqRef} completed by ${admin.name}`);
-    return findAdminReturn(reqRef);
+    return alreadyCompleted ? findAdminReturn(reqRef) : notifyReturn(reqRef, 'completed');
   }
 
   async function recordRefund(reqRef, body = {}, admin){
     if (!REQ_PATTERN.test(reqRef || '')) throw notFound('That return request was not found.');
     const refundRef = tidy(body.note, 200);
+    let alreadyRefunded = false;
     await db.tx(async t => {
       const r = await repo.lockReturn(t, reqRef);
       if (!r) throw notFound('That return request was not found.');
       if (r.type !== 'return') throw conflict('state', 'Replacements do not issue a refund.');
       if (!['approved', 'completed'].includes(r.status)) throw conflict('state', 'Approve or complete this return before recording the refund.');
-      if (r.refundedAt) return;
+      if (r.refundedAt){ alreadyRefunded = true; return; }
       await repo.saveReturnRefunded(t, reqRef, { refundRef });
       await ordersRepo.addEvent(t, r.orderRef, 'return_refunded', { reqRef, amount: r.refundAmount, note: refundRef, by: admin.name }, admin.id);
     });
     log.info(`[returns] ${reqRef} refund recorded by ${admin.name}${refundRef ? ` (${refundRef})` : ''}`);
-    return findAdminReturn(reqRef);
+    return alreadyRefunded ? findAdminReturn(reqRef) : notifyReturn(reqRef, 'refunded');
   }
 
   return {

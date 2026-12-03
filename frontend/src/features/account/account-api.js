@@ -94,7 +94,7 @@ function demoAccount(){
 
   return {
     mode:'demo',
-    me(){ const s = load(); return later({ user:(s.session && s.customers?.[s.session]) || null, login:'demo', emailLogin:true }); },
+    me(){ const s = load(); return later({ user:(s.session && s.customers?.[s.session]) || null, login:'demo', emailLogin:true, smsLogin:true }); },
 
     requestCode(login){
       const { kind, key } = readLogin(login);

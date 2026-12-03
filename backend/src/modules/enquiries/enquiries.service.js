@@ -1,6 +1,7 @@
 // Messages from the website's contact form: the shop takes them in (checked and limited per visitor), and the admin
 // panel lists them so the team can answer each one and mark it handled, or mark it spam.
 import { badRequest, notFound } from '../../lib/errors.js';
+import { enquiryAdminAlertEmail, enquiryReceiptEmail } from '../../lib/email-templates.js';
 import { validEmail } from '../../lib/shared.js';
 import * as repo from './enquiries.repo.js';
 
@@ -15,14 +16,19 @@ function fieldError(field, message){
   return err;
 }
 
-function createEnquiryService({ db }){
+function createEnquiryService({ db, mailer = null }){
   // from the website contact form (`msg` is what the form field is named)
   async function submit(body = {}){
     const name = line(body.name, 80), email = line(body.email, 120).toLowerCase();
     const topic = line(body.topic, 60), message = text(body.message ?? body.msg, 2000);
     if (!name) throw fieldError('name', 'Please add your name.');
     if (!validEmail(email)) throw fieldError('email', 'Please enter a valid email address, like you@company.com.');
-    await repo.insertEnquiry(db, { name, email, topic, message });
+    const enquiry = { name, email, topic, message };
+    await repo.insertEnquiry(db, enquiry);
+    if (mailer?.isReady){
+      await mailer.notify(enquiryReceiptEmail({ enquiry }));
+      if (mailer.notifyTo) await mailer.notify(enquiryAdminAlertEmail({ enquiry, to:mailer.notifyTo }));
+    }
     return { ok:true };
   }
 

@@ -12,17 +12,22 @@ frontend/dist-single/
 # local database of the backend (holds customer details and orders)
 backend/.data/
 
-# local environment (copy .env.example to .env)
+# local environment (copy frontend/.env.example or backend/.env.example to .env)
 .env
 .env.local
 .env.*.local
 frontend/.env
 frontend/.env.local
 frontend/.env.*.local
+backend/.env
+backend/.env.local
+backend/.env.*.local
 
-# tooling and OS noise
+# tooling, local backups and OS noise
 .vite/
 frontend/.vite/
+.playwright-mcp/
+.local-backup/
 coverage/
 *.log
 .DS_Store

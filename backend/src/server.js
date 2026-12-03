@@ -7,6 +7,7 @@ import { createApp } from './app.js';
 import { ConfigError, loadSettings } from './config.js';
 import { connectDb } from './db/index.js';
 import { migrate } from './db/migrate.js';
+import { createMailer } from './lib/mailer.js';
 import { syncFirstOwner } from './modules/admin/admins.service.js';
 import { chooseCodeSender } from './modules/auth/otp.js';
 import { createRazorpay } from './modules/payments/razorpay.client.js';
@@ -19,24 +20,26 @@ async function start() {
   await addBuiltInProducts(db);
   await syncFirstOwner(db, { email: config.adminEmail, password: config.adminPassword });
   const razorpay = config.razorpay ? createRazorpay(config.razorpay) : null;
-  const codes = chooseCodeSender({ config, db, log: console });
-  const app = createApp({ db, config, razorpay, codes });
+  const mailer = createMailer({ smtp: config.smtp, log: console });
+  const codes = chooseCodeSender({ config, db, mailer, log: console });
+  const app = createApp({ db, config, razorpay, codes, mailer });
 
-  const server = app.listen(config.port, () => printSummary({ config, db, razorpay, codes }));
+  const server = app.listen(config.port, () => printSummary({ config, db, razorpay, codes, mailer }));
   server.on('error', async err => {
     console.error(err.code === 'EADDRINUSE'
       ? `Port ${config.port} is already in use. Stop the existing server before starting a new one.`
       : err);
+    mailer.close();
     await db.close().catch(() => {});
     process.exit(1);
   });
-  const stop = () => server.close(async () => { await db.close(); process.exit(0); });
+  const stop = () => server.close(async () => { mailer.close(); await db.close(); process.exit(0); });
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }
 
 // one line per part, saying what is on and what to set to turn the rest on
-function printSummary({ config, db, razorpay, codes }) {
+function printSummary({ config, db, razorpay, codes, mailer }) {
   const say = line => console.log(`  ${line}`);
   const hasWeb = existsSync(fileURLToPath(new URL('../../frontend/dist/index.html', import.meta.url)));
   if (hasWeb) {
@@ -46,9 +49,15 @@ function printSummary({ config, db, razorpay, codes }) {
     console.log(`TranzLife API on http://localhost:${config.port}/api`);
   }
   say(db.kind === 'postgres' ? 'Database: PostgreSQL (DATABASE_URL)' : `Database: local PostgreSQL in ${config.localDbDir}`);
-  if (codes?.name === 'twilio') say(`Customer login: codes by SMS${codes.email ? ' and by email' : ''} through Twilio Verify${codes.email ? '' : ' (email login off: see TWILIO_VERIFY_EMAIL)'}`);
-  else if (codes?.name === 'test') say('Customer login: TEST MODE (mobile and email). Codes show on the login screen; anyone can log in as anyone. Never use this on the live shop.');
-  else say('Customer login: off. Set the TWILIO_ settings in backend/.env (or OTP_TEST_MODE=true to try it out).');
+  if (codes?.name === 'twilio') {
+    const emailVia = codes.viaEmail === 'smtp' ? ' and by email (SMTP)' : codes.email ? ' and by email' : ' (email login off: configure SMTP_* or TWILIO_VERIFY_EMAIL)';
+    say(`Customer login: codes by SMS${emailVia} through Twilio Verify`);
+  }
+  else if (codes?.name === 'smtp') say(`Customer login: codes by email through SMTP (${mailer.from})`);
+  else if (codes?.name === 'test') say(`Customer login: TEST MODE${codes.viaEmail === 'smtp' ? ' (SMS test code + real SMTP email)' : ' (codes show on the login screen; never use this on the live shop)'}.`);
+  else say('Customer login: off. Set TWILIO_* / SMTP_* or OTP_TEST_MODE=true in backend/.env.');
+  if (mailer?.isReady) say(`Email (SMTP): ${mailer.from} via ${mailer.host}:${mailer.port}${mailer.notifyTo ? ` (alerts -> ${mailer.notifyTo})` : ''}`);
+  else say('Email (SMTP): off. Set SMTP_HOST, SMTP_USER and SMTP_PASS in backend/.env.');
   if (razorpay) say(`Payments: Razorpay ${razorpay.mode === 'live' ? 'LIVE (real money)' : 'test mode (no real money)'}${razorpay.webhooks ? '' : '. Set RAZORPAY_WEBHOOK_SECRET so payments confirm even when the customer closes the page'}`);
   else say('Payments: Razorpay off. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
   say('Default card: 4111 1111 1111 1111, any future expiry, CVV 123 always pays (no money moves). Remove before going live.');

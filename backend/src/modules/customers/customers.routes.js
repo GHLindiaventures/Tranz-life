@@ -9,11 +9,11 @@
 import { Router } from 'express';
 import { requireCustomer } from '../auth/auth.middleware.js';
 
-function customersRoutes({ customers, loginMode, emailLogin }){
+function customersRoutes({ customers, loginMode, emailLogin, smsLogin = true }){
   const r = Router();
 
   r.get('/me', async (req, res) => {
-    res.json({ user:req.customer ? await customers.account(req.customer) : null, login:loginMode, emailLogin });
+    res.json({ user:req.customer ? await customers.account(req.customer) : null, login:loginMode, emailLogin, smsLogin });
   });
 
   r.post('/me', requireCustomer, async (req, res) => {

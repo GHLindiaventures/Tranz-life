@@ -19,7 +19,7 @@ The backend (login, accounts, orders, payments, PostgreSQL database) is in its o
 ## Requirements
 
 - Node.js 20.12 or newer (22 LTS recommended)
-- Python 3.10+ only if you want to regenerate the image assets in `scripts/`
+- Python 3.10+ only if you want to regenerate the image assets in `frontend/scripts/`
 
 ## Setup and run
 
@@ -42,25 +42,24 @@ or http://localhost:5173/api/admin) all use the real database. Settings are in `
 ## Build
 
 ```bash
-npm run build        # static site in dist/  (upload this folder to any static host)
-npm run preview      # serve dist/ locally to check the build
-npm run build:single # one self-contained file: dist-single/index.html (works from disk, easy to email)
+npm run build        # static site in frontend/dist/ (upload this folder to any static host)
+npm run preview      # serve frontend/dist/ locally to check the build
+npm run build:single # one self-contained file: frontend/dist-single/index.html (works from disk, easy to email)
 ```
 
-`dist/` uses ES modules, so open it through a web server (`npm run preview` or your host), not by double-clicking. Use `build:single` when you need a file that opens straight from disk.
+`frontend/dist/` uses ES modules, so open it through a web server (`npm run preview` or your host), not by double-clicking. Use `build:single` when you need a file that opens straight from disk.
 
 ## Test
 
 ```bash
-npm test             # Vitest: helpers, catalogue data, order pricing, UPI/UTR/card checks, account checks
-npm run backend:test # the backend end to end on a real (in-memory) PostgreSQL: login, accounts, orders, Razorpay, admin
+npm run backend:test # backend API end to end on in-memory PostgreSQL: login (SMS/SMTP), accounts, orders, Razorpay, admin
 ```
 
 ## Configuration
 
 The website and the backend each have their own settings file. Everything is optional.
 
-**Website:** copy `.env.example` to `.env`.
+**Website:** copy `frontend/.env.example` to `frontend/.env`.
 
 | Variable | What it does when set |
 |---|---|
@@ -139,11 +138,11 @@ A UTR typed by a customer is **not proof of payment**. Confirm only after you se
 ### Notes
 
 - Orders, customers and payments are kept in PostgreSQL (see [backend/README.md](backend/README.md#the-database)). Use your database host's backups.
-- The delivery fee (₹49 under ₹999) is a placeholder in `src/data/shipping.js`. The backend and the site both read it.
+- The delivery fee (₹49 under ₹999) is a placeholder in `frontend/src/data/shipping.js`. The backend and the site both read it.
 
 ## Customer accounts
 
-The person icon in the top bar (every page) logs customers in with their **mobile number and a 6-digit code by SMS**, or with **Use email instead**, their **email address and a code by email**, like the big shops: no passwords, and a new number or address gets an account straight away. A logged-out customer who adds a product to the bag sees the login window straight away (once per visit; the product is in the bag either way). Logged in, the icon shows their initial and opens a menu: **My Orders**, **My Profile**, **Saved addresses**, **Log out**. These open `account.html`:
+The person icon in the top bar (every page) logs customers in with their **mobile number and a 6-digit code by SMS**, or with their **email address and a code by email** (via SMTP or Twilio), like the big shops: no passwords, and a new number or address gets an account straight away. A logged-out customer who adds a product to the bag sees the login window straight away (once per visit; the product is in the bag either way). Logged in, the icon shows their initial and opens a menu: **My Orders**, **My Profile**, **Saved addresses**, **Log out**. These open `frontend/account.html`:
 
 - **My Orders:** every order placed while logged in, newest first, with its status. Opening one shows the **tracking steps** (Ordered → Payment confirmed → Packed → Shipped → Out for delivery → Delivered, with dates), the items and price, the delivery address and the payment.
 - **Profile information:** name, gender and email. The mobile number is how they log in.
@@ -151,47 +150,61 @@ The person icon in the top bar (every page) logs customers in with their **mobil
 
 Customers can browse and fill their bag without logging in, but **checking out needs a login**: **Checkout** opens the login window first, and the checkout opens as soon as they are in (closing the login window keeps the bag). So every order belongs to an account. The delivery step shows their saved addresses with the default one filled in, or, with none saved yet, their name, mobile number and email from the account, so they only type the address. The order goes to My Orders and the address is saved to their address book. The backend refuses an order from anyone not logged in.
 
-Codes are sent by **Twilio Verify** (emails through SendGrid). Until the backend has Twilio keys, login runs in test mode: the code shows on the login screen. Setting it up: [backend/README.md → What you do manually](backend/README.md#what-you-do-manually).
+Codes are sent by **SMTP email** (`SMTP_*`), **Twilio Verify** (`TWILIO_*`), or **`OTP_TEST_MODE=true`** (which displays the code on screen for local testing). Setting it up: [backend/README.md](backend/README.md#settings).
 
 ## Project structure
 
 ```
-src/
-├── main.js        entry point: loads styles, boots features in order
-├── app/           app-wide plumbing: state, loader, brand, sections, smooth scroll, scroll animations, intro
-├── assets/        images and logo parts (imported by CSS/HTML, hashed at build)
-├── components/    small shared UI (toast, design lightbox)
-├── data/          content: products, delivery fees and states, product story cards, herbs, needs, lab, sections, pipeline stages
-├── features/      one folder per page feature (hero, product-story, products, pipeline, science, lab, finder, cart, checkout, account, contact, navigation)
-├── lib/           GSAP setup, canvas artwork, 3D reflection environments (molecule scenes)
-├── styles/        base/, components/, sections/, account/, responsive.css, imported by main.css in cascade order
-└── utils/         dom, html, math/easing, formatting, media preferences, order pricing, card/UPI checks, account checks
-account.html       the customer's account page (src/account-page.js)
-backend/           the API: Express + PostgreSQL. Login by SMS code, accounts, orders, Razorpay, admin page (backend/README.md)
-public/            files copied as-is (favicons)
-tests/             unit tests mirroring src/
-scripts/           Python tools that regenerate the logo cut-out, the botanical background and the product images
-docs/              architecture notes and changelog
+.
+├── api/                         Vercel serverless entrypoint forwarding /api/* to backend/
+├── backend/                     Express + PostgreSQL API, SMTP mailer, auth, orders, Razorpay, admin UI
+│   ├── src/                     app.js, config.js, server.js, serverless.js, db/, lib/, modules/
+│   ├── tests/                   backend test suites (Vitest)
+│   └── .env.example             backend environment template (copy to backend/.env)
+├── deployments/                 orchestration & deploy scripts (dev.mjs, start.mjs, deploy-vercel.mjs)
+├── docs/                        architecture notes and changelog
+├── frontend/                    Vite storefront + customer account + admin UI
+│   ├── index.html               landing page
+│   ├── products.html            product showcase
+│   ├── product-details.html     product details page
+│   ├── account.html             customer orders, profile, and addresses
+│   ├── admin.html               admin dashboard HTML shell
+│   ├── public/                  static favicons and boot loader assets
+│   ├── scripts/                 Python asset/video build tools (and debug/ capture scripts)
+│   └── src/
+│       ├── main.js              entry point: loads styles, boots features in order
+│       ├── admin/               admin dashboard ES modules and styles
+│       ├── app/                 app-wide plumbing: state, loader, brand, sections, scroll, intro
+│       ├── assets/              images, 3D GLB models, and logo parts (bundled by Vite)
+│       ├── components/          small shared UI (toast, design lightbox, chat loader)
+│       ├── data/                content: products, shipping, herbs, needs, lab, sections, pipeline
+│       ├── features/            feature modules (hero, product-story, cart, checkout, account, etc.)
+│       ├── lib/                 GSAP setup, canvas artwork, 3D environments
+│       ├── products-page/       dedicated products showcase scenes and data
+│       ├── styles/              base/, components/, sections/, account/, products-page/, responsive.css
+│       └── utils/               dom, html, math, format, media, order/payment/account checks
+├── package.json                 root monorepo scripts (dev, build, start, deploy, backend:test)
+└── vercel.json                  Vercel routing, headers, and build configuration
 ```
 
 See `docs/architecture.md` for how the pieces talk to each other.
 
 ## Editing content
 
-- Products, prices and ingredients: `src/data/products.js`
-- Delivery fee, free-delivery threshold and order limits: `src/data/shipping.js`
-- Product story cards: `src/data/product-story.js` (same order as products)
-- Benefits panel rows for each product: `src/data/benefits.js`
-- Product finder: `src/data/needs.js`
-- Science herbs: `src/data/herbs.js`
-- R&D board: `src/data/lab.js`
-- Pipeline stages: `src/data/pipeline.js`
-- Menu sections: `src/data/sections.js` (each `id` must match a section `id` in `index.html`; a test checks this)
+- Products, prices and ingredients: `frontend/src/data/products.js`
+- Delivery fee, free-delivery threshold and order limits: `frontend/src/data/shipping.js`
+- Product story cards: `frontend/src/data/product-story.js` (same order as products)
+- Benefits panel rows for each product: `frontend/src/data/benefits.js`
+- Product finder: `frontend/src/data/needs.js`
+- Science herbs: `frontend/src/data/herbs.js`
+- R&D board: `frontend/src/data/lab.js`
+- Pipeline stages: `frontend/src/data/pipeline.js`
+- Menu sections: `frontend/src/data/sections.js` (each `id` must match a section `id` in `frontend/index.html`)
 
 ## Notes
 
 - Fonts load from Google Fonts: Archivo and Caveat.
-- The logo lives in `src/assets/logo/`. To replace only the emblem (the tree picture) and keep the TRANZLIFE wordmark, run `python scripts/cut-emblem.py emblem-on-white.png`, then `python scripts/make-logo-sketch.py`, and set the `aspect-ratio` it prints in `src/styles/components/logo.css` and `loader.css`. To replace the whole logo, run `python scripts/cut-logo.py new-logo-on-white.png` (or drop in your own transparent WebP files with the same names), then run `python scripts/make-logo-sketch.py` to redraw the loading-screen sketch, and rebuild.
-- Product images live in `src/assets/products/`. To update them after a design changes, put the five design files (`gummies.png`, `inhaler.png`, `rollon.png`, `reviva.png`, `liver.png`) in a folder and run `python scripts/make-product-assets.py path/to/folder`. The cut-outs used in the hero and the product story come from `python scripts/make-product-cutouts.py path/to/folder` (needs `rembg`, see `scripts/requirements.txt`). The crop boxes at the top of each script match the current designs. The Energy Booster's photo and cut-out come from `python scripts/make-energy-assets.py path/to/energy-photo.png`.
-- Prices in `src/data/products.js` are placeholders until the client confirms them.
-- The contact form is front-end only until `VITE_CONTACT_ENDPOINT` is set. Login and checkout run in test mode until the backend is connected (see Payments and Customer accounts).
+- The logo lives in `frontend/src/assets/logo/`. From `frontend/`, run `python scripts/cut-emblem.py emblem-on-white.png` and `python scripts/make-logo-sketch.py`, then set the `aspect-ratio` it prints in `frontend/src/styles/components/logo.css` and `loader.css`. To replace the whole logo, run `python scripts/cut-logo.py new-logo-on-white.png`, then run `python scripts/make-logo-sketch.py` and rebuild.
+- Product images live in `frontend/src/assets/products/`. From `frontend/`, run `python scripts/make-product-assets.py path/to/folder`, `python scripts/make-product-cutouts.py path/to/folder` (needs `rembg`, see `frontend/scripts/requirements.txt`), and `python scripts/make-energy-assets.py path/to/energy-photo.png`.
+- Prices in `frontend/src/data/products.js` are placeholders until the client confirms them.
+- The contact form posts to `/api/enquiries` when the backend is connected, or `VITE_CONTACT_ENDPOINT` when set. Login and checkout run in test mode until the backend is connected (see Payments and Customer accounts).

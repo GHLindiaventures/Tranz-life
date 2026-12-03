@@ -24,6 +24,7 @@ function createAuthService({ db, codes, log = console }){
       if (!codes.email) throw unavailable('Email login is not available yet. Please use your mobile number.');
       return { kind:'email', value:email };
     }
+    if (codes.sms === false) throw unavailable('SMS login is not available yet. Please log in with your email address.');
     const phone = normalisePhone(body.phone);
     if (!phone) throw badRequest('Enter a 10-digit Indian mobile number.');
     return { kind:'phone', value:phone };
