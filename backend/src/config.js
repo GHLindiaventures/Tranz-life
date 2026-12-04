@@ -17,14 +17,21 @@ function loadConfig(env = process.env){
 
   const razorpay = readRazorpay(get, problems);
   const twilio = readTwilio(get, problems);
+  const smtp = readSmtp(get, problems);
   const upiId = get('MERCHANT_UPI_ID');
   if (upiId && !validUpiId(upiId)) problems.push(`MERCHANT_UPI_ID "${upiId}" does not look like a UPI ID (for example tranzlife@okhdfcbank).`);
   const allowedOrigin = get('ALLOWED_ORIGIN').replace(/\/+$/, '');
   if (allowedOrigin && !/^https?:\/\/[^/]+$/.test(allowedOrigin)) problems.push('ALLOWED_ORIGIN should be just the website address, like https://tranzlife.in');
   const adminEmail = get('ADMIN_EMAIL').toLowerCase();
   if (adminEmail && !validEmail(adminEmail)) problems.push(`ADMIN_EMAIL "${adminEmail}" does not look like an email address.`);
+  const adminNotifyEmail = get('ADMIN_NOTIFY_EMAIL').toLowerCase();
+  if (adminNotifyEmail && !validEmail(adminNotifyEmail)) problems.push(`ADMIN_NOTIFY_EMAIL "${adminNotifyEmail}" does not look like an email address.`);
 
   if (problems.length) throw new ConfigError(problems);
+  // the team inbox for new order / support / enquiry alerts: ADMIN_NOTIFY_EMAIL, else ADMIN_EMAIL
+  if (smtp) smtp.notifyTo = adminNotifyEmail || adminEmail || '';
+  // the website address used for links in emails ("Track your order"): SITE_URL, else ALLOWED_ORIGIN, else this server
+  if (smtp) smtp.siteUrl = (get('SITE_URL') || allowedOrigin || `http://localhost:${Number(get('PORT')) || 8787}`).replace(/\/+$/, '');
   return {
     port:Number(get('PORT')) || 8787,
     trustProxy:get('TRUST_PROXY') === 'true',
@@ -34,8 +41,8 @@ function loadConfig(env = process.env){
     merchant:{ upiId, name:get('MERCHANT_NAME') || 'TranzLife Biosciences' },
     razorpay,
     twilio,
-    otpTestMode:get('OTP_TEST_MODE') === 'true',
-    // the first owner of the admin panel, created at the first sign-in while there are no staff accounts yet
+    smtp,
+    otpTestMode:get('OTP_TEST_MODE') === 'true',    // the first owner of the admin panel, created at the first sign-in while there are no staff accounts yet
     // (ADMIN_EMAIL empty: they sign in with the password alone, as "owner")
     adminEmail:adminEmail || 'owner',
     adminPassword:get('ADMIN_PASSWORD')
@@ -65,6 +72,31 @@ function readTwilio(get, problems){
   if (serviceSid && !TWILIO_SERVICE.test(serviceSid)) problems.push('TWILIO_VERIFY_SERVICE_SID should start with VA (Twilio Console → Verify → Services).');
   // codes by email too, once the Verify service's email integration is set up in the Twilio Console
   return { accountSid, authToken, serviceSid, email:get('TWILIO_VERIFY_EMAIL') === 'true' };
+}
+
+// SMTP for the shop's emails (order confirmed, shipped, cancelled, refunds, returns, support and enquiry replies, and
+// alerts to the team). All empty: email is off. Works with Gmail (App Password), Zoho, Brevo, AWS SES, Mailpit, …
+function readSmtp(get, problems){
+  const host = get('SMTP_HOST'), rawPort = get('SMTP_PORT'), rawSecure = get('SMTP_SECURE');
+  const user = get('SMTP_USER'), pass = get('SMTP_PASS'), rawFrom = get('SMTP_FROM');
+  if (!host && !rawPort && !rawSecure && !user && !pass && !rawFrom) return null;
+  if (!host) problems.push('Set SMTP_HOST (for example smtp.gmail.com) to enable SMTP email.');
+  if ((user && !pass) || (!user && pass)) problems.push('Set both SMTP_USER and SMTP_PASS, or neither.');
+  const port = rawPort ? Number(rawPort) : 587;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) problems.push(`SMTP_PORT "${rawPort}" must be a port number between 1 and 65535.`);
+  if (rawSecure && !['true', 'false'].includes(rawSecure.toLowerCase())) problems.push('SMTP_SECURE must be true or false.');
+  const secure = rawSecure ? rawSecure.toLowerCase() === 'true' : port === 465;
+  let from = rawFrom;
+  if (from){
+    const addr = (from.match(/<([^>]+)>/)?.[1] || from).trim().toLowerCase();
+    if (!validEmail(addr)) problems.push(`SMTP_FROM "${from}" does not contain a valid email address.`);
+    if (!from.includes('<')) from = `TranzLife Biosciences <${addr}>`;
+  } else if (user && validEmail(user)){
+    from = `TranzLife Biosciences <${user.trim().toLowerCase()}>`;
+  } else {
+    problems.push('Set SMTP_FROM (for example TranzLife Biosciences <care@tranzlife.in>).');
+  }
+  return { host, port, secure, user, pass, from };
 }
 
 export { loadConfig, loadSettings, ConfigError };

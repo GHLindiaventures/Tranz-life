@@ -6,13 +6,13 @@ import {
   PREVIOUS, problem, rangePicker, rangeQuery, readRange, shortName, split
 } from './lib.js';
 
-const METHOD = { upi:'UPI (Razorpay)', card:'Card', netbanking:'Net banking', wallet:'Wallet', upi_qr:'UPI QR + UTR' };
+const METHOD = { upi:'UPI', card:'Card' };
 const PIPELINE = [
-  ['awaiting_payment', 'Awaiting payment', 'awaiting_payment'], ['verifying', 'UTR to verify', 'verifying'],
+  ['verifying', 'Pending review', 'verifying'],
   ['to_pack', 'To pack', 'to_pack'], ['to_ship', 'Ready to ship', 'to_ship'], ['shipped', 'On the way', 'shipped'],
-  ['delivered', 'Delivered', 'delivered'], ['rejected', 'UTR rejected', 'rejected'], ['cancelled', 'Cancelled', 'cancelled']
+  ['delivered', 'Delivered', 'delivered'], ['rejected', 'Payment rejected', 'rejected'], ['cancelled', 'Cancelled', 'cancelled']
 ];
-const QUIET = ['rejected', 'cancelled'];
+const QUIET = ['verifying', 'rejected', 'cancelled'];
 let metric = 'revenue';
 
 function greeting(name){
@@ -21,7 +21,7 @@ function greeting(name){
 }
 
 function attention(items){
-  if (!items.length) return h('div', { class:'all-clear' }, '✓ All clear: no payments to check, nothing to pack, stock is fine.');
+  if (!items.length) return h('div', { class:'all-clear' }, '✓ All clear: no orders to pack, no pending returns or refunds, stock is fine.');
   return h('section', { 'aria-label':'Needs your attention' },
     h('p', { class:'eyebrow' }, 'Needs your attention'),
     h('div', { class:'attention' }, items.map(a => h('a', { class:`tone-${a.tone}`, href:a.href },
@@ -78,7 +78,12 @@ function bestCard(best){
 }
 
 function mixCard(d){
-  const methods = d.payments.map(m => ({ key:m.method, label:METHOD[m.method] || m.method, value:m.orders, text:plural(m.orders, 'order') }));
+  const methods = d.payments.length
+    ? ['upi', 'card'].map(k => {
+        const m = d.payments.find(x => x.method === k);
+        return { key:k, label:METHOD[k], value:m?.orders || 0, text:plural(m?.orders || 0, 'order') };
+      })
+    : [];
   return h('section', { class:'card stack-gap' },
     h('div', {}, h('h3', {}, 'New vs returning buyers'),
       split({ label:'First order', n:d.customers.first, text:num(d.customers.first) }, { label:'Returning', n:d.customers.repeat, text:num(d.customers.repeat) })),

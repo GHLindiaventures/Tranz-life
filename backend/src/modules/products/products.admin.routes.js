@@ -26,6 +26,7 @@ function productsAdminRoutes({ products }){
   r.post('/products/:id/stock', async (req, res) => res.json(await products.changeStock(req.params.id, req.body, req.admin)));
   r.post('/products/:id/untrack', requireOwner, async (req, res) => res.json(await products.stopTracking(req.params.id, req.admin)));
   r.get('/stock', async (req, res) => res.json({ movements:await products.movements(String(req.query.product || '')) }));
+  r.get('/reviews', async (req, res) => res.json(await products.adminReviews(req.query)));
 
   return r;
 }

@@ -1,10 +1,20 @@
 // Activity log: every change made on the admin panel, who made it and when. Read-only.
 import { ago, api, dateTime, empty, fill, h, loading, pageHead, pager, plural, problem, table } from './lib.js';
 
+<<<<<<< HEAD
 const FILTERS = [['', 'Everything'], ['order', 'Orders'], ['product', 'Products'], ['stock', 'Stock'], ['staff', 'Team & sign-ins'], ['enquiry', 'Enquiries'], ['certificate', 'Licences']];
+=======
+const FILTERS = [['', 'Everything'], ['order', 'Orders'], ['return', 'Returns'], ['support', 'Support'], ['product', 'Products'], ['stock', 'Stock'], ['staff', 'Team & sign-ins'], ['enquiry', 'Enquiries'], ['certificate', 'Licences']];
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 const ACTIONS = {
-  'order.confirm':'Confirmed payment', 'order.reject':'Rejected UTR', 'order.delivery':'Moved delivery step', 'order.ship':'Shipped order',
+  'order.confirm':'Confirmed payment', 'order.reject':'Rejected payment', 'order.delivery':'Moved delivery step', 'order.ship':'Shipped order',
   'order.cancel':'Cancelled order', 'order.refund':'Recorded refund', 'order.notes':'Added note',
+<<<<<<< HEAD
+=======
+  'return.approve':'Approved return/replacement', 'return.reject':'Rejected return/replacement', 'return.ship':'Shipped replacement',
+  'return.complete':'Completed return/replacement', 'return.refund':'Recorded return refund',
+  'support.reply':'Replied to support ticket', 'support.status':'Updated support ticket status',
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   'product.create':'Added product', 'product.update':'Changed product', 'product.delete':'Deleted product',
   'product.image':'Changed photo', 'product.image_delete':'Removed photo',
   'stock.change':'Changed stock', 'stock.untrack':'Stopped counting stock',
@@ -16,6 +26,11 @@ const STEP_WORD = { add:'added', remove:'removed', count:'counted' };
 
 function item(r){
   if (r.entity === 'order' && r.entityId) return h('a', { class:'link mono', href:`#/orders/${r.entityId}` }, r.entityId);
+<<<<<<< HEAD
+=======
+  if (r.entity === 'return' && r.entityId) return h('a', { class:'link mono', href:'#/returns?status=all' }, r.entityId);
+  if (r.entity === 'support' && r.entityId) return h('a', { class:'link mono', href:`#/support?status=all&q=${encodeURIComponent(r.entityId)}` }, r.entityId);
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   if ((r.entity === 'product' || r.entity === 'stock') && r.entityId) return h('a', { class:'link', href:`#/products/${r.entityId}` }, r.entityId);
   if (r.entity === 'enquiry') return h('a', { class:'link', href:'#/enquiries?status=all' }, 'enquiry');
   if (r.entity === 'certificate') return h('a', { class:'link', href:'#/compliance' }, 'licence');

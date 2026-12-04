@@ -5,6 +5,7 @@
 //   GET  /api/orders/:ref             -> { ref, status, total, utr, reason, paymentId }
 //   POST /api/orders/:ref/razorpay    { paymentId, signature } -> status (checks the payment with Razorpay)
 //   POST /api/orders/:ref/utr         { utr } -> status "verifying"   (payments to TranzLife's own QR code)
+//   POST /api/orders/:ref/test-card   { number, cvv } -> status "paid"   (the default card only)
 // My Orders (logged in)
 //   GET  /api/me/orders               -> { orders }   newest first
 //   GET  /api/me/orders/:ref          -> { order }    with the delivery address and the tracking timeline
@@ -12,7 +13,11 @@ import { Router } from 'express';
 import { rateLimit } from '../../lib/http.js';
 import { requireCustomer } from '../auth/auth.middleware.js';
 
+<<<<<<< HEAD
 function ordersRoutes({ orders }){
+=======
+function ordersRoutes({ orders, returns, support }){
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   const r = Router();
   const limitOrders = rateLimit(30, 60e3), limitUtr = rateLimit(10, 60e3), limitPay = rateLimit(30, 60e3);
 
@@ -35,6 +40,18 @@ function ordersRoutes({ orders }){
     res.json(await orders.confirmRazorpay(req.params.ref, req.body));
   });
 
+  // the customer left the payment page (Back, closed the checkout, left the site): their unpaid checkout ends now
+  r.post('/orders/:ref/leave', requireCustomer, async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.leaveCheckout(req.customer.id, req.params.ref));
+  });
+
+  // { number, cvv } of the default card -> status "paid"
+  r.post('/orders/:ref/test-card', async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.payTestCard(req.params.ref, req.body));
+  });
+
   r.get('/me/orders', requireCustomer, async (req, res) => {
     res.json({ orders:await orders.myOrders(req.customer.id) });
   });
@@ -43,6 +60,43 @@ function ordersRoutes({ orders }){
     res.json({ order:await orders.myOrder(req.customer.id, req.params.ref) });
   });
 
+<<<<<<< HEAD
+=======
+  r.post('/me/orders/:ref/cancel', requireCustomer, async (req, res) => {
+    limitCancel(req.ip);
+    res.json({ order:await orders.cancelMyOrder(req.customer.id, req.params.ref, req.body?.reason) });
+  });
+
+  r.get('/me/notifications', requireCustomer, async (req, res) => {
+    res.json(await orders.myNotifications(req.customer.id));
+  });
+
+  r.post('/me/notifications/read', requireCustomer, async (req, res) => {
+    res.json(await orders.readNotifications(req.customer.id));
+  });
+
+  r.post('/me/orders/:ref/reviews', requireCustomer, async (req, res) => {
+    res.json(await orders.reviewMyOrderItem(req.customer.id, req.params.ref, req.body));
+  });
+
+  r.post('/me/orders/:ref/feedback', requireCustomer, async (req, res) => {
+    res.json(await orders.reviewWholeOrder(req.customer.id, req.params.ref, req.body));
+  });
+
+  r.post('/me/orders/:ref/returns', requireCustomer, async (req, res) => {
+    res.status(201).json(await returns.requestReturn(req.customer.id, req.params.ref, req.body));
+  });
+
+  r.post('/me/orders/:ref/returns/:reqRef/cancel', requireCustomer, async (req, res) => {
+    limitCancel(req.ip);
+    res.json(await returns.cancelReturn(req.customer.id, req.params.ref, req.params.reqRef));
+  });
+
+  r.post('/me/orders/:ref/support', requireCustomer, async (req, res) => {
+    res.status(201).json(await support.requestSupport(req.customer.id, req.params.ref, req.body));
+  });
+
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   return r;
 }
 

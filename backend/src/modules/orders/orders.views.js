@@ -26,40 +26,226 @@ function timeline(o){
   return steps;
 }
 
+function customerPayment(o){
+  const p = firstPayment(o);
+  const paidEv = [...(o.events || [])].reverse().find(e => e.type === 'paid' || e.type === 'utr_confirmed');
+  const d = paidEv?.detail || {};
+  const rawMethod = p?.method || d.method || (o.utr ? 'upi' : null);
+  const method = rawMethod === 'card' ? 'card' : rawMethod ? 'upi' : null;
+  const last4 = d.last4 || null;
+  const brand = d.brand || (d.via === 'test_card' && last4 === '1111' ? 'visa' : null);
+  return {
+    method,
+    utr:o.utr || p?.rrn || null,
+    paymentId:p?.id || d.paymentId || null,
+    reference:d.reference || null,
+    vpa:p?.vpa || null,
+    last4,
+    brand,
+    cardType:d.cardType || null,
+    bank:d.bank || null,
+    wallet:d.wallet || null,
+    via:d.via || (p?.id?.startsWith('pay_TEST') ? 'test_card' : p ? 'razorpay' : (o.utr ? 'upi_qr' : o.paidAt ? 'manual' : null)),
+    amount:p?.amount ? Math.round(p.amount / 100) : (o.status === 'paid' || o.paidAt ? o.total : null),
+    paidAt:o.paidAt
+  };
+}
+
 // the customer, in My Orders: their own order in full
 function customerView(o){
+<<<<<<< HEAD
   const p = firstPayment(o);
+=======
+  const canCancel = o.status !== 'cancelled' && (o.status !== 'paid' || !SHIPPED_STEPS.includes(o.deliveryStep));
+  const canReview = o.status === 'paid' && o.deliveryStep === 'delivered';
+  const deliveredAt = o.deliveredAt || o.events.find(e => e.type === 'delivered')?.at || null;
+  const ret = computeReturnSummary({
+    status:o.status, deliveryStep:o.deliveryStep, deliveredAt, items:o.items, returns:o.returns || []
+  });
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   return {
     ref:o.ref, createdAt:o.createdAt, status:o.status, deliveryStep:o.deliveryStep,
     items:o.items, subtotal:o.subtotal, shipping:o.shipping, total:o.total,
     deliverTo:o.customer,
-    payment:{ method:p?.method || (o.utr ? 'upi' : null), utr:o.utr || p?.rrn || null, paidAt:o.paidAt },
+    payment:customerPayment(o),
     rejectedReason:o.status === 'rejected' ? o.rejectedReason : null,
     cancelReason:o.status === 'cancelled' ? o.cancelReason : null,
     shipment:shipment(o),
+<<<<<<< HEAD
     timeline:timeline(o)
+=======
+    timeline:timeline(o),
+    reviews:o.reviews || [],
+    returns:o.returns || [],
+    supportTickets:o.supportTickets || [],
+    orderReview:o.orderReview || null
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   };
 }
 
 // the admin panel: everything. history is every event, with who did it (detail.by) for the admin's own steps.
 function adminView(o){
   const [first, ...extra] = o.payments;
+  const pay = customerPayment(o);
   const utrHistory = o.events.filter(e => e.type.startsWith('utr_')).map(e => ({
     utr:e.detail.utr, at:e.at, result:e.type.slice(4), ...(e.detail.reason ? { reason:e.detail.reason } : {})
   }));
+  const adminPayment = first ? {
+    id:first.id,
+    method:pay.method || 'upi',
+    rawMethod:first.method,
+    vpa:first.vpa,
+    rrn:first.rrn,
+    at:first.at,
+    source:first.source,
+    via:pay.via,
+    brand:pay.brand,
+    last4:pay.last4
+  } : (o.paidAt || pay.method ? {
+    id:pay.paymentId || pay.reference || null,
+    method:pay.method || 'upi',
+    rawMethod:pay.method || 'upi',
+    vpa:null,
+    rrn:o.utr || null,
+    at:o.paidAt,
+    source:pay.via || 'manual',
+    via:pay.via || 'manual',
+    brand:pay.brand || null,
+    last4:pay.last4 || null,
+    reference:pay.reference || o.utr || null
+  } : null);
   return {
     ref:o.ref, status:o.status, createdAt:o.createdAt, paidAt:o.paidAt, deliveryStep:o.deliveryStep,
     loggedIn:!!o.customerId, customerId:o.customerId,
     customer:o.customer, items:o.items, subtotal:o.subtotal, shipping:o.shipping, total:o.total,
     utr:o.utr, utrSubmittedAt:o.utrSubmittedAt, utrHistory, rejectedReason:o.rejectedReason,
-    payment:first ? { id:first.id, method:first.method, vpa:first.vpa, rrn:first.rrn, at:first.at, source:first.source } : null,
+    payment:adminPayment,
     extraPayments:extra.map(p => ({ id:p.id, at:p.at })),
     courier:o.courier, trackingNo:o.trackingNo,
     cancelledAt:o.cancelledAt, cancelReason:o.cancelReason,
     refund:o.refundedAt ? { at:o.refundedAt, note:o.refundNote } : null,
+<<<<<<< HEAD
     refundDue:o.status === 'cancelled' && !!o.paidAt && !o.refundedAt,
+=======
+    returnRefundDue:(o.returns || []).reduce((s, r) => s + (r.refundDue ? Number(r.refundAmount || 0) : 0), 0),
+    refundDue:(o.status === 'cancelled' && !!o.paidAt && !o.refundedAt) || (o.returns || []).some(r => r.refundDue),
+    returns:o.returns || [],
+    supportTickets:o.supportTickets || [],
+    reviews:o.reviews || [],
+    orderReview:o.orderReview || null,
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
     history:o.events.map(e => ({ type:e.type, at:e.at, by:e.detail.by || null, detail:e.detail }))
   };
 }
 
+<<<<<<< HEAD
 export { publicStatus, customerView, adminView };
+=======
+const NOTIFICATION_COPY = {
+  placed: r => ({
+    title: 'Order placed', tone: 'ok',
+    message: `We received your order ${r.orderRef} for ₹${r.total}.`
+  }),
+  utr_submitted: r => ({
+    title: 'UPI payment submitted', tone: 'wait',
+    message: `UTR ${r.detail.utr} received for order ${r.orderRef}. Verification usually takes a few hours.`
+  }),
+  utr_confirmed: r => ({
+    title: 'Payment confirmed', tone: 'done',
+    message: `Payment confirmed for order ${r.orderRef} (₹${r.total}).`
+  }),
+  paid: r => ({
+    title: 'Payment confirmed', tone: 'done',
+    message: `Payment confirmed for order ${r.orderRef} (₹${r.total}).`
+  }),
+  utr_rejected: r => ({
+    title: 'Payment verification issue', tone: 'bad',
+    message: `Order ${r.orderRef}: ${r.detail.reason || 'We could not verify this payment in our bank account.'}`
+  }),
+  packed: r => ({
+    title: 'Order packed', tone: 'ok',
+    message: `Your order ${r.orderRef} has been packed and is getting ready for dispatch.`
+  }),
+  shipped: r => {
+    const courier = r.detail.courier || r.courier;
+    const trackingNo = r.detail.trackingNo || r.trackingNo;
+    const via = [courier && `via ${courier}`, trackingNo && `Tracking ${trackingNo}`].filter(Boolean).join(' · ');
+    return {
+      title: 'Order shipped', tone: 'ok',
+      message: `Your order ${r.orderRef} has shipped${via ? ` (${via})` : ''}.`
+    };
+  },
+  out_for_delivery: r => ({
+    title: 'Out for delivery', tone: 'ok',
+    message: `Your order ${r.orderRef} is out for delivery today.`
+  }),
+  delivered: r => ({
+    title: 'Order delivered', tone: 'done',
+    message: `Your order ${r.orderRef} has been delivered.`
+  }),
+  cancelled: r => ({
+    title: 'Order cancelled', tone: 'bad',
+    message: `Order ${r.orderRef} was cancelled${r.detail.reason ? `: ${r.detail.reason}` : '.'}${r.detail.refundDue ? ' Your refund will be processed shortly.' : ''}`
+  }),
+  refunded: r => ({
+    title: 'Refund completed', tone: 'done',
+    message: `Refund of ₹${r.detail.amount || r.total} recorded for order ${r.orderRef}${r.detail.note ? ` (${r.detail.note})` : ''}.`
+  }),
+  return_requested: r => ({
+    title: r.detail.type === 'replacement' ? 'Replacement requested' : 'Return requested', tone: 'wait',
+    message: `Request ${r.detail.reqRef} received for order ${r.orderRef}. We will review it shortly.`
+  }),
+  return_approved: r => ({
+    title: r.detail.type === 'replacement' ? 'Replacement approved' : 'Return approved', tone: 'ok',
+    message: `Request ${r.detail.reqRef} on order ${r.orderRef} was approved.`
+  }),
+  return_rejected: r => ({
+    title: r.detail.type === 'replacement' ? 'Replacement not approved' : 'Return not approved', tone: 'bad',
+    message: `Request ${r.detail.reqRef} on order ${r.orderRef}${r.detail.reason ? `: ${r.detail.reason}` : ' was not approved.'}`
+  }),
+  return_cancelled: r => ({
+    title: r.detail.type === 'replacement' ? 'Replacement cancelled' : 'Return cancelled', tone: 'bad',
+    message: `Your ${r.detail.type === 'replacement' ? 'replacement' : 'return'} request ${r.detail.reqRef} on order ${r.orderRef} was cancelled.`
+  }),
+  replacement_shipped: r => ({
+    title: 'Replacement shipped', tone: 'ok',
+    message: `Replacement ${r.detail.reqRef} for order ${r.orderRef} shipped via ${r.detail.courier} (Tracking ${r.detail.trackingNo}).`
+  }),
+  return_completed: r => ({
+    title: r.detail.type === 'replacement' ? 'Replacement completed' : 'Return completed', tone: 'done',
+    message: `${r.detail.type === 'replacement' ? 'Replacement' : 'Return'} ${r.detail.reqRef} for order ${r.orderRef} is complete.`
+  }),
+  return_refunded: r => ({
+    title: 'Return refund completed', tone: 'done',
+    message: `Refund of ₹${r.detail.amount || 0} recorded for return ${r.detail.reqRef} on order ${r.orderRef}${r.detail.note ? ` (${r.detail.note})` : ''}.`
+  }),
+  support_opened: r => ({
+    title: `Help request ${r.detail.ticketRef} received`, tone: 'wait',
+    message: `${r.detail.topicLabel || 'Order help'} (${r.orderRef}): our team will reply here soon.`
+  }),
+  support_reopened: r => ({
+    title: `Support ticket ${r.detail.ticketRef} reopened`, tone: 'wait',
+    message: `${r.detail.topicLabel || 'Order help'} (${r.orderRef}): our team is looking into it again.`
+  }),
+  support_replied: r => ({
+    title: `Reply on support ticket ${r.detail.ticketRef}`, tone: 'ok',
+    message: `${r.detail.topicLabel || 'Order help'} (${r.orderRef}): ${r.detail.reply || 'Our team replied to your help request.'}`
+  }),
+  support_resolved: r => ({
+    title: `Support ticket ${r.detail.ticketRef} resolved`, tone: 'done',
+    message: `${r.detail.topicLabel || 'Order help'} (${r.orderRef}): ${r.detail.reply || 'Marked resolved by TranzLife Care.'}`
+  })
+};
+
+function notificationView(r){
+  const build = NOTIFICATION_COPY[r.type];
+  const copy = build ? build(r) : { title: 'Order update', tone: 'ok', message: `Order ${r.orderRef} was updated.` };
+  return {
+    id: String(r.id), orderRef: r.orderRef, type: r.type,
+    title: copy.title, message: copy.message, tone: copy.tone,
+    at: r.createdAt, unread: !!r.unread
+  };
+}
+
+export { publicStatus, customerPayment, customerView, adminView, notificationView };
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240

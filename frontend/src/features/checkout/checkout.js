@@ -16,8 +16,13 @@ import { SHIPPING, STATES } from '../../data/shipping.js';
 import { $, $$ } from '../../utils/dom.js';
 import { inr } from '../../utils/format.js';
 import { priceOrder } from '../../utils/order.js';
+<<<<<<< HEAD
 import { canBuy, findProduct, shopProducts } from '../products/catalogue.js';
 import { cardBrand, checkCustomer, formatCardNumber, formatExpiry, luhn, normaliseUtr, parseExpiry, validCvv } from '../../utils/payment.js';
+=======
+import { canBuy, findProduct, refreshCatalogue, shopProducts } from '../products/catalogue.js';
+import { cardBrand, cardLength, checkCustomer, formatCardNumber, formatExpiry, isDefaultCard, luhn, parseExpiry, validCvv } from '../../utils/payment.js';
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 import { currentUser } from '../account/account-state.js';
 import { initCheckoutAccount, recordOrder } from './checkout-account.js';
 import { createGateway } from './gateway.js';
@@ -40,6 +45,7 @@ const ICONS = {
   lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
   wait:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  pin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.3-6-10.5a6 6 0 1 1 12 0C18 15.7 12 21 12 21Z"/><circle cx="12" cy="10.5" r="2.2"/></svg>',
   trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l.8 12.2a1.5 1.5 0 0 0 1.5 1.3h6.4a1.5 1.5 0 0 0 1.5-1.3L17.5 7M9.5 7V4.8c0-.4.3-.8.8-.8h3.4c.5 0 .8.4.8.8V7"/></svg>'
 };
 // what sits blurred behind "Show QR code" (it is not a payment code)
@@ -57,10 +63,26 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&
 const utrText = u => String(u ?? '').replace(/(\d{4})(?=\d)/g, '$1 ');
 
 let gw = null, box = null;
+<<<<<<< HEAD
 // upiView: 'qr' (computer: Razorpay's QR code) | 'apps' (phone: UPI app buttons) | 'company' (TranzLife's own QR + UTR)
 let lines = [], customer = null, order = null, view = 'details', method = 'upi', upiView = 'qr';
+=======
+// upiView: 'qr' (computer: Razorpay's QR code) | 'apps' (phone: UPI app buttons) | 'company' (TranzLife's own QR)
+let lines = [], customer = null, order = null, view = 'details', method = 'upi', upiView = 'qr', temporaryCart = false;
+// the last order this checkout made that is not paid yet: the next order replaces it (the server ends it first)
+let unpaidRef = null;
+// the customer left the payment step (Back, closed the checkout, left the page) without paying: that checkout ends on
+// the server now. Nothing else changes for them: the products are still in their bag.
+function leaveUnpaid(){
+  if (!unpaidRef) return;
+  const ref = unpaidRef; unpaidRef = null;
+  gw?.leave?.(ref);
+}
+addEventListener('pagehide', leaveUnpaid);
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 let accountStrip = null; // login offer / saved addresses at the top of the details step (checkout-account.js)
 let busy = false, payRun = 0, poll = 0, pollCheck = null, simClose = null, payCancel = null, lastFocus = null;
+const QR_MINUTES = 10;   // how long a QR code stays on show (Razorpay's last 10 minutes; TranzLife's own uses the same)
 let qrPay = null, qrTimer = 0, reorderTimer = 0, reorderRun = 0;
 
 // ---------- markup ----------
@@ -81,7 +103,11 @@ function qrPane(company){
         <div class="co-qr-img"${company ? '' : ' aria-hidden="true"'}>${qrSvg(company ? order.upi.uri : DECOY, label)}</div>
         ${company ? '' : '<div class="co-qr-cover"><button class="co-qr-show" type="button" data-qr-show>Show QR code</button><span class="co-spin" aria-hidden="true"></span></div>'}
       </div>
+<<<<<<< HEAD
       ${company ? `<p class="co-qr-to">Paying <b>${esc(order.upi.name)}</b><br>${esc(order.upi.id)}</p>` : '<p class="co-qr-msg" data-qr-msg aria-live="polite"></p>'}
+=======
+      <p class="co-qr-msg" data-qr-msg aria-live="polite"></p>
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
       ${logoRow()}
     </div>
     ${gw.mode === 'demo' && !company ? '<div class="co-note co-test-note co-qr-test" hidden><b>Test mode</b><span>Play the customer\'s phone:</span><button class="co-link" type="button" data-qr-sim="paid">Customer scans and pays</button><button class="co-link" type="button" data-qr-sim="declined">Bank declines</button></div>' : ''}
@@ -102,6 +128,7 @@ function appsPane(){
 }
 
 function cardPane(){
+<<<<<<< HEAD
   const demo = gw.mode === 'demo';
   return `
   <form class="co-cardform" novalidate>
@@ -113,6 +140,15 @@ function cardPane(){
       <div class="field full"><label for="co-cname">Name on card</label><input id="co-cname" autocomplete="cc-name" placeholder="As printed on the card" aria-describedby="co-cname-err"><small class="co-ferr" id="co-cname-err"></small></div>
       <div class="field"><label for="co-cexp">Expiry</label><input id="co-cexp" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY" maxlength="5" aria-describedby="co-cexp-err"><small class="co-ferr" id="co-cexp-err"></small></div>
       <div class="field"><label for="co-ccvv">CVV</label><input id="co-ccvv" type="password" inputmode="numeric" autocomplete="cc-csc" placeholder="•••" maxlength="4" aria-describedby="co-ccvv-err"><small class="co-ferr" id="co-ccvv-err"></small></div>
+=======
+  return `<div class="co-cardbox">
+      <div class="field"><label for="co-cnum">Card Number</label><div class="co-cin co-cin-num"><input id="co-cnum" name="cnum" inputmode="numeric" autocomplete="cc-number" placeholder="XXXX XXXX XXXX XXXX" maxlength="19" aria-describedby="co-cnum-err"><span class="co-brand" data-brand aria-live="polite"></span><span class="co-cin-ic" aria-hidden="true">${ICONS.cardChip}</span></div><small class="co-ferr" id="co-cnum-err"></small></div>
+      <div class="co-card-row">
+        <div class="field"><label for="co-cexp">Valid Thru</label><div class="co-cin"><input id="co-cexp" name="cexp" inputmode="numeric" autocomplete="cc-exp" placeholder="MM / YY" maxlength="5" aria-describedby="co-cexp-err"></div><small class="co-ferr" id="co-cexp-err"></small></div>
+        <div class="field"><label for="co-ccvv">CVV</label><div class="co-cin"><input id="co-ccvv" name="ccvv" type="password" inputmode="numeric" autocomplete="cc-csc" placeholder="CVV" maxlength="4" aria-describedby="co-ccvv-err"><span class="co-cin-ic co-cvv-help" title="The 3-digit number on the back of your card (4 digits on the front for Amex)" aria-hidden="true">${ICONS.help}</span></div><small class="co-ferr" id="co-ccvv-err"></small></div>
+      </div>
+      <button class="co-paybtn" type="submit">Pay <span data-amt></span></button>
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
     </div>
     ${demo ? '<p class="co-note co-test-note"><b>Test mode</b><span>Test cards: <code>4111 1111 1111 1111</code> is approved and <code>4000 0000 0000 0002</code> is declined. Any future expiry, any CVV, any 4 to 8 digit OTP.</span></p>' : ''}
     <button class="btn-cream co-cta" type="submit"><span>Pay <b data-amt></b></span><i aria-hidden="true">→</i></button>
@@ -129,6 +165,13 @@ function template(){
   <header class="co-head">
     <div class="co-title"><p class="co-eyebrow">${ICONS.lock} Secure checkout</p><h3 id="coTitle">Checkout</h3></div>
     <ol class="co-steps" aria-label="Checkout steps"><li data-step="details"><span>1</span>Details</li><li data-step="pay"><span>2</span>Payment</li><li data-step="done"><span>3</span>Done</li></ol>
+    <button class="x co-x" type="button" data-co-close aria-label="Close checkout">×</button>
+  </header>
+  <header class="co-done-top" data-done-top hidden>
+    <div class="co-done-brand">
+      <span class="co-done-pill" aria-hidden="true">${ICONS.check}</span>
+      <span>Order Confirmation</span>
+    </div>
     <button class="x co-x" type="button" data-co-close aria-label="Close checkout">×</button>
   </header>
   ${demo ? '<p class="co-test"><b>Test mode</b><span>No real money moves. Connect the payment server to take real payments.</span></p>' : ''}
@@ -214,6 +257,10 @@ const setText = (sel, text) => els(sel).forEach(el => { el.textContent = text; }
 
 function setView(v){
   view = v;
+<<<<<<< HEAD
+=======
+  const isPay = v === 'pay', isDone = v === 'done';
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   els('[data-view]').forEach(el => { el.hidden = el.dataset.view !== v; });
   const steps = ['details', 'pay', 'done'];
   els('.co-steps li').forEach(li => {
@@ -221,8 +268,19 @@ function setView(v){
     li.classList.toggle('on', i === at); li.classList.toggle('past', i < at);
     if (i === at) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
   });
+<<<<<<< HEAD
   box.classList.toggle('co-is-done', v === 'done');
   const h = $(`[data-view="${v}"] .co-h`, box); if (h) h.focus({ preventScroll:true });
+=======
+  $('.co-head', box).hidden = isDone;
+  $('[data-done-top]', box).hidden = !isDone;
+  const fold = $('.co-items-fold', box);
+  if (fold) fold.open = true;
+  box.classList.toggle('co-is-pay', isPay);
+  box.classList.toggle('co-is-done', isDone);
+  const h = $(`[data-view="${v}"] .co-h`, box);
+  if (h) h.focus({ preventScroll:true });
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   $('.co-scroll', box).scrollTop = 0;
 }
 
@@ -279,7 +337,7 @@ async function submitDetails(e){
   if (errors){ showErr('Please check the highlighted details.'); $(`#co-${Object.keys(errors)[0]}`, box).focus(); return; }
   customer = checked.customer; showErr('');
   setBusy('Creating your order…');
-  try { order = await gw.createOrder({ lines, customer }); }
+  try { order = await gw.createOrder({ lines, customer, replaces:unpaidRef }); unpaidRef = order.ref; }
   catch(err){ setBusy(''); showErr(err.message); return; }
   setBusy('');
   renderSummary(order); fillPayment(order);
@@ -319,7 +377,7 @@ function queueReorder(){
   const run = ++reorderRun;
   reorderTimer = setTimeout(async () => {
     let o;
-    try { o = await gw.createOrder({ lines, customer }); }
+    try { o = await gw.createOrder({ lines, customer, replaces:unpaidRef }); unpaidRef = o.ref; }
     catch(err){
       if (run !== reorderRun) return;
       box.classList.remove('co-reordering');
@@ -349,7 +407,7 @@ function selectMethod(m, force){
 
 // --- UPI on a computer: the QR code for this order. It lasts 10 minutes; the page confirms by itself once it is paid.
 function setQrState(st){
-  const card = $('.co-qrcard', box); if (!card || upiView !== 'qr') return;
+  const card = $('.co-qrcard', box); if (!card || upiView === 'apps') return;
   card.dataset.qrState = st;
   const btn = $('[data-qr-show]', card), msg = $('[data-qr-msg]', card), test = $('.co-qr-test', box), img = $('.co-qr-img', card);
   btn.textContent = st === 'expired' ? 'Show new QR code' : 'Show QR code';
@@ -392,10 +450,24 @@ function showQr(){
     else if (err.code !== 'cancelled') showErr(err.message);
   });
 }
+<<<<<<< HEAD
+=======
+// TranzLife's own QR code: it is the same for every try, so "Show QR code" just uncovers it, for the same 10 minutes
+// as a Razorpay QR code (the countdown shows under it); when the time is up it is covered again: "Show new QR code"
+function revealCompanyQr(){
+  if (!order?.upi) return;
+  const card = $('.co-qrcard', box); if (!card) return;
+  setQrState('live');
+  const img = $('.co-qr-img', card);
+  img.innerHTML = qrSvg(order.upi.uri, `UPI QR code: pay ${inr(order.total)} to ${order.upi.name}`);
+  img.removeAttribute('aria-hidden');
+  startQrTimer(Date.now() + QR_MINUTES * 60000);
+}
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 function endQr(){ qrPay = null; clearInterval(qrTimer); qrTimer = 0; }
 // stops the QR code payment that is showing (tab change, expiry, closing); `st` is what the QR card shows next
 function stopQr(st = 'idle'){
-  if (!qrPay) return;
+  if (!qrPay){ if (qrTimer){ endQr(); setQrState(st); } return; }   // TranzLife's own QR code: stop its countdown
   const p = qrPay; payRun++; endQr(); p.cancel();
   setQrState(st);
 }
@@ -404,7 +476,9 @@ function startQrTimer(until){
   const tick = () => {
     const left = Math.max(0, Math.ceil((until - Date.now()) / 1000)), out = $('[data-qr-left]', box);
     if (out) out.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-    if (!left) stopQr('expired');
+    if (left) return;
+    if (qrPay) stopQr('expired');
+    else { endQr(); setQrState('expired'); }   // TranzLife's own QR code: nothing to cancel, just cover it again
   };
   tick(); qrTimer = setInterval(tick, 1000);
 }
@@ -432,6 +506,7 @@ function payUpi(btn){
 // --- TranzLife's own QR code: the customer sends the UTR
 async function sendUtr(e){
   e.preventDefault(); if (busy || !order) return;
+<<<<<<< HEAD
   const raw = $('#co-utr', box).value;
   if (!normaliseUtr(raw)){ setFieldErr('utr', 'A UTR has 12 digits. Copy it from the payment details in your UPI app.'); $('#co-utr', box).focus(); return; }
   setFieldErr('utr', ''); showErr('');
@@ -460,6 +535,28 @@ function payCard(){
     if (run !== payRun) return;
     payCancel = null; setBusy('');
     placed({ status:r.status, paymentId:r.paymentId, via:'card', paidWith });
+=======
+  const f = e.target, v = k => f.elements[k].value.trim();
+  const number = v('cnum').replace(/\D/g, ''), brand = cardBrand(number), exp = parseExpiry(v('cexp')), name = order.customer.name;
+  const errors = {};
+  if (number.length !== cardLength(number)) errors.cnum = `Enter all ${cardLength(number)} digits of your card number.`;
+  else if (!luhn(number)) errors.cnum = 'Enter a valid card number.';
+  if (!exp) errors.cexp = 'Enter a valid expiry date (MM/YY) that has not passed.';
+  if (!validCvv(v('ccvv'), brand)) errors.ccvv = brand === 'amex' ? 'Enter the 4-digit CVV.' : 'Enter the 3-digit CVV.';
+  CARD_FIELDS.forEach(k => setFieldErr(k, errors[k]));
+  if (Object.keys(errors).length){ showErr(''); $(`#co-${Object.keys(errors)[0]}`, box).focus(); return; }
+  showErr(''); const run = ++payRun;
+  const card = { number, name, month:exp.month, year:exp.year, cvv:v('ccvv') };
+  const pay = gw.payCard(order, { card, ask });
+  f.elements.ccvv.value = ''; // never keep the CVV on the page
+  if (isDefaultCard(card)) setBusy('Processing your payment…');
+  else if (gw.mode === 'live'){ payCancel = pay.cancel; setBusy('Waiting for your bank… Complete the OTP check in the window that opened.', true); }
+  const label = `${BRAND_NAMES[brand] || 'Card'} •••• ${number.slice(-4)}`;
+  pay.done.then(r => {
+    if (run !== payRun) return;
+    payCancel = null; setBusy(''); clearCard();
+    placed({ status:r.status, paymentId:r.paymentId, utr:null, via:'card', paidWith:`Card · ${label}`, brand, last4:number.slice(-4) });
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   }, err => {
     if (run !== payRun) return;
     payCancel = null; setBusy('');
@@ -521,26 +618,36 @@ function ask(req){
 // ---------- step 3: submitted / confirmed ----------
 // st: { status:'paid'|'processing'|'verifying', utr, paymentId, via:'upi'|'card', paidWith }
 function placed(st){
+<<<<<<< HEAD
   recordOrder({ ...order, method:st.via, utr:st.utr }, st.status);
+=======
+  unpaidRef = null; // paid (or sent for checking): nothing left to replace
+  order.placedAt ||= new Date().toISOString();
+  recordOrder({ ...order, method:st.via, utr:st.utr, paymentId:st.paymentId, brand:st.brand, last4:st.last4 }, st.status);
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   renderDone(st); setView('done');
   document.dispatchEvent(new CustomEvent('tl:ordered', { detail:{ ref:order.ref, total:order.total, status:st.status, method:st.via } }));
   if (st.status !== 'paid') startPolling(st);
 }
 
 const DONE_TEXT = {
-  paid:{ title:'Payment confirmed', lead:first => `Thank you, ${first}. Your order is confirmed.` },
+  paid:{ title:'Order confirmed', badge:'Confirmed', lead:(first, total) => `Thank you, ${first}. Your order for ${total} is confirmed.` },
   // Razorpay has the payment, the bank's final word is still on its way
-  processing:{ title:'Payment received', status:'Confirming your payment with your bank. This page updates by itself.',
-    lead:(first, phone) => `Thank you, ${first}. Your bank is finishing the payment, which usually takes under a minute. If it doesn't go through, any money taken is returned automatically, and we'll contact you on +91 ${phone}.` },
+  processing:{ title:'Payment received', badge:'Processing', status:'Confirming your payment with your bank. This page updates by itself.',
+    lead:(first, _total, phone) => `Thank you, ${first}. Your bank is finishing the payment, which usually takes under a minute. If it doesn't go through, any money taken is returned automatically, and we'll contact you on +91 ${phone}.` },
   // TranzLife's own QR code: TranzLife checks the UTR by hand
-  verifying:{ title:'Payment submitted', status:'Verifying your payment. This page updates by itself.',
-    lead:(first, phone) => `Thank you, ${first}. We're matching your UTR with the payment in our bank account. Once it's verified, your order is confirmed and we'll contact you on +91 ${phone}.` }
+  verifying:{ title:'Order placed', badge:'Verifying', status:'Verifying your payment. This page updates by itself.',
+    lead:(first, _total, phone) => `Thank you, ${first}. We're matching your UTR with the payment in our bank account. Once it's verified, your order is confirmed and we'll contact you on +91 ${phone}.` }
 };
 
 function renderDone({ status, utr, paymentId, via, paidWith }){
   const o = order, c = o.customer, first = esc(c.name.split(' ')[0]), paid = status === 'paid', demo = gw.mode === 'demo';
   const t = DONE_TEXT[status] || DONE_TEXT.verifying, showUtr = via === 'upi' && utr;
+  const placedText = dayDateTime(o.placedAt || new Date().toISOString());
+  const methodText = paidWith || METHOD_NAMES[via] || 'Card';
+  const ordHref = `${location.protocol === 'file:' ? '' : '/'}account.html#orders/${esc(o.ref)}`;
   $('[data-view="done"]', box).innerHTML = `
+<<<<<<< HEAD
     <div class="co-done-mark${paid ? '' : ' wait'}">${paid ? ICONS.check : ICONS.wait}</div>
     <h4 class="co-h" tabindex="-1">${t.title}</h4>
     <p class="co-lead">${t.lead(first, esc(c.phone))}</p>
@@ -553,9 +660,46 @@ function renderDone({ status, utr, paymentId, via, paidWith }){
       ${paymentId ? `<div class="full"><dt>Payment ID</dt><dd>${esc(paymentId)}</dd></div>` : ''}
       <div class="full"><dt>Delivering to</dt><dd>${esc(c.name)}, ${esc(c.address)}, ${esc(c.city)}, ${esc(c.state)} ${esc(c.pincode)} · +91 ${esc(c.phone)}</dd></div>
     </dl>
+=======
+    <section class="co-done-hero${paid ? '' : ' is-wait'}">
+      <div class="co-done-toprow">
+        <div class="co-done-mark${paid ? '' : ' wait'}">${paid ? ICONS.check : ICONS.wait}</div>
+        <div class="co-done-copy">
+          <span class="co-done-badge${paid ? '' : ' wait'}">${t.badge}</span>
+          <h4 class="co-h" tabindex="-1">${t.title}</h4>
+          <p class="co-lead">${t.lead(first, esc(inr(o.total)), esc(c.phone))}</p>
+        </div>
+      </div>
+      ${t.status ? `<p class="co-status"><span class="co-dot" aria-hidden="true"></span>${t.status}</p>` : ''}
+      <dl class="co-receipt">
+        <div><dt>Order ID</dt><dd>${esc(o.ref)}</dd></div>
+        <div><dt>${paid ? 'Amount paid' : 'Order total'}</dt><dd>${inr(o.total)}</dd></div>
+        <div><dt>Placed on</dt><dd>${esc(placedText)}</dd></div>
+        <div><dt>Paid with</dt><dd>${esc(methodText)}</dd></div>
+        ${showUtr ? `<div><dt>UTR</dt><dd>${esc(utrText(utr))}</dd></div>` : ''}
+        ${paymentId ? `<div${showUtr ? '' : ' class="full"'}><dt>Payment ID</dt><dd>${esc(paymentId)}</dd></div>` : ''}
+      </dl>
+    </section>
+
+    <section class="co-done-card">
+      <div class="co-done-card-h">${ICONS.pin}<h5>Delivery address</h5></div>
+      <p class="co-done-name"><b>${esc(c.name)}</b><span>+91 ${esc(c.phone)}</span></p>
+      <p class="co-done-addr">${esc(c.address)}, ${esc(c.city)}, ${esc(c.state)} ${esc(c.pincode)}</p>
+      <ol class="co-done-track" aria-label="Order progress">
+        <li class="on"><span aria-hidden="true">${paid ? ICONS.check : '•'}</span><div><b>${paid ? 'Order Confirmed' : 'Order Placed'}</b><small>${esc(placedText)}</small></div></li>
+        <li><span aria-hidden="true">2</span><div><b>Preparing to Pack</b><small>${paid ? 'Queued for dispatch' : 'Starts once payment confirms'}</small></div></li>
+        <li><span aria-hidden="true">3</span><div><b>Delivery Updates</b><small>Track anytime in My Orders</small></div></li>
+      </ol>
+    </section>
+
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
     ${demo && paid ? '<p class="co-note co-test-note"><b>Test payment</b><span>No money moved.</span></p>' : ''}
-    <button class="btn-cream co-cta" type="button" data-co-close><span>Continue shopping</span><i aria-hidden="true">→</i></button>
-    ${currentUser() ? `<p class="co-track">Follow its delivery any time in <a href="account.html#orders/${esc(o.ref)}">My Orders</a>.</p>` : ''}`;
+    <div class="co-done-actions">
+      ${currentUser()
+        ? `<a class="btn-cream co-cta co-done-primary" href="${ordHref}" data-co-orders><span>View in My Orders</span><i aria-hidden="true">→</i></a>
+           <button class="co-done-sec" type="button" data-co-close>Continue shopping</button>`
+        : `<button class="btn-cream co-cta co-done-primary" type="button" data-co-close><span>Continue shopping</span><i aria-hidden="true">→</i></button>`}
+    </div>`;
 }
 
 // asks the server every few seconds whether the payment has been confirmed (or, for a UTR, rejected)
@@ -621,9 +765,22 @@ function build(){
 
   box.addEventListener('click', e => {
     const t = e.target;
+    const ord = t.closest('[data-co-orders]');
+    if (ord && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0){
+      e.preventDefault();
+      const targetHash = `#orders/${encodeURIComponent(order?.ref || '')}`;
+      if (/(?:^|\/)account(?:\.html)?\/?$/i.test(location.pathname)){
+        closeCheckout();
+        if (location.hash === targetHash) window.dispatchEvent(new HashChangeEvent('hashchange'));
+        else location.hash = targetHash;
+      } else {
+        location.assign(ord.href);
+      }
+      return;
+    }
     if (t.closest('[data-co-close]')) return closeCheckout();
     if (t.closest('[data-busy-cancel]')) return payCancel?.();
-    if (t.closest('[data-co-back]')){ stopQr(); cancelReorder(); order = null; setView('details'); return; }
+    if (t.closest('[data-co-back]')){ stopQr(); cancelReorder(); leaveUnpaid(); order = null; setView('details'); return; }
     const q = t.closest('.co-qty button'); if (q) return changeQty(q.dataset.id, +q.dataset.qty);
     const m = t.closest('.co-method'); if (m) return selectMethod(m.dataset.m);
     if (t.closest('[data-qr-show]')) return showQr();
@@ -681,7 +838,13 @@ function openCheckout(bagLines){
 function closeCheckout(){
   if (busy || !box || box.hidden) return;
   if (simClose) simClose();
+<<<<<<< HEAD
   stopQr(); cancelReorder(); stopPolling(); payRun++;
+=======
+  stopQr(); cancelReorder(); stopPolling(); payRun++; clearCard();
+  leaveUnpaid();
+  refreshCatalogue();   // back to the bag: it shows "Out of stock" for anything that sold out meanwhile
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   box.classList.remove('open'); document.documentElement.classList.remove('co-open');
   setTimeout(() => { if (!box.classList.contains('open')) box.hidden = true; }, 350);
   if (state.lenis) state.lenis.start();

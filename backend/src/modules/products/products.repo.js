@@ -2,13 +2,16 @@
 // hold right now, so "available" is always worked out the same way.
 // In PostgreSQL: products.id is the numeric primary key (1, 2, 3...) and products.slug is the short shop code ('gummies', ...).
 
-// How long an unpaid order holds its units: 24 hours while it waits for a payment, and for as long as its UTR is
-// being checked by the admin. Rejected and cancelled orders hold nothing.
-const HOLD_HOURS = 24;
+// A checkout that is not paid yet holds no stock (as on Flipkart): going to the payment page and back, however many
+// times, never makes a product look sold out. Units leave the stock only when the payment succeeds (stock.repo.js
+// takeStockForOrder); if the last unit went to someone else first, that payment is refused or refunded.
+// Only an order whose UTR the admin is checking holds its units (the customer says they already paid).
+// HOLD_MINUTES: how long an unpaid checkout stays open before it ends (orders.service.js expireUnpaid).
+const HOLD_MINUTES = 30;
 const HELD = `
   SELECT oi.product_id, sum(oi.qty)::int AS held
   FROM order_items oi JOIN orders o ON o.id = oi.order_id
-  WHERE o.status = 'verifying' OR (o.status = 'awaiting_payment' AND o.created_at > now() - interval '${HOLD_HOURS} hours')
+  WHERE o.status = 'verifying'
   GROUP BY oi.product_id`;
 const SELECT = `
   SELECT p.*, coalesce(h.held, 0) AS held, i.updated_at AS image_at
@@ -114,6 +117,6 @@ async function deleteImage(db, slug){
 }
 
 export {
-  HOLD_HOURS, listProducts, getProduct, getProducts, lockProducts, productExists, timesOrdered,
+  HOLD_MINUTES, listProducts, getProduct, getProducts, lockProducts, productExists, timesOrdered,
   insertProduct, updateProduct, setTracking, deleteProduct, saveImage, getImage, deleteImage
 };

@@ -73,7 +73,7 @@ jobs:
       - name: Pull the Production settings from Vercel
         run: vercel pull --yes --environment=production --token "$VERCEL_TOKEN"
 
-      - name: Build (vercel.json: frontend + api function)
+      - name: Build the frontend and the api function (vercel.json)
         run: vercel build --prod --token "$VERCEL_TOKEN"
 
       - name: Deploy (not live yet)

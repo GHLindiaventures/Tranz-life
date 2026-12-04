@@ -15,7 +15,13 @@
 //   order(ref)                  -> order            with the tracking timeline
 //   recordOrder(order, status)  demo only: keeps a test checkout's order in My Orders
 // Failures reject with an AccountError { code, message, field? }.
+<<<<<<< HEAD
 import { checkAddress, checkProfile } from '../../utils/account.js';
+=======
+import {
+  calcReturnRefund, checkAddress, checkProfile, computeReturnSummary, RETURN_REASON_LABELS, SUPPORT_TOPIC_LABELS
+} from '../../utils/account.js';
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 import { normalisePhone, validEmail } from '../../utils/payment.js';
 
 class AccountError extends Error {
@@ -48,6 +54,17 @@ function liveAccount(api){
     makeDefault:id => user(call(`/me/addresses/${encodeURIComponent(id)}/default`, {})),
     orders:async () => (await call('/me/orders')).orders,
     order:async ref => (await call(`/me/orders/${encodeURIComponent(ref)}`)).order,
+<<<<<<< HEAD
+=======
+    cancelOrder:async (ref, reason = '') => (await call(`/me/orders/${encodeURIComponent(ref)}/cancel`, { reason })).order,
+    notifications:() => call('/me/notifications'),
+    markNotificationsRead:() => call('/me/notifications/read', {}),
+    saveOrderReview:(ref, review) => call(`/me/orders/${encodeURIComponent(ref)}/reviews`, review),
+    saveOrderFeedback:(ref, feedback) => call(`/me/orders/${encodeURIComponent(ref)}/feedback`, feedback),
+    requestOrderReturn:(ref, req) => call(`/me/orders/${encodeURIComponent(ref)}/returns`, req),
+    cancelOrderReturn:(ref, reqRef) => call(`/me/orders/${encodeURIComponent(ref)}/returns/${encodeURIComponent(reqRef)}/cancel`, {}),
+    requestOrderSupport:(ref, req) => call(`/me/orders/${encodeURIComponent(ref)}/support`, req),
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
     recordOrder(){} // the backend links orders to the account itself
   };
 }
@@ -160,6 +177,155 @@ function demoAccount(){
     order(ref){
       return withCustomer((c, s) => (s.orders?.[s.session] || []).find(o => o.ref === ref) || fail('not_found', 'We could not find that order in your account.'));
     },
+<<<<<<< HEAD
+=======
+    cancelOrder(ref, reason = ''){
+      return withCustomer((c, s) => {
+        const o = (s.orders?.[s.session] || []).find(x => x.ref === ref);
+        if (!o) fail('not_found', 'We could not find that order in your account.');
+        if (o.status === 'cancelled') return o;
+        if (o.status === 'paid' && ['shipped', 'out_for_delivery', 'delivered'].includes(o.deliveryStep)){
+          fail('state', 'This order has already shipped, so it cannot be cancelled.');
+        }
+        o.status = 'cancelled';
+        o.canCancel = false;
+        o.cancelReason = String(reason ?? '').trim().replace(/\s+/g, ' ').slice(0, 200) || 'Cancelled by customer.';
+        o.cancelledAt = new Date().toISOString();
+        o.timeline = [...(o.timeline || []), { step:'cancelled', at:o.cancelledAt, reason:o.cancelReason }];
+        return o;
+      });
+    },
+    notifications(){
+      return withCustomer((c, s) => {
+        const readAt = c.notificationsReadAt ? new Date(c.notificationsReadAt).getTime() : 0;
+        const list = [];
+        for (const o of (s.orders?.[s.session] || [])){
+          for (const t of (o.timeline || [])){
+            const at = t.at || o.createdAt;
+            const title = t.step === 'paid' ? 'Payment confirmed' : t.step === 'cancelled' ? 'Order cancelled' : 'Order placed';
+            const tone = t.step === 'paid' ? 'done' : t.step === 'cancelled' ? 'bad' : 'ok';
+            const message = t.step === 'cancelled'
+              ? `Order ${o.ref} was cancelled${t.reason ? `: ${t.reason}` : '.'}`
+              : t.step === 'paid' ? `Payment confirmed for order ${o.ref}.` : `We received your order ${o.ref}.`;
+            list.push({ id:`${o.ref}-${t.step}`, orderRef:o.ref, type:t.step, title, message, tone, at, unread:new Date(at).getTime() > readAt });
+          }
+        }
+        list.sort((a, b) => new Date(b.at) - new Date(a.at));
+        return { notifications:list, unreadCount:list.filter(n => n.unread).length };
+      });
+    },
+    markNotificationsRead(){
+      return withCustomer(c => {
+        c.notificationsReadAt = new Date().toISOString();
+      }).then(() => this.notifications());
+    },
+    saveOrderReview(ref, body = {}){
+      return withCustomer((c, s) => {
+        const o = (s.orders?.[s.session] || []).find(x => x.ref === ref);
+        if (!o) fail('not_found', 'We could not find that order in your account.');
+        if (o.status !== 'paid' || o.deliveryStep !== 'delivered'){
+          fail('not_delivered', 'You can rate and review items once your order is delivered.');
+        }
+        const rating = Number(body.rating);
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5) fail('invalid', 'Pick a rating from 1 to 5 stars.', 'rating');
+        const productId = String(body.productId || '');
+        if (!(o.items || []).some(i => i.id === productId)) fail('not_found', 'That product is not in this order.');
+        const now = new Date().toISOString();
+        const rev = {
+          productId, rating,
+          title:String(body.title ?? '').trim().slice(0, 80),
+          comment:String(body.comment ?? '').trim().slice(0, 500),
+          createdAt:now, updatedAt:now
+        };
+        o.reviews = [...(o.reviews || []).filter(r => r.productId !== productId), rev];
+        return { review:rev, order:o };
+      });
+    },
+    saveOrderFeedback(ref, body = {}){
+      return withCustomer((c, s) => {
+        const o = (s.orders?.[s.session] || []).find(x => x.ref === ref);
+        if (!o) fail('not_found', 'We could not find that order in your account.');
+        if (o.status !== 'paid' || o.deliveryStep !== 'delivered'){
+          fail('not_delivered', 'You can rate and review items once your order is delivered.');
+        }
+        const rating = Number(body.rating);
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5) fail('invalid', 'Pick a rating from 1 to 5 stars.', 'rating');
+        o.orderReview = { rating, comment:String(body.comment ?? '').trim().slice(0, 500), at:new Date().toISOString() };
+        return { orderReview:o.orderReview, order:o };
+      });
+    },
+    requestOrderReturn(ref, body = {}){
+      return withCustomer((c, s) => {
+        const o = (s.orders?.[s.session] || []).find(x => x.ref === ref);
+        if (!o) fail('not_found', 'We could not find that order in your account.');
+        if (o.status !== 'paid' || o.deliveryStep !== 'delivered') fail('not_delivered', 'Returns and replacements are available after delivery.');
+        const deliveredAt = o.deliveredAt || o.createdAt;
+        const summary = computeReturnSummary({ status:o.status, deliveryStep:o.deliveryStep, deliveredAt, items:o.items, returns:o.returns || [] });
+        if (summary.returnWindowExpired) fail('window_expired', 'The 7-day return and replacement window for this order has closed.');
+        const type = body.type === 'replacement' ? 'replacement' : body.type === 'return' ? 'return' : fail('invalid', 'Choose Return or Replacement.', 'type');
+        const reason = RETURN_REASON_LABELS[body.reason] ? body.reason : fail('invalid', 'Choose a reason for your request.', 'reason');
+        const byItem = new Map(summary.returnableItems.map(i => [i.id, i]));
+        const items = (body.items || []).map(x => {
+          const m = byItem.get(x.productId);
+          if (!m) fail('invalid', 'Pick a valid item and quantity.', 'items');
+          if (m.cancelExhausted) fail('conflict', `Return or replacement limit reached for ${m.name}. Contact support if you still need help.`, 'items');
+          if (x.qty < 1 || x.qty > m.remainingQty) fail('invalid', 'Pick a valid item and quantity.', 'items');
+          return { id:m.id, productId:m.id, name:m.name, price:m.price, qty:Number(x.qty) };
+        });
+        if (!items.length) fail('invalid', 'Select at least one item to continue.', 'items');
+        const now = new Date().toISOString();
+        const req = {
+          id:`${type === 'return' ? 'RET' : 'REP'}-DEMO-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+          orderRef:ref, type, status:'requested', reason, reasonLabel:RETURN_REASON_LABELS[reason],
+          customerNote:String(body.note ?? '').trim().slice(0, 500), adminNote:'',
+          refundAmount:type === 'return' ? calcReturnRefund({ order:o, requestedItems:items, existingReturns:o.returns || [] }) : 0,
+          courier:'', trackingNo:'', refundRef:'', refundDue:false, createdAt:now, items
+        };
+        o.returns = [req, ...(o.returns || [])];
+        const next = computeReturnSummary({ status:o.status, deliveryStep:o.deliveryStep, deliveredAt, items:o.items, returns:o.returns });
+        Object.assign(o, next);
+        return { request:req, order:o };
+      });
+    },
+    cancelOrderReturn(ref, reqRef){
+      return withCustomer((c, s) => {
+        const o = (s.orders?.[s.session] || []).find(x => x.ref === ref);
+        if (!o) fail('not_found', 'We could not find that order in your account.');
+        const req = (o.returns || []).find(r => (r.reqRef || r.id) === reqRef);
+        if (!req) fail('not_found', 'That return request was not found.');
+        if (req.status !== 'cancelled'){
+          if (req.refundedAt || !['requested', 'approved'].includes(req.status)){
+            fail('conflict', 'This request can no longer be cancelled.');
+          }
+          req.status = 'cancelled';
+          req.decidedAt = new Date().toISOString();
+        }
+        const deliveredAt = o.deliveredAt || o.createdAt;
+        const next = computeReturnSummary({ status:o.status, deliveryStep:o.deliveryStep, deliveredAt, items:o.items, returns:o.returns });
+        Object.assign(o, next);
+        return { request:req, order:o };
+      });
+    },
+    requestOrderSupport(ref, body = {}){
+      return withCustomer((c, s) => {
+        const o = (s.orders?.[s.session] || []).find(x => x.ref === ref) || fail('not_found', 'We could not find that order in your account.');
+        const topic = SUPPORT_TOPIC_LABELS[body.topic] ? body.topic : fail('invalid', 'Choose what you need help with.', 'topic');
+        const message = String(body.message ?? '').trim().replace(/\r\n?/g, '\n').slice(0, 2000);
+        if (message.length < 8) fail('invalid', 'Tell us a little more about what happened (at least 8 characters).', 'message');
+        const now = new Date().toISOString();
+        const ticketRef = `SUP-DEMO-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+        const ticket = {
+          id:ticketRef, ticketRef,
+          orderRef:ref, customerId:c.id || 'demo', topic, topicLabel:SUPPORT_TOPIC_LABELS[topic],
+          status:'open', statusLabel:'Waiting for reply',
+          customerMessage:message, adminReply:'', repliedBy:'', repliedAt:null, resolvedAt:null,
+          createdAt:now, updatedAt:now
+        };
+        o.supportTickets = [ticket, ...(o.supportTickets || [])];
+        return { ticket, order:o };
+      });
+    },
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 
     // a test checkout finished: keep it in My Orders, and its address in the address book (like the backend does)
     recordOrder(order, status){
@@ -169,7 +335,11 @@ function demoAccount(){
       const view = {
         ref:order.ref, createdAt:now, status:paid ? 'paid' : status === 'verifying' ? 'verifying' : 'awaiting_payment', deliveryStep:null,
         items:order.items, subtotal:order.subtotal, shipping:order.shipping, total:order.total, deliverTo:order.customer,
-        payment:{ method:order.method || 'upi', utr:order.utr || null, paidAt:paid ? now : null }, rejectedReason:null,
+        payment:{
+          method:order.method || 'upi', utr:order.utr || null, paymentId:order.paymentId || null,
+          brand:order.brand || null, last4:order.last4 || null, amount:paid ? order.total : null, paidAt:paid ? now : null
+        }, rejectedReason:null,
+        supportTickets:[],
         timeline:[{ step:'placed', at:now }, ...(paid ? [{ step:'paid', at:now }] : [])]
       };
       s.orders ||= {};

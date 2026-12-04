@@ -26,6 +26,7 @@
 //   status(order)                    -> { status:'awaiting_payment'|'verifying'|'paid'|'rejected', utr, reason, paymentId }
 // Failures reject with a PaymentError (code: invalid | cancelled | failed | network | unavailable | loading | qr_unavailable | ...).
 import { orderRef, priceOrder } from '../../utils/order.js';
+import { isDefaultCard } from '../../utils/payment.js';
 
 class PaymentError extends Error {
   constructor(code, message){ super(message); this.name = 'PaymentError'; this.code = code; }
@@ -91,6 +92,10 @@ function cardFailure(err){
   if (e.reason === 'payment_cancelled') return new PaymentError('cancelled', 'Payment cancelled.');
   return new PaymentError('failed', `${e.description || 'Your bank did not approve the payment.'} No money was taken; if any was, it is returned automatically.`);
 }
+// the payment arrived, but an item sold out first: the shop cancelled the order and refunds it in full
+const soldOut = () => new PaymentError('out_of_stock',
+  'Sorry, an item in your order sold out just before your payment arrived. Your order was cancelled and the full amount will be refunded. You can see it in My Orders.');
+
 // Razorpay gives the QR code's expiry in milliseconds (seconds are handled too)
 const toMs = t => !t ? 0 : t < 1e12 ? t * 1000 : t;
 
@@ -126,6 +131,7 @@ function liveGateway(api){
       try {
         const s = await call(`/orders/${order.ref}/razorpay`, { paymentId, signature:resp?.razorpay_signature || '' });
         if (s.status === 'paid') finish(resolve, s);
+        else if (s.status === 'cancelled') finish(reject, soldOut());
       } catch(err){
         if (err.code === 'bad_signature') finish(reject, err);
       }
@@ -133,7 +139,11 @@ function liveGateway(api){
     async function check(){
       if (over) return;
       if (confirmedAt && Date.now() - confirmedAt > 45000) return finish(resolve, { status:'processing', paymentId });
-      try { const s = await call(`/orders/${order.ref}`); if (s.status === 'paid') finish(resolve, s); } catch(err){}
+      try {
+        const s = await call(`/orders/${order.ref}`);
+        if (s.status === 'paid') finish(resolve, s);
+        else if (s.status === 'cancelled' && (s.paymentId || paymentId)) finish(reject, soldOut());
+      } catch(err){}
     }
     const watch = setInterval(check, 4000);
     const onBack = () => { if (!document.hidden) check(); };
@@ -152,10 +162,23 @@ function liveGateway(api){
 
   return {
     mode:'live', methods:['upi', 'card'], device, upiApps:() => upiApps(),
+<<<<<<< HEAD
     async createOrder({ lines, customer }){
       const o = await call('/orders', { items:lines, customer });
       // no Razorpay order (not set up, or it was down): the UPI tab shows TranzLife's own QR code, and there is no card tab
       return { ...o, customer, methods:o.razorpay ? ['upi', 'card'] : ['upi'], upiMode:o.razorpay ? 'gateway' : 'company' };
+=======
+    // the customer left the payment page: the server ends this unpaid checkout. keepalive, so it is still sent when the
+    // page is being closed. Never throws.
+    leave(ref){
+      try { fetch(`${api}/orders/${encodeURIComponent(ref)}/leave`, { method:'POST', credentials:'include', keepalive:true, headers:{ 'Content-Type':'application/json' }, body:'{}' }).catch(() => {}); } catch(_){}
+    },
+    // replaces: this checkout's earlier unpaid order, which the server ends first
+    async createOrder({ lines, customer, replaces = null }){
+      const o = await call('/orders', { items:lines, customer, ...(replaces ? { replaces } : {}) });
+      // no Razorpay order (not set up, or it was down): the UPI tab shows TranzLife's own QR code
+      return { ...o, customer, methods:['upi', 'card'], upiMode:o.razorpay ? 'gateway' : 'company' };
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
     },
     prepare(order){ if (order?.razorpay) loadRazorpay().catch(() => {}); },
 
@@ -181,8 +204,18 @@ function liveGateway(api){
       return rzp;
     }),
 
+<<<<<<< HEAD
     // card: the details go straight to Razorpay, which opens the bank's OTP page in its own window
     payCard:(order, { card }) => track(order, ({ Razorpay, rz, base, succeeded, fail }) => {
+=======
+    // card: Razorpay opens the bank's OTP / 3-D Secure page in its own window (so this must run straight from the tap)
+    // the default card (utils/payment.js) pays straight away, with or without Razorpay
+    payCard:(order, { card }) => isDefaultCard(card) ? {
+      done:call(`/orders/${order.ref}/test-card`, { number:card.number, cvv:card.cvv })
+        .then(s => ({ status:s.status, paymentId:s.paymentId || null })),
+      cancel(){}
+    } : track(order, ({ Razorpay, rz, base, succeeded, fail }) => {
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
       const rzp = new Razorpay({ key:rz.keyId });
       rzp.on('payment.success', succeeded);
       rzp.on('payment.error', err => fail(cardFailure(err)));
@@ -212,6 +245,7 @@ function demoGateway(){
   }
   return {
     mode:'demo', methods:['upi', 'card'], device, upiApps:() => upiApps(),
+    leave(ref){ const s = orders.get(ref); if (s?.status === 'awaiting_payment') orders.delete(ref); },
     async createOrder({ lines, customer }){
       await wait(400);
       const priced = priceOrder(lines), ref = orderRef(new Date(), crypto.getRandomValues(new Uint8Array(8)));
@@ -250,6 +284,10 @@ function demoGateway(){
 
     // test cards: a number ending 0002 is declined by the "bank"; any other valid number is approved after the OTP
     payCard(order, { card, ask }){
+      if (isDefaultCard(card)){
+        const done = wait(900).then(() => { const s = paid(order.ref); return { status:'paid', paymentId:s.paymentId, utr:null }; });
+        return { done, cancel(){} };
+      }
       const done = (async () => {
         await wait(600);
         const otp = await ask({ kind:'otp', amount:order.total, last4:card.number.slice(-4), brand:card.brand, phone4:order.customer.phone.slice(-4) });

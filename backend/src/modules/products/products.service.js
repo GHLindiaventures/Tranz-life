@@ -3,7 +3,7 @@
 //
 // Stock, for a tracked product:
 //   in stock    units in the warehouse not sold yet (products.stock)
-//   held        units in unpaid orders: 24 hours while waiting for payment, and while a UTR is being checked
+//   held        units in orders whose UTR is being checked (an unpaid checkout holds nothing)
 //   available   in stock - held: what customers can still buy. 0 shows "Sold out" on the website.
 // When an order is paid its units leave the stock (stock.repo.js takeStockForOrder); when a paid order is cancelled
 // they come back. A product whose stock is not counted yet (the six built-in ones at first) never sells out.
@@ -12,6 +12,10 @@ import { BUILT_IN_PRODUCTS, SHIPPING } from '../../lib/shared.js';
 import { checkProduct, slugFor } from './product-input.js';
 import * as repo from './products.repo.js';
 import { adminProductView, shopView } from './products.views.js';
+<<<<<<< HEAD
+=======
+import { listAdminReviews, listProductReviews } from './reviews.repo.js';
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 import * as stock from './stock.repo.js';
 
 const ID = /^[a-z0-9][a-z0-9-]{1,39}$/;
@@ -183,9 +187,25 @@ function createProductService({ db, log = console }){
     return stock.listMovements(db, { productId:productId || null, limit:200 });
   }
 
+  async function adminReviews(query = {}){
+    const kind = query.kind === 'product' || query.kind === 'order' ? query.kind : 'all';
+    const rating = Math.max(0, Math.min(5, Number.parseInt(query.rating, 10) || 0));
+    const product = ID.test(String(query.product || '')) ? String(query.product) : '';
+    const q = tidy(query.q, 80);
+    const page = Math.max(1, Math.min(10000, Number.parseInt(query.page, 10) || 1));
+    const limit = 30;
+    const data = await listAdminReviews(db, { kind, rating, product, q, limit, offset:(page - 1) * limit });
+    return { ...data, page, pages:Math.max(1, Math.ceil(data.total / limit)) };
+  }
+
   return {
+<<<<<<< HEAD
     shopCatalogue, image, forPricing, lockForCheckout, checkAvailable,
     adminList, adminProduct, create, update, remove, saveImage, removeImage, changeStock, stopTracking, movements
+=======
+    shopCatalogue, image, productReviews, forPricing, lockForCheckout, checkAvailable,
+    adminList, adminProduct, create, update, remove, saveImage, removeImage, changeStock, stopTracking, movements, adminReviews
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   };
 }
 

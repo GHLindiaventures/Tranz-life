@@ -22,7 +22,9 @@
 import { readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { Router } from 'express';
-import { notFound } from '../../lib/errors.js';
+import { testSmtpEmail } from '../../lib/email-templates.js';
+import { badRequest, notFound, unavailable } from '../../lib/errors.js';
+import { validEmail } from '../../lib/shared.js';
 import { rateLimit } from '../../lib/http.js';
 import { recordActivity } from '../activity/activity.middleware.js';
 import { insertActivity } from '../activity/activity.repo.js';
@@ -36,6 +38,11 @@ import { ordersAdminRoutes } from '../orders/orders.admin.routes.js';
 import { paymentsAdminRoutes } from '../payments/payments.admin.routes.js';
 import { productsAdminRoutes } from '../products/products.admin.routes.js';
 import { reportsRoutes } from '../reports/reports.routes.js';
+<<<<<<< HEAD
+=======
+import { returnsAdminRoutes } from '../returns/returns.routes.js';
+import { supportAdminRoutes } from '../support/support.routes.js';
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 
 const PAGE = new URL('../../../../frontend/admin.html', import.meta.url);
 const SCRIPTS = new URL('../../../../frontend/src/admin/', import.meta.url);
@@ -69,7 +76,11 @@ async function sendAsset(req, res){
   res.send(await readFile(new URL(name, SCRIPTS)));
 }
 
+<<<<<<< HEAD
 function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports, paymentAdmin, enquiries, certificates, workspace, log = console }){
+=======
+function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, mailer = null, log = console }){
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   const r = Router();
   const limitLogin = rateLimit(10, 15 * 60e3, 'Too many sign-in attempts. Wait 15 minutes and try again.');
 
@@ -101,8 +112,22 @@ function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports,
   panel.get('/search', async (req, res) => res.json(await workspace.search(req.query.q)));
   panel.get('/alerts', async (req, res) => res.json(await workspace.alerts()));
   panel.get('/system', async (req, res) => res.json(await workspace.system()));
+  // sends a test email, to check the SMTP settings (owners only): to the address given, else the owner's own, else the team inbox
+  panel.post('/system/test-email', requireOwner, async (req, res) => {
+    if (!mailer?.isReady) throw unavailable('Email delivery (SMTP) is not set up in backend/.env.');
+    const fallback = validEmail(req.admin?.email) ? req.admin.email : mailer.notifyTo;
+    const to = String(req.body?.to || fallback || '').trim().toLowerCase();
+    if (!validEmail(to)) throw badRequest('Enter a valid recipient email address.');
+    await mailer.send(testSmtpEmail({ to, from:mailer.from, host:mailer.host }));
+    res.json({ ok:true, to });
+  });
   panel.use(reportsRoutes({ reports }), ordersAdminRoutes({ orderAdmin }), productsAdminRoutes({ products }), customersAdminRoutes({ customerAdmin }),
+<<<<<<< HEAD
     paymentsAdminRoutes({ paymentAdmin }), enquiriesAdminRoutes({ enquiries }), certificatesAdminRoutes({ certificates }), activityRoutes({ db }));
+=======
+    paymentsAdminRoutes({ paymentAdmin }), enquiriesAdminRoutes({ enquiries }), certificatesAdminRoutes({ certificates }),
+    returnsAdminRoutes({ returns }), supportAdminRoutes({ support }), activityRoutes({ db }));
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   r.use('/admin', panel);
 
   return r;

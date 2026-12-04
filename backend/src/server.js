@@ -4,6 +4,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
+import { createMailer } from './lib/mailer.js';
 import { ConfigError, loadSettings } from './config.js';
 import { connectDb } from './db/index.js';
 import { migrate } from './db/migrate.js';
@@ -18,16 +19,40 @@ async function start() {
   await addBuiltInProducts(db);
   const razorpay = config.razorpay ? createRazorpay(config.razorpay) : null;
   const codes = chooseCodeSender({ config, db, log: console });
-  const app = createApp({ db, config, razorpay, codes });
+  const mailer = createMailer({ smtp: config.smtp, log: console });
+  const app = createApp({ db, config, razorpay, codes, mailer });
 
+<<<<<<< HEAD
   const server = app.listen(config.port, () => printSummary({ config, db, razorpay, codes }));
   const stop = () => server.close(async () => { await db.close(); process.exit(0); });
+=======
+  const server = app.listen(config.port, () => printSummary({ config, db, razorpay, codes, mailer }));
+  server.on('error', async err => {
+    console.error(err.code === 'EADDRINUSE'
+      ? `Port ${config.port} is already in use. Stop the existing server before starting a new one.`
+      : err);
+    mailer.close();
+    await db.close().catch(() => {});
+    process.exit(1);
+  });
+  // every minute: unpaid checkouts older than 30 minutes end, so they stop holding stock (orders.service.js expireUnpaid)
+  let expiring = false;
+  const expireTimer = setInterval(async () => {
+    if (expiring) return;
+    expiring = true;
+    try { await app.locals.jobs.expireUnpaid(); }
+    catch (err) { console.error('[orders] expiring unpaid checkouts failed:', err.message); }
+    finally { expiring = false; }
+  }, 60e3);
+  expireTimer.unref();
+  const stop = () => { clearInterval(expireTimer); server.close(async () => { mailer.close(); await db.close(); process.exit(0); }); };
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }
 
 // one line per part, saying what is on and what to set to turn the rest on
-function printSummary({ config, db, razorpay, codes }) {
+function printSummary({ config, db, razorpay, codes, mailer }) {
   const say = line => console.log(`  ${line}`);
   const hasWeb = existsSync(fileURLToPath(new URL('../../frontend/dist/index.html', import.meta.url)));
   if (hasWeb) {
@@ -42,6 +67,9 @@ function printSummary({ config, db, razorpay, codes }) {
   else say('Customer login: off. Set the TWILIO_ settings in backend/.env (or OTP_TEST_MODE=true to try it out).');
   if (razorpay) say(`Payments: Razorpay ${razorpay.mode === 'live' ? 'LIVE (real money)' : 'test mode (no real money)'}${razorpay.webhooks ? '' : '. Set RAZORPAY_WEBHOOK_SECRET so payments confirm even when the customer closes the page'}`);
   else say('Payments: Razorpay off. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
+  if (mailer?.isReady) say(`Email (SMTP): ${mailer.from} via ${mailer.host}:${mailer.port}${mailer.notifyTo ? ` (team alerts -> ${mailer.notifyTo})` : ''}`);
+  else say('Email: off. Set SMTP_HOST, SMTP_USER, SMTP_PASS (and SMTP_FROM) in backend/.env for order and shipping emails.');
+  say('Default card: 4111 1111 1111 1111, any future expiry, CVV 123 always pays (no money moves). Remove before going live.');
   if (config.merchant.upiId) say(`Fallback QR code pays ${config.merchant.upiId}; customers send the UTR, you confirm it on the admin page`);
   if (!config.merchant.upiId && !razorpay) say('NOT TAKING ORDERS: set the Razorpay keys and/or MERCHANT_UPI_ID.');
   const adminUrl = hasWeb ? `http://localhost:${config.port}/admin (origin: http://localhost:${config.port}/api/admin)` : `http://localhost:${config.port}/api/admin`;

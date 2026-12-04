@@ -77,9 +77,12 @@ async function deleteAddress(db, customerId, id){
 }
 
 // makes one address the default (and no other). Returns false when the address is not this customer's.
+// The address is checked first, so a wrong id changes nothing (the current default stays).
 async function setDefaultAddress(db, customerId, id){
+  if (!await db.one('SELECT id FROM addresses WHERE id = $1 AND customer_id = $2 FOR UPDATE', [id, customerId])) return false;
   await db.query('UPDATE addresses SET is_default = false WHERE customer_id = $1 AND is_default AND id <> $2', [customerId, id]);
-  return !!(await db.one('UPDATE addresses SET is_default = true WHERE id = $1 AND customer_id = $2 RETURNING id', [id, customerId]));
+  await db.query('UPDATE addresses SET is_default = true WHERE id = $1 AND customer_id = $2', [id, customerId]);
+  return true;
 }
 
 // an address already in the book with the same street address and PIN code (so checkout does not save it twice)

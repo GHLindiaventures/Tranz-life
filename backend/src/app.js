@@ -34,6 +34,11 @@ import { productImageRoutes } from './modules/products/products.admin.routes.js'
 import { productsRoutes } from './modules/products/products.routes.js';
 import { createProductService } from './modules/products/products.service.js';
 import { createReportService } from './modules/reports/reports.service.js';
+<<<<<<< HEAD
+=======
+import { createReturnService } from './modules/returns/returns.service.js';
+import { createSupportService } from './modules/support/support.service.js';
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 
 // POSTs must be JSON: a browser cannot send JSON to another site without asking first, which stops forged requests
 function jsonOnly(req, res, next) {
@@ -44,23 +49,30 @@ function jsonOnly(req, res, next) {
   next();
 }
 
-function createApp({ db, config, razorpay = null, codes = null, log = console }) {
+function createApp({ db, config, razorpay = null, codes = null, mailer = null, log = console }) {
   // the business rules, each given only what it needs
   const customers = createCustomerService({ db });
   const auth = createAuthService({ db, codes, log });
-  const payments = createPaymentService({ db, razorpay, log });
+  const payments = createPaymentService({ db, razorpay, mailer, log });
   const products = createProductService({ db, log });
-  const orders = createOrderService({ db, razorpay, payments, customers, products, merchant: config.merchant, log });
+  const orders = createOrderService({ db, razorpay, payments, customers, products, merchant: config.merchant, mailer, log });
   // the admin panel's
   const admins = createAdminService({ db, firstOwner: { email: config.adminEmail, password: config.adminPassword }, log });
-  const orderAdmin = createOrderAdminService({ db, payments, log });
+  const orderAdmin = createOrderAdminService({ db, payments, mailer, log });
   const customerAdmin = createCustomerAdminService({ db });
   const reports = createReportService({ db, products });
   const paymentAdmin = createPaymentAdminService({ db, razorpay });
-  const enquiries = createEnquiryService({ db });
+  const enquiries = createEnquiryService({ db, mailer });
   const certificates = createCertificateService({ db });
+<<<<<<< HEAD
   const loginMode = codes?.name || null;
   const workspace = createWorkspaceService({ db, products, enquiries, certificates, config, razorpay, loginMode });
+=======
+  const returns = createReturnService({ db, mailer, log });
+  const support = createSupportService({ db, mailer, log });
+  const loginMode = codes?.name || null;
+  const workspace = createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, razorpay, loginMode, mailer });
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 
   const app = express();
   app.disable('x-powered-by');
@@ -68,7 +80,7 @@ function createApp({ db, config, razorpay = null, codes = null, log = console })
   app.use('/api', securityHeaders, allowOrigin(config.allowedOrigin));
 
   app.get('/api/health', (req, res) => res.json({
-    ok: true, database: db.kind, login: loginMode, admin: !!config.adminPassword,
+    ok: true, database: db.kind, login: loginMode, smtp: !!mailer?.isReady, admin: !!config.adminPassword,
     payments: !!(config.merchant.upiId || razorpay), upiApps: !!razorpay, qr: !!config.merchant.upiId
   }));
   app.use('/api', paymentsWebhookRoutes({ payments }));
@@ -78,9 +90,15 @@ function createApp({ db, config, razorpay = null, codes = null, log = console })
   app.use('/api', authRoutes({ auth, customers, crossSite: !!config.allowedOrigin }));
   app.use('/api', customersRoutes({ customers, loginMode, emailLogin: !!codes?.email }));
   app.use('/api', productsRoutes({ products }));
+<<<<<<< HEAD
   app.use('/api', ordersRoutes({ orders }));
   app.use('/api', enquiriesRoutes({ enquiries }));
   app.use('/api', adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports, paymentAdmin, enquiries, certificates, workspace, log }));
+=======
+  app.use('/api', ordersRoutes({ orders, returns, support }));
+  app.use('/api', enquiriesRoutes({ enquiries }));
+  app.use('/api', adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, mailer, log }));
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   app.use('/api', (req, res) => res.status(404).json({ code: 'not_found', error: 'Not found.' }));
 
   const staticDir = config.staticDir ?? fileURLToPath(new URL('../../frontend/dist', import.meta.url));
@@ -109,6 +127,8 @@ function createApp({ db, config, razorpay = null, codes = null, log = console })
   }
 
   app.use(errorHandler(log));
+  // background work server.js runs on a timer (not part of any request)
+  app.locals.jobs = { expireUnpaid: orders.expireUnpaid };
   return app;
 }
 

@@ -1,12 +1,21 @@
 // SQL for orders and what belongs to them: items, Razorpay payments and the event history.
 // In PostgreSQL: orders.id is the numeric primary key (1, 2, 3...) and orders.order_ref is the customer-facing code ('TL-...').
-// Child tables (order_items, payments, order_events) link cleanly via order_id -> orders(id).
+// Child tables (order_items, payments, order_events, return_requests, order_support) link cleanly via order_id -> orders(id).
 import { likeText } from '../../lib/sql.js';
+<<<<<<< HEAD
+=======
+import { findOrderReviews, toOrderReview } from '../products/reviews.repo.js';
+import { loadOrderReturns } from '../returns/returns.repo.js';
+import { loadOrderTickets } from '../support/support.repo.js';
+
+// An order is "placed" once it is paid (or its UTR was sent: being checked, or rejected). A checkout that was opened but
+// never paid is not an order, for the admin panel as for the customer (as on Flipkart): it is not listed or counted.
+const PLACED = "(paid_at IS NOT NULL OR status IN ('verifying', 'rejected'))";
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 
 // The admin panel's order tabs, as SQL conditions (constants: never built from what a browser sends)
 const ADMIN_VIEWS = {
-  all:'true',
-  awaiting_payment:"status = 'awaiting_payment'",
+  all:PLACED,
   verifying:"status = 'verifying'",
   paid:"status = 'paid'",
   to_pack:"status = 'paid' AND delivery_step IS NULL",
@@ -14,11 +23,20 @@ const ADMIN_VIEWS = {
   shipped:"status = 'paid' AND delivery_step IN ('shipped', 'out_for_delivery')",
   delivered:"status = 'paid' AND delivery_step = 'delivered'",
   rejected:"status = 'rejected'",
-  cancelled:"status = 'cancelled'",
-  refund_due:"status = 'cancelled' AND paid_at IS NOT NULL AND refunded_at IS NULL"
+  cancelled:`status = 'cancelled' AND ${PLACED}`,
+  refund_due:`((status = 'cancelled' AND paid_at IS NOT NULL AND refunded_at IS NULL)
+    OR EXISTS (
+      SELECT 1 FROM return_requests rr
+      WHERE rr.order_id = orders.id AND rr.type = 'return'
+        AND rr.status = 'completed' AND rr.refunded_at IS NULL AND rr.refund_amount > 0
+    ))`
 };
 
+<<<<<<< HEAD
 function toOrder(row, items = [], payments = [], events = []){
+=======
+function toOrder(row, items = [], payments = [], events = [], reviews = [], returns = [], supportTickets = []){
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   return {
     ref:row.order_ref, dbId:String(row.id), customerId:row.customer_id === null ? null : String(row.customer_id),
     status:row.status, deliveryStep:row.delivery_step,
@@ -28,6 +46,7 @@ function toOrder(row, items = [], payments = [], events = []){
     subtotal:row.subtotal, shipping:row.shipping, total:row.total, currency:row.currency,
     upiId:row.upi_id, razorpayOrderId:row.razorpay_order_id,
     utr:row.utr, utrSubmittedAt:row.utr_submitted_at, rejectedReason:row.rejected_reason, reviewedAt:row.reviewed_at,
+<<<<<<< HEAD
     paidAt:row.paid_at, createdAt:row.created_at,
     courier:row.courier, trackingNo:row.tracking_no, cancelledAt:row.cancelled_at, cancelReason:row.cancel_reason,
     refundedAt:row.refunded_at, refundNote:row.refund_note, stockTaken:row.stock_taken,
@@ -37,18 +56,48 @@ function toOrder(row, items = [], payments = [], events = []){
 }
 
 // loads the items, payments and events for many order rows at once (three queries, however many orders)
+=======
+    paidAt:row.paid_at, deliveredAt:row.delivered_at, createdAt:row.created_at,
+    courier:row.courier, trackingNo:row.tracking_no, cancelledAt:row.cancelled_at, cancelReason:row.cancel_reason, expiredAt:row.expired_at || null,
+    refundedAt:row.refunded_at, refundNote:row.refund_note, stockTaken:row.stock_taken,
+    payments:payments.map(p => ({ id:p.razorpay_payment_id, method:p.method, vpa:p.vpa, rrn:p.rrn, amount:p.amount, source:p.source, at:p.created_at })),
+    events:events.map(e => ({ type:e.type, detail:e.detail, at:e.created_at })),
+    reviews:reviews.map(toOrderReview),
+    returns,
+    supportTickets,
+    orderReview:row.order_rating ? { rating:row.order_rating, comment:row.order_review, at:row.order_reviewed_at } : null
+  };
+}
+
+// loads the items, payments, events, reviews, return requests and support tickets for many order rows at once
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 async function withDetails(db, rows){
   if (!rows.length) return [];
   const ids = rows.map(r => r.id);
-  const [items, payments, events] = await Promise.all([
+  const [items, payments, events, reviews, returns, supportTickets] = await Promise.all([
     db.query(
       `SELECT oi.*, p.slug AS product_slug FROM order_items oi JOIN products p ON p.id = oi.product_id
        WHERE oi.order_id = ANY($1) ORDER BY p.slug`, [ids]),
     db.query('SELECT * FROM payments WHERE order_id = ANY($1) ORDER BY created_at', [ids]),
-    db.query('SELECT * FROM order_events WHERE order_id = ANY($1) ORDER BY id', [ids])
+    db.query('SELECT * FROM order_events WHERE order_id = ANY($1) ORDER BY id', [ids]),
+    findOrderReviews(db, rows),
+    loadOrderReturns(db, ids),
+    loadOrderTickets(db, ids)
   ]);
+<<<<<<< HEAD
   const of = (list, id) => list.filter(x => x.order_id === id);
   return rows.map(r => toOrder(r, of(items, r.id), of(payments, r.id), of(events, r.id)));
+=======
+  const of = (list, id) => list.filter(x => String(x.order_id) === String(id));
+  return rows.map(r => {
+    const orderItems = of(items, r.id);
+    const pids = new Set(orderItems.map(i => String(i.product_id)));
+    const orderRevs = reviews.filter(x => String(x.customer_id) === String(r.customer_id) && pids.has(String(x.product_id)));
+    const orderRets = returns.filter(x => String(x.orderId) === String(r.id));
+    const orderTickets = supportTickets.filter(x => String(x.orderId) === String(r.id));
+    return toOrder(r, orderItems, of(payments, r.id), of(events, r.id), orderRevs, orderRets, orderTickets);
+  });
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 }
 
 // ---------- reading ----------
@@ -62,10 +111,47 @@ async function getOrderByRazorpayId(db, razorpayOrderId){
   return row ? (await withDetails(db, [row]))[0] : null;
 }
 
+// an abandoned checkout: it expired before it was paid. Customers never see it (My Orders, notifications).
+// What a customer sees in My Orders and notifications: only orders actually placed, i.e. paid (or a UPI reference sent
+// and being checked / rejected). A checkout they opened but never paid (went to the payment step and came back, or let
+// it expire) is not an order to them, as on Flipkart: the products are still in their bag.
+const NOT_ABANDONED = "(paid_at IS NOT NULL OR status IN ('verifying', 'rejected'))";
+const NOT_ABANDONED_O = "(o.paid_at IS NOT NULL OR o.status IN ('verifying', 'rejected'))";
+
 async function listCustomerOrders(db, customerId){
-  return withDetails(db, await db.query('SELECT * FROM orders WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 100', [customerId]));
+  return withDetails(db, await db.query(`SELECT * FROM orders WHERE customer_id = $1 AND ${NOT_ABANDONED} ORDER BY created_at DESC LIMIT 100`, [customerId]));
 }
 
+<<<<<<< HEAD
+=======
+async function listCustomerNotifications(db, customerId, limit = 60){
+  const rows = await db.query(
+    `SELECT e.id, o.order_ref, e.type, e.detail, e.created_at, o.total, o.courier, o.tracking_no,
+       (e.id > c.notifications_read_id) AS unread
+     FROM order_events e
+     JOIN orders o ON o.id = e.order_id
+     JOIN customers c ON c.id = o.customer_id
+     WHERE o.customer_id = $1 AND e.type <> 'note' AND ${NOT_ABANDONED_O}
+     ORDER BY e.id DESC
+     LIMIT $2`,
+    [customerId, limit]);
+  return rows.map(r => ({
+    id: Number(r.id), orderRef: r.order_ref, type: r.type, detail: r.detail || {}, createdAt: r.created_at,
+    total: r.total, courier: r.courier, trackingNo: r.tracking_no, unread: r.unread
+  }));
+}
+
+async function markNotificationsRead(db, customerId){
+  await db.query(
+    `UPDATE customers SET notifications_read_id = GREATEST(
+       notifications_read_id,
+       coalesce((SELECT max(e.id) FROM order_events e JOIN orders o ON o.id = e.order_id
+                 WHERE o.customer_id = $1 AND e.type <> 'note' AND ${NOT_ABANDONED_O}), 0)
+     ) WHERE id = $1`,
+    [customerId]);
+}
+
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 // ---------- the admin panel ----------
 // the WHERE clause for the order list: a tab, words to search for (order number, name, phone, email) and dates
 // (YYYY-MM-DD, as days in India)
@@ -98,14 +184,16 @@ async function countOrdersByView(db){
 // orders placed after `since`, newest first (the panel's new-order alert): only what the alert shows
 async function ordersPlacedSince(db, since, limit = 20){
   const rows = await db.query(
-    'SELECT order_ref, ship_name, total, status, created_at FROM orders WHERE created_at > $1 ORDER BY created_at DESC LIMIT $2', [since, limit]);
+    `SELECT order_ref, ship_name, total, status, created_at FROM orders
+     WHERE ${PLACED} AND coalesce(paid_at, utr_submitted_at, created_at) > $1
+     ORDER BY coalesce(paid_at, utr_submitted_at, created_at) DESC LIMIT $2`, [since, limit]);
   return rows.map(r => ({ ref:r.order_ref, name:r.ship_name, total:r.total, status:r.status, createdAt:r.created_at }));
 }
 
 // how many orders an account has placed, and how much it has paid in all
 async function customerOrderStats(db, customerId){
   const row = await db.one(
-    "SELECT count(*) AS orders, coalesce(sum(total) FILTER (WHERE status = 'paid'), 0) AS spent FROM orders WHERE customer_id = $1", [customerId]);
+    `SELECT count(*) AS orders, coalesce(sum(total) FILTER (WHERE status = 'paid'), 0) AS spent FROM orders WHERE customer_id = $1 AND ${PLACED}`, [customerId]);
   return { orders:Number(row.orders), spent:Number(row.spent) };
 }
 
@@ -150,6 +238,20 @@ async function lockOrderStatus(db, ref){
   return (await db.one('SELECT status FROM orders WHERE order_ref = $1 FOR UPDATE', [ref]))?.status ?? null;
 }
 
+<<<<<<< HEAD
+=======
+async function lockOrderForCancel(db, ref){
+  const r = await db.one('SELECT id, customer_id, status, delivery_step, total FROM orders WHERE order_ref = $1 FOR UPDATE', [ref]);
+  return r && {
+    id: String(r.id),
+    customerId: r.customer_id === null ? null : String(r.customer_id),
+    status: r.status,
+    deliveryStep: r.delivery_step,
+    total: r.total
+  };
+}
+
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 async function saveUtr(db, ref, utr){
   await db.query("UPDATE orders SET status = 'verifying', utr = $2, utr_submitted_at = now(), rejected_reason = NULL WHERE order_ref = $1", [ref, utr]);
 }
@@ -170,7 +272,13 @@ async function markRejected(db, ref, reason){
 }
 
 async function saveDeliveryStep(db, ref, step){
+<<<<<<< HEAD
   await db.query('UPDATE orders SET delivery_step = $2 WHERE order_ref = $1', [ref, step]);
+=======
+  await db.query(
+    "UPDATE orders SET delivery_step = $2, delivered_at = CASE WHEN $2 = 'delivered' THEN coalesce(delivered_at, now()) ELSE delivered_at END WHERE order_ref = $1",
+    [ref, step]);
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 }
 
 async function saveShipment(db, ref, { courier, trackingNo }){
@@ -181,10 +289,36 @@ async function markCancelled(db, ref, reason){
   await db.query("UPDATE orders SET status = 'cancelled', cancel_reason = $2, cancelled_at = now() WHERE order_ref = $1", [ref, reason]);
 }
 
+// an unpaid checkout ran out of time or was replaced: cancelled, and marked expired. Only while it is still waiting for
+// its payment and was never paid (returns false otherwise, e.g. the payment just arrived).
+async function markExpired(db, ref, reason){
+  return !!(await db.one(
+    `UPDATE orders SET status = 'cancelled', cancel_reason = $2, cancelled_at = now(), expired_at = now()
+     WHERE order_ref = $1 AND status = 'awaiting_payment' AND paid_at IS NULL RETURNING id`, [ref, reason]));
+}
+
+// order numbers still waiting for payment after `minutes` (oldest first)
+async function staleUnpaidRefs(db, minutes, limit = 200){
+  const rows = await db.query(
+    `SELECT order_ref FROM orders WHERE status = 'awaiting_payment' AND created_at < now() - make_interval(mins => $1)
+     ORDER BY created_at LIMIT $2`, [minutes, limit]);
+  return rows.map(r => r.order_ref);
+}
+
 async function markRefunded(db, ref, note){
   await db.query('UPDATE orders SET refunded_at = now(), refund_note = $2 WHERE order_ref = $1', [ref, note]);
 }
 
+<<<<<<< HEAD
+=======
+async function saveOrderFeedback(db, ref, { rating, comment }){
+  const r = await db.one(
+    'UPDATE orders SET order_rating = $2, order_review = $3, order_reviewed_at = now() WHERE order_ref = $1 RETURNING order_rating, order_review, order_reviewed_at',
+    [ref, rating, comment]);
+  return r && { rating:r.order_rating, comment:r.order_review, at:r.order_reviewed_at };
+}
+
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 // returns true when the payment is new (false when this Razorpay payment was already recorded)
 async function addPayment(db, ref, p, source){
   const row = await db.one(
@@ -202,7 +336,14 @@ async function addEvent(db, ref, type, detail = {}, adminId = null){
 }
 
 export {
+<<<<<<< HEAD
   ADMIN_VIEWS, getOrder, getOrderByRazorpayId, listCustomerOrders, searchOrders, countOrdersByView, ordersPlacedSince,
   customerOrderStats, recentUnpaidRazorpayOrders, utrInUse, utrRejectedBefore, insertOrder, lockOrderStatus, saveUtr,
   markPaid, markPaidAfterCancel, markRejected, saveDeliveryStep, saveShipment, markCancelled, markRefunded, addPayment, addEvent
+=======
+  ADMIN_VIEWS, getOrder, getOrderByRazorpayId, listCustomerOrders, listCustomerNotifications, markNotificationsRead,
+  searchOrders, countOrdersByView, ordersPlacedSince, customerOrderStats, recentUnpaidRazorpayOrders, utrInUse,
+  utrRejectedBefore, insertOrder, lockOrderStatus, lockOrderForCancel, saveUtr, markPaid, markPaidAfterCancel,
+  markRejected, markExpired, staleUnpaidRefs, saveDeliveryStep, saveShipment, markCancelled, markRefunded, saveOrderFeedback, addPayment, addEvent
+>>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 };

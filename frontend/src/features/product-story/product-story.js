@@ -27,6 +27,7 @@ function initStory(){
   $('#seqLabels').innerHTML = PRODUCTS.map((p, i) => `<span class="sl" data-id="${p.id}" data-idx="${i}">${p.short}</span>`).join('');
   layer.innerHTML = PRODUCTS.map((p, i) => `<img class="sp" src="${CUTS[p.id]}" alt="${p.name}" data-id="${p.id}" data-idx="${i}" decoding="async">`).join('');
   const cards = $$('.sc', root), notes = $$('.sn', root), labels = $$('.sl', root), final = $('#seqFinal'), imgs = $$('.sp', layer);
+  const cta = $('.seq-cta', final), arcSvg = $('.seq-arcs', root);
 
   // Wire click to scroll to shop on homepage
   const navigateShowcase = () => {
@@ -97,15 +98,24 @@ function initStory(){
     arcs.forEach((a, k) => { const st = .02 + k*.3, hd = clamp((p - st)/.22, 0, 1), tl = clamp((p - st - .2)/.22, 0, 1);
       a.pth.style.strokeDasharray = `${((hd - tl)*a.len).toFixed(1)} ${a.len.toFixed(1)}`; a.pth.style.strokeDashoffset = (-tl*a.len).toFixed(1); });
 
-    // feature cards glide up past the product
+    // feature cards: on wide screens they glide up past the product, beside it. On phones (stacked) the card spans the
+    // screen under the product, so it rises into the space below the product, rests there and fades away as the next
+    // one comes up: it never slides over the product, and only one card is on show at a time.
     cards.forEach((el, i) => { const t = clamp((p - sOf(i))/DUR, 0, 1), on = t > 0 && t < 1;
       el.style.visibility = on ? 'visible' : 'hidden';
-      if (on){ const y = lerp(.66, -.66, ease.glide(t))*vh + (mobile ? vh*.2 : 0), xs = (i % 2 ? -1 : 1)*4*(1 - t); el.style.transform = `translate(${xs.toFixed(2)}%, calc(-50% + ${y.toFixed(1)}px)) rotate(${(rot[i]*t).toFixed(2)}deg)`; }
+      if (on && mobile){
+        const rise = ease.out(clamp(t/.35, 0, 1)), leave = smooth(.68, .98, t);
+        const y = lerp(.8, .27, rise)*vh + leave*vh*.05;          // card centre: .5vh + y, resting at .77vh
+        el.style.opacity = (1 - leave).toFixed(3);
+        el.style.transform = `translate(0, calc(-50% + ${y.toFixed(1)}px)) rotate(${(rot[i]*.3*rise).toFixed(2)}deg)`;
+      } else if (on){ el.style.opacity = ''; const y = lerp(.66, -.66, ease.glide(t))*vh, xs = (i % 2 ? -1 : 1)*4*(1 - t); el.style.transform = `translate(${xs.toFixed(2)}%, calc(-50% + ${y.toFixed(1)}px)) rotate(${(rot[i]*t).toFixed(2)}deg)`; }
       const n = notes[i], vis = smooth(.22, .38, t)*(1 - smooth(.62, .78, t));
       n.style.opacity = vis.toFixed(3); n.style.transform = `translateY(${((.5 - t)*vh*.35).toFixed(1)}px) rotate(${(i % 2 ? 4 : -4)}deg)`; });
 
     // the finale plays once you reach it, and rewinds if you scroll back
     const fin = ease.io(clamp((p - FIN)/.12, 0, 1));
+    // the white arcs make way for the finale, so they do not cut through its title and the lineup
+    if (arcSvg) arcSvg.style.opacity = (1 - smooth(0, .6, fin)).toFixed(3);
     if (p > .84 && !playing){ playing = true; final.classList.add('play'); }
     if (p < .78 && playing){ playing = false; final.classList.remove('play'); }
 
@@ -133,6 +143,13 @@ function initStory(){
       place(i, x, y, bw, bh, sc, flying ? 0 : op, bl, tilt);
       const lb = labels[i]; if (lb){ lb.style.left = (x2/W*100).toFixed(2) + '%'; lb.style.top = ((y2 + bh2*.56)/H*100).toFixed(2) + '%'; }
     });
+    // "Shop the products" goes under the lineup when there is room, else a fixed gap under the title's real bottom
+    // (measured, so a title that wraps onto more lines on a small phone never runs into it)
+    if (cta && fin > 0){
+      const below = Math.max(...labels.map(l => l.offsetTop + l.offsetHeight)) + 18;
+      const under = below + cta.offsetHeight + 16 <= H;
+      cta.style.top = (under ? below : title.offsetTop + title.offsetHeight + 16).toFixed(0) + 'px';
+    }
   })(performance.now());
   return { resize };
 }
