@@ -10,3 +10,5 @@ export {
 // the six products with 3D scenes on the website: copied into the products table when the server starts
 export { PRODUCTS as BUILT_IN_PRODUCTS } from '../../../frontend/src/data/products.js';
 export { SHIPPING } from '../../../frontend/src/data/shipping.js';
+// reading time of a story written on the admin panel
+export { readingMinutes } from '../../../frontend/src/utils/story-text.js';

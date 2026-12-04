@@ -33,6 +33,8 @@ import { createPaymentService } from './modules/payments/payments.service.js';
 import { productImageRoutes } from './modules/products/products.admin.routes.js';
 import { productsRoutes } from './modules/products/products.routes.js';
 import { createProductService } from './modules/products/products.service.js';
+import { storiesRoutes, storyImageRoutes } from './modules/stories/stories.routes.js';
+import { createStoryService } from './modules/stories/stories.service.js';
 import { createReportService } from './modules/reports/reports.service.js';
 import { createReturnService } from './modules/returns/returns.service.js';
 import { createSupportService } from './modules/support/support.service.js';
@@ -52,6 +54,7 @@ function createApp({ db, config, razorpay = null, codes = null, mailer = null, l
   const auth = createAuthService({ db, codes, log });
   const payments = createPaymentService({ db, razorpay, mailer, log });
   const products = createProductService({ db, log });
+  const stories = createStoryService({ db, log });
   const orders = createOrderService({ db, razorpay, payments, customers, products, merchant: config.merchant, mailer, log });
   // the admin panel's
   const admins = createAdminService({ db, firstOwner: { email: config.adminEmail, password: config.adminPassword }, log });
@@ -76,15 +79,15 @@ function createApp({ db, config, razorpay = null, codes = null, mailer = null, l
     payments: !!(config.merchant.upiId || razorpay), upiApps: !!razorpay, qr: !!config.merchant.upiId
   }));
   app.use('/api', paymentsWebhookRoutes({ payments }));
-  app.use('/api', productImageRoutes({ db, products }), certificateDocumentRoutes({ db, certificates }));
+  app.use('/api', productImageRoutes({ db, products }), storyImageRoutes({ db, stories }), certificateDocumentRoutes({ db, certificates }));
   app.use('/api', express.json({ limit: '64kb' }), jsonOnly);
   app.use('/api', loadCustomer(db));
   app.use('/api', authRoutes({ auth, customers, crossSite: !!config.allowedOrigin }));
   app.use('/api', customersRoutes({ customers, loginMode, emailLogin: !!codes?.email }));
-  app.use('/api', productsRoutes({ products }));
+  app.use('/api', productsRoutes({ products }), storiesRoutes({ stories }));
   app.use('/api', ordersRoutes({ orders, returns, support }));
   app.use('/api', enquiriesRoutes({ enquiries }));
-  app.use('/api', adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, mailer, log }));
+  app.use('/api', adminRoutes({ db, admins, orderAdmin, customerAdmin, products, stories, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, mailer, log }));
   app.use('/api', (req, res) => res.status(404).json({ code: 'not_found', error: 'Not found.' }));
 
   const staticDir = config.staticDir ?? fileURLToPath(new URL('../../frontend/dist', import.meta.url));

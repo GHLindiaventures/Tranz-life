@@ -38,6 +38,7 @@ export default defineConfig(({ command, mode }) => {
             products: 'products.html',
             productDetails: 'product-details.html',
             stories: 'stories.html',
+            policies: 'policies.html',
             account: 'account.html',
             admin: 'admin.html'
           }

@@ -27,3 +27,7 @@
 .loader-pct{position:fixed;right:28px;bottom:24px;font-weight:700;font-stretch:80%;font-size:13px;letter-spacing:.14em;color:var(--forest);display:flex;align-items:center;gap:10px}
 .loader-pct::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid var(--forest);border-right-color:transparent;animation:spin .8s linear infinite}
 .loader.done{opacity:0;visibility:hidden}
+
+/* coming back from another page of the site: a plain cover while the page gets ready, no logo sketch */
+.quick-intro .loader-in,.quick-intro .loader-pct{display:none}
+.quick-intro .loader{transition:opacity .3s,visibility 0s .3s}

@@ -20,6 +20,7 @@ import * as payments from './payments.js';
 import * as products from './products.js';
 import * as returns from './returns.js';
 import * as reviews from './reviews.js';
+import * as stories from './stories.js';
 import * as support from './support.js';
 import * as system from './system.js';
 import * as team from './team.js';
@@ -36,6 +37,7 @@ const I = {
   inventory:'M3 3h18v4H3zM5 7v14h14V7M10 11h4',
   licence:'M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5zM9 12l2 2 4-4',
   analytics:'M3 3v18h18M7 15l4-4 3 3 5-6',
+  stories:'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5M8 7h8M8 11h6',
   reviews:'M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z',
   customers:'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
   enquiries:'M4 4h16v12H5.2L4 17.2zM8 9h8M8 12h5',
@@ -48,7 +50,7 @@ const I = {
 const NAV = [
   [null, [['#/dashboard', 'Dashboard', I.home]]],
   ['Sell', [['#/orders', 'Orders', I.orders, { count:'orders' }], ['#/returns', 'Returns', I.returns, { count:'returns' }], ['#/support', 'Support', I.support, { count:'support' }], ['#/payments', 'Payments', I.payments]]],
-  ['Catalogue', [['#/products', 'Products', I.products], ['#/inventory', 'Inventory', I.inventory], ['#/compliance', 'Licences & certificates', I.licence, { count:'licences' }]]],
+  ['Catalogue', [['#/products', 'Products', I.products], ['#/inventory', 'Inventory', I.inventory], ['#/stories', 'Stories', I.stories], ['#/compliance', 'Licences & certificates', I.licence, { count:'licences' }]]],
   ['Insights', [['#/analytics', 'Sales analytics', I.analytics], ['#/reviews', 'Reviews', I.reviews]]],
   ['People', [['#/customers', 'Customers', I.customers], ['#/enquiries', 'Enquiries', I.enquiries, { count:'enquiries' }], ['#/team', 'Team', I.team, { owner:true }]]],
   ['Settings', [['#/system', 'System health', I.health], ['#/activity', 'Activity log', I.activity], ['#/account', 'My account', I.account]]]
@@ -70,7 +72,10 @@ const ROUTES = [
   [/^#\/products$/, (page, ctx) => products.renderList(page, ctx), 'Products'],
   [/^#\/products\/new$/, (page, ctx) => products.renderForm(page, { ...ctx, id:null }), 'Products'],
   [/^#\/products\/([a-z0-9-]+)$/, (page, ctx, m) => products.renderForm(page, { ...ctx, id:m[1] }), 'Products'],
-  [/^#\/inventory$/, (page, ctx) => inventory.render(page, ctx), 'Inventory'],
+  [/^#\/stories$/, (page, ctx) => stories.renderList(page, ctx), 'Stories'],
+  [/^#\/stories\/new$/, (page, ctx) => stories.renderForm(page, { ...ctx, id:null }), 'Stories'],
+  [/^#\/stories\/([a-z0-9-]+)$/, (page, ctx, m) => stories.renderForm(page, { ...ctx, id:m[1] }), 'Stories'],
+  [/^#\/inventory$/,(page, ctx) => inventory.render(page, ctx), 'Inventory'],
   [/^#\/compliance$/, (page, ctx) => compliance.render(page, ctx), 'Licences & certificates'],
   [/^#\/analytics$/, (page, ctx) => analytics.render(page, ctx), 'Sales analytics'],
   [/^#\/reviews$/, (page, ctx) => reviews.render(page, ctx), 'Reviews'],

@@ -64,7 +64,7 @@ export async function renderList(view, { admin, go }){
 
 // ---------- adding and changing one ----------
 // the photo made smaller in the browser (at most 1200 px on its longest side) so it uploads quickly
-async function shrinkPhoto(file){
+export async function shrinkPhoto(file){
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('Use a JPG, PNG or WebP photo.');
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));

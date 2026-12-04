@@ -615,3 +615,13 @@ td .detail{display:inline-block;max-width:340px;white-space:nowrap;overflow:hidd
   .invoice .inv-head{display:flex;justify-content:space-between;gap:20px;margin-bottom:18px}
   .invoice .inv-parties{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 }
+
+/* a toggle switch (Stories list: shown on the website or not) */
+.switch-wrap{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.switch-wrap .sub{flex-basis:100%;margin:0}
+.switch{position:relative;width:42px;height:24px;flex:none;padding:0;border:1px solid var(--line-strong);border-radius:999px;background:var(--panel-2);cursor:pointer;transition:background .2s,border-color .2s}
+.switch i{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--faint);transition:transform .2s,background .2s}
+.switch[aria-checked="true"]{background:var(--ok-bg);border-color:var(--ok)}
+.switch[aria-checked="true"] i{transform:translateX(18px);background:var(--ok)}
+.switch:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.switch:disabled{cursor:not-allowed;opacity:.55}
