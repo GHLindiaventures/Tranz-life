@@ -1,0 +1,103 @@
+# Every pull request into develop or main:
+#   1. CI (ci.yml): frontend build + page check, backend migrations + API check
+#   2. after CI passes, a Vercel preview deployment of the PR, smoke-tested, with its link commented on the PR
+# A new push to the PR cancels the run in progress and starts again.
+#
+# Note: preview deployments use the Preview environment variables in Vercel. Today those point at the same Neon
+# database as production, so a PR that adds a migration changes the live database as soon as its preview starts.
+name: Pull request
+
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  VERCEL_ORG_ID: team_GcLwvu9SGnt0CuyZtkCFmcTD
+  VERCEL_PROJECT_ID: prj_291sNXG34ZMtOeGpPZB66rg5YhQu
+  VERCEL_CLI: vercel@68.6.0
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  preview:
+    name: Preview deploy
+    needs: ci
+    # no preview for drafts, or for PRs from forks (they get no secrets)
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    environment:
+      name: preview
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - name: Check the Vercel token is set
+        run: |
+          [ -n "$VERCEL_TOKEN" ] || { echo "::error::Add the VERCEL_TOKEN secret (Settings > Secrets and variables > Actions)."; exit 1; }
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
+
+      - name: Install the Vercel CLI
+        run: npm install --global "$VERCEL_CLI"
+
+      - name: Pull the Preview settings from Vercel
+        run: vercel pull --yes --environment=preview --git-branch="$GITHUB_HEAD_REF" --token "$VERCEL_TOKEN"
+
+      - name: Build (vercel.json: frontend + api function)
+        run: vercel build --token "$VERCEL_TOKEN"
+
+      - name: Deploy the preview
+        id: deploy
+        run: |
+          out="$(vercel deploy --prebuilt --json --token "$VERCEL_TOKEN" --meta githubCommitSha="${{ github.event.pull_request.head.sha }}")"
+          url="$(jq -r '.deployment.url // .url // empty' <<<"$out")"
+          [ -n "$url" ] || { echo "::error::Could not read the deployment URL"; echo "$out"; exit 1; }
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Preview: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke test the preview
+        run: bash .github/scripts/smoke-test.sh "${{ steps.deploy.outputs.url }}" --vercel
+
+      - name: Comment the preview link on the PR
+        uses: actions/github-script@v7
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        with:
+          script: |
+            const marker = '<!-- tranzlife-preview -->';
+            const sha = context.payload.pull_request.head.sha.slice(0, 7);
+            const body = `${marker}\n### TranzLife preview\n\n` +
+              `| | |\n|---|---|\n` +
+              `| Website | ${process.env.PREVIEW_URL} |\n` +
+              `| Products | ${process.env.PREVIEW_URL}/products |\n` +
+              `| Admin | ${process.env.PREVIEW_URL}/admin |\n` +
+              `| Commit | \`${sha}\` |\n\n` +
+              `CI and the smoke test passed. The link asks for a Vercel login (Deployment Protection).`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const mine = comments.find(c => c.body?.includes(marker));
+            if (mine) await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });
