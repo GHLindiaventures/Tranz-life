@@ -65,7 +65,7 @@ jobs:
       - name: Pull the Preview settings from Vercel
         run: vercel pull --yes --environment=preview --git-branch="$GITHUB_HEAD_REF" --token "$VERCEL_TOKEN"
 
-      - name: Build (vercel.json: frontend + api function)
+      - name: Build the frontend and the api function (vercel.json)
         run: vercel build --token "$VERCEL_TOKEN"
 
       - name: Deploy the preview
