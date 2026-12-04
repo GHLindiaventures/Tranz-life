@@ -21,7 +21,7 @@ import { customerView, notificationView, publicStatus } from './orders.views.js'
 
 const UTR_HELP = 'Enter the 12-digit UTR (UPI reference number) from your UPI app.';
 
-function createOrderService({ db, razorpay, payments, customers, products, merchant, log = console }){
+function createOrderService({ db, razorpay, payments, customers, products, merchant, mailer = null, log = console }){
   // an order by its number, or a 404 (order numbers are long and random, so they cannot be guessed)
   async function find(ref){
     const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
@@ -43,8 +43,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   async function placeOrder(body, customerId){
     if (!customerId) throw unauthorized('Please log in to place your order.');
     const lines = Array.isArray(body.items) ? body.items : [];
-    // the same checkout made a new order (quantity or address changed): its earlier unpaid one ends first, so the units
-    // it held are free for this one
+    // the same checkout made a new order (quantity or address changed): its earlier unpaid one ends first
     if (body.replaces) await expire(String(body.replaces), 'Replaced by a newer checkout', { customerId });
     const priced = await priceBag(db, lines);
     const { customer, errors } = checkCustomer(body.customer || {});
@@ -54,7 +53,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     const upiId = merchant.upiId || null;
 
     // the products stay locked from the final stock check until the order is saved, so two customers cannot both
-    // buy the last unit (the order's units are then held: products.repo.js)
+    // check out the last unit with a stale price or a stock that just ran out
     await db.tx(async t => {
       await products.lockForCheckout(t, priced.items.map(i => i.id));
       const final = await priceBag(t, lines);
@@ -89,7 +88,17 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     });
   }
 
-  // every order still unpaid HOLD_MINUTES after it was made. The server runs this every minute. Returns how many ended.
+  // the customer pressed Back on the payment page or closed the checkout: that checkout ends now (its products are
+  // still in their bag). A payment that was already on its way still counts: expire() asks Razorpay first, and a late
+  // payment on an ended checkout is applied anyway (payments.service.js applyPayment).
+  async function leaveCheckout(customerId, ref){
+    await expire(String(ref || ''), 'Checkout closed by the customer', { customerId });
+    return { ok:true };
+  }
+
+  // safety net for a checkout nobody closed (the phone switched off, the browser was killed): it ends HOLD_MINUTES after
+  // it was made. Customers never see unpaid checkouts, and they hold no stock. The server runs this every minute.
+  // Returns how many ended.
   async function expireUnpaid(){
     let n = 0;
     for (const ref of await repo.staleUnpaidRefs(db, HOLD_MINUTES)){
@@ -147,13 +156,13 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   async function payTestCard(ref, body = {}){
     const order = await find(ref);
     if (order.status === 'paid') throw conflict('paid', 'This order is already paid.');
-    if (order.status === 'cancelled' && order.expiredAt) throw conflict('expired', `This checkout expired after ${HOLD_MINUTES} minutes. Close it and check out again. No payment was taken.`);
+    if (order.status === 'cancelled' && order.expiredAt) throw conflict('expired', 'This checkout has ended. Close it and check out again from your bag. No payment was taken.');
     if (order.status === 'cancelled') throw conflict('cancelled', 'This order was cancelled. Please contact us with your order number.');
     if (!isDefaultCard({ number:body.number, cvv:body.cvv })) throw badRequest('Please check your card details.', 'invalid');
     const paymentId = `pay_TEST${randomBytes(7).toString('hex')}`;
-    await db.tx(async t => {
+    const paidNow = await db.tx(async t => {
       const status = await repo.lockOrderStatus(t, ref);
-      if (status === 'paid') return;
+      if (status === 'paid') return false;
       const last4 = String(body.number ?? '').replace(/\D/g, '').slice(-4);
       const brand = cardBrand(body.number);
       // no money moves with the default card, so when the stock has run out the payment is simply refused
@@ -162,8 +171,11 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
       await repo.addPayment(t, ref, { id:paymentId, method:'card', amount:toPaise(order.total) }, 'checkout');
       await repo.markPaid(t, ref);
       await repo.addEvent(t, ref, 'paid', { via:'test_card', paymentId, last4, ...(brand ? { brand } : {}) });
+      return true;
     });
     log.info(`[orders] ${ref} paid: ₹${order.total}, default card ${paymentId} (no money moved)`);
+    // the same order-confirmed email and team alert as a real payment
+    if (paidNow) await payments.sendPaymentMail(ref, 'paid');
     return publicStatus(await find(ref));
   }
 
@@ -183,7 +195,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     if (!order || String(order.customerId) !== String(customerId)) throw notFound('We could not find that order in your account.');
     if (order.status === 'awaiting_payment') await payments.check(order);
     return customerView(await cancelOrder(db, {
-      ref, customerId, reasonInput, defaultReason:'Cancelled by customer.', by:'Customer', log
+      ref, customerId, reasonInput, defaultReason:'Cancelled by customer.', by:'Customer', mailer, log
     }));
   }
 
@@ -234,7 +246,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   }
 
   return {
-    placeOrder, status, submitUtr, confirmRazorpay, payTestCard, expireUnpaid, myOrders, myOrder, cancelMyOrder,
+    placeOrder, status, submitUtr, confirmRazorpay, payTestCard, leaveCheckout, expireUnpaid, myOrders, myOrder, cancelMyOrder,
     myNotifications, readNotifications, reviewMyOrderItem, reviewWholeOrder
   };
 }

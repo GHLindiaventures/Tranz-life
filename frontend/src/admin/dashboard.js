@@ -8,7 +8,7 @@ import {
 
 const METHOD = { upi:'UPI', card:'Card' };
 const PIPELINE = [
-  ['awaiting_payment', 'Awaiting payment', 'awaiting_payment'], ['verifying', 'Pending review', 'verifying'],
+  ['verifying', 'Pending review', 'verifying'],
   ['to_pack', 'To pack', 'to_pack'], ['to_ship', 'Ready to ship', 'to_ship'], ['shipped', 'On the way', 'shipped'],
   ['delivered', 'Delivered', 'delivered'], ['rejected', 'Payment rejected', 'rejected'], ['cancelled', 'Cancelled', 'cancelled']
 ];

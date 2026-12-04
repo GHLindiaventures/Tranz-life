@@ -6,10 +6,13 @@ import { findOrderReviews, toOrderReview } from '../products/reviews.repo.js';
 import { loadOrderReturns } from '../returns/returns.repo.js';
 import { loadOrderTickets } from '../support/support.repo.js';
 
+// An order is "placed" once it is paid (or its UTR was sent: being checked, or rejected). A checkout that was opened but
+// never paid is not an order, for the admin panel as for the customer (as on Flipkart): it is not listed or counted.
+const PLACED = "(paid_at IS NOT NULL OR status IN ('verifying', 'rejected'))";
+
 // The admin panel's order tabs, as SQL conditions (constants: never built from what a browser sends)
 const ADMIN_VIEWS = {
-  all:'true',
-  awaiting_payment:"status = 'awaiting_payment'",
+  all:PLACED,
   verifying:"status = 'verifying'",
   paid:"status = 'paid'",
   to_pack:"status = 'paid' AND delivery_step IS NULL",
@@ -17,7 +20,7 @@ const ADMIN_VIEWS = {
   shipped:"status = 'paid' AND delivery_step IN ('shipped', 'out_for_delivery')",
   delivered:"status = 'paid' AND delivery_step = 'delivered'",
   rejected:"status = 'rejected'",
-  cancelled:"status = 'cancelled'",
+  cancelled:`status = 'cancelled' AND ${PLACED}`,
   refund_due:`((status = 'cancelled' AND paid_at IS NOT NULL AND refunded_at IS NULL)
     OR EXISTS (
       SELECT 1 FROM return_requests rr
@@ -85,8 +88,11 @@ async function getOrderByRazorpayId(db, razorpayOrderId){
 }
 
 // an abandoned checkout: it expired before it was paid. Customers never see it (My Orders, notifications).
-const NOT_ABANDONED = '(expired_at IS NULL OR paid_at IS NOT NULL)';
-const NOT_ABANDONED_O = '(o.expired_at IS NULL OR o.paid_at IS NOT NULL)';
+// What a customer sees in My Orders and notifications: only orders actually placed, i.e. paid (or a UPI reference sent
+// and being checked / rejected). A checkout they opened but never paid (went to the payment step and came back, or let
+// it expire) is not an order to them, as on Flipkart: the products are still in their bag.
+const NOT_ABANDONED = "(paid_at IS NOT NULL OR status IN ('verifying', 'rejected'))";
+const NOT_ABANDONED_O = "(o.paid_at IS NOT NULL OR o.status IN ('verifying', 'rejected'))";
 
 async function listCustomerOrders(db, customerId){
   return withDetails(db, await db.query(`SELECT * FROM orders WHERE customer_id = $1 AND ${NOT_ABANDONED} ORDER BY created_at DESC LIMIT 100`, [customerId]));
@@ -151,14 +157,16 @@ async function countOrdersByView(db){
 // orders placed after `since`, newest first (the panel's new-order alert): only what the alert shows
 async function ordersPlacedSince(db, since, limit = 20){
   const rows = await db.query(
-    'SELECT order_ref, ship_name, total, status, created_at FROM orders WHERE created_at > $1 ORDER BY created_at DESC LIMIT $2', [since, limit]);
+    `SELECT order_ref, ship_name, total, status, created_at FROM orders
+     WHERE ${PLACED} AND coalesce(paid_at, utr_submitted_at, created_at) > $1
+     ORDER BY coalesce(paid_at, utr_submitted_at, created_at) DESC LIMIT $2`, [since, limit]);
   return rows.map(r => ({ ref:r.order_ref, name:r.ship_name, total:r.total, status:r.status, createdAt:r.created_at }));
 }
 
 // how many orders an account has placed, and how much it has paid in all
 async function customerOrderStats(db, customerId){
   const row = await db.one(
-    "SELECT count(*) AS orders, coalesce(sum(total) FILTER (WHERE status = 'paid'), 0) AS spent FROM orders WHERE customer_id = $1", [customerId]);
+    `SELECT count(*) AS orders, coalesce(sum(total) FILTER (WHERE status = 'paid'), 0) AS spent FROM orders WHERE customer_id = $1 AND ${PLACED}`, [customerId]);
   return { orders:Number(row.orders), spent:Number(row.spent) };
 }
 

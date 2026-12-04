@@ -3,7 +3,7 @@
 import { cart, thumbs } from '../../app/state.js';
 import { toast } from '../../components/toast.js';
 import { SHIPPING } from '../../data/shipping.js';
-import { availability, canBuy, findProduct, isSoldOut } from '../products/catalogue.js';
+import { availability, canBuy, findProduct, isSoldOut, refreshCatalogue } from '../products/catalogue.js';
 import { currentUser, loginMode, ready } from '../account/account-state.js';
 import { requireLogin } from '../account/login-dialog.js';
 import { openCheckout } from '../checkout/checkout.js';
@@ -110,6 +110,7 @@ function setQty(id, n){
 }
 
 function openBag(open){
+  if (open) refreshCatalogue();   // fresh stock: anything that sold out meanwhile shows "Out of stock"
   $('#drawer').classList.toggle('open', open); $('#scrim').classList.toggle('open', open); $('#drawer').setAttribute('aria-hidden', !open);
 }
 

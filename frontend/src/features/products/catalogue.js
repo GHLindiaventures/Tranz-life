@@ -84,4 +84,14 @@ function loadCatalogue(){
   return loading;
 }
 
-export { findProduct, shopProducts, canBuy, isSoldOut, availability, loadCatalogue };
+// asks the backend again (at most every 15 seconds), so the bag shows "Out of stock" for a product that sold out since
+// the page opened: called when the bag opens and when the checkout closes
+let lastFresh = 0;
+function refreshCatalogue(){
+  if (!API || !loaded || Date.now() - lastFresh < 15e3) return loading || Promise.resolve(false);
+  lastFresh = Date.now();
+  loading = null;
+  return loadCatalogue();
+}
+
+export { findProduct, shopProducts, canBuy, isSoldOut, availability, loadCatalogue, refreshCatalogue };

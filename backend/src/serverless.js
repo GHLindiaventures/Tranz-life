@@ -8,6 +8,7 @@
 import { createApp } from './app.js';
 import { loadSettings } from './config.js';
 import { connectDb } from './db/index.js';
+import { createMailer } from './lib/mailer.js';
 import { migrate } from './db/migrate.js';
 import { syncFirstOwner } from './modules/admin/admins.service.js';
 import { chooseCodeSender } from './modules/auth/otp.js';
@@ -23,8 +24,9 @@ async function build({ settings, connect, log }){
   await syncFirstOwner(db, { email:config.adminEmail, password:config.adminPassword }, log);
   const razorpay = config.razorpay ? createRazorpay(config.razorpay) : null;
   const codes = chooseCodeSender({ config, db, log });
+  const mailer = createMailer({ smtp:config.smtp, log });
   // trustProxy: the host's proxy sits in front and sets the client's address; staticDir: the host serves the website
-  return createApp({ db, config:{ ...config, trustProxy:true, staticDir:'' }, razorpay, codes, log });
+  return createApp({ db, config:{ ...config, trustProxy:true, staticDir:'' }, razorpay, codes, mailer, log });
 }
 
 function unavailable(res){

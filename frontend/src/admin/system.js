@@ -1,6 +1,6 @@
 // System health: whether each part of the shop is switched on (database, Razorpay, UPI QR, login codes), the
 // database and its migrations, how many records there are, and the server.
-import { api, badge, dateTime, fill, h, loading, num, pageHead, problem, API } from './lib.js';
+import { api, badge, dateTime, fill, formDialog, h, loading, num, pageHead, problem, toast, API } from './lib.js';
 
 const TONE = { ok:['Working', 'ok'], wait:['Check', 'wait'], bad:['Action needed', 'bad'] };
 const COUNTS = [['orders', 'Orders'], ['customers', 'Customers'], ['products', 'Products'], ['admins', 'Team accounts'], ['enquiries', 'Enquiries'], ['return_requests', 'Returns'], ['order_support', 'Order support'], ['certificates', 'Licences'], ['activity_log', 'Activity entries']];
@@ -11,14 +11,31 @@ function uptime(s){
   return d ? `${d} d ${hrs} h` : hrs ? `${hrs} h ${m} min` : `${m} min`;
 }
 
-export async function render(view){
+export async function render(view, { admin } = {}){
   fill(view, pageHead('System health'), loading());
   let s;
   try { s = await api('/system'); } catch(err){ fill(view, pageHead('System health'), problem(err)); return; }
   const problems = s.checks.filter(c => c.tone !== 'ok').length;
 
+  // owners can check the SMTP settings (backend/.env) by sending themselves a sample email
+  const smtpReady = s.checks.some(c => c.key === 'smtp' && c.on);
+  const actions = smtpReady && admin?.role === 'owner' ? [h('button', {
+    class:'btn small', type:'button',
+    on:{ click:() => formDialog({
+      title:'Send test email',
+      text:'Checks your SMTP settings by sending a sample email.',
+      submit:'Send test email',
+      fields:[{ name:'to', label:'Send to', type:'email', required:true, value:admin?.email?.includes('@') ? admin.email : '', placeholder:'you@company.com' }],
+      onSubmit:async ({ to }) => {
+        const res = await api('/system/test-email', { to });
+        toast(`Test email sent to ${res.to}`, { tone:'ok' });
+        return res;
+      }
+    }) }
+  }, 'Send test email')] : [];
+
   fill(view,
-    pageHead('System health', problems ? `${problems} ${problems === 1 ? 'thing needs' : 'things need'} a look before launch.` : 'Everything is switched on.'),
+    pageHead('System health', problems ? `${problems} ${problems === 1 ? 'thing needs' : 'things need'} a look before launch.` : 'Everything is switched on.', ...actions),
     h('section', { class:'card' },
       h('h2', {}, 'Shop features'),
       h('ul', { class:'rows checks-list' }, s.checks.map(c => h('li', {},

@@ -15,8 +15,8 @@ import { SHIPPING, STATES } from '../../data/shipping.js';
 import { $, $$ } from '../../utils/dom.js';
 import { inr } from '../../utils/format.js';
 import { priceOrder } from '../../utils/order.js';
-import { canBuy, findProduct, shopProducts } from '../products/catalogue.js';
-import { cardBrand, checkCustomer, formatCardNumber, formatExpiry, isDefaultCard, luhn, parseExpiry, validCvv } from '../../utils/payment.js';
+import { canBuy, findProduct, refreshCatalogue, shopProducts } from '../products/catalogue.js';
+import { cardBrand, cardLength, checkCustomer, formatCardNumber, formatExpiry, isDefaultCard, luhn, parseExpiry, validCvv } from '../../utils/payment.js';
 import { currentUser } from '../account/account-state.js';
 import { dayDateTime } from '../account/order-status.js';
 import { initCheckoutAccount, recordOrder } from './checkout-account.js';
@@ -71,8 +71,17 @@ let gw = null, box = null;
 let lines = [], customer = null, order = null, view = 'details', method = 'upi', upiView = 'qr', temporaryCart = false;
 // the last order this checkout made that is not paid yet: the next order replaces it (the server ends it first)
 let unpaidRef = null;
+// the customer left the payment step (Back, closed the checkout, left the page) without paying: that checkout ends on
+// the server now. Nothing else changes for them: the products are still in their bag.
+function leaveUnpaid(){
+  if (!unpaidRef) return;
+  const ref = unpaidRef; unpaidRef = null;
+  gw?.leave?.(ref);
+}
+addEventListener('pagehide', leaveUnpaid);
 let accountStrip = null; // login offer / saved addresses at the top of the details step (checkout-account.js)
 let busy = false, payRun = 0, poll = 0, pollCheck = null, simClose = null, payCancel = null, lastFocus = null;
+const QR_MINUTES = 10;   // how long a QR code stays on show (Razorpay's last 10 minutes; TranzLife's own uses the same)
 let qrPay = null, qrTimer = 0, reorderTimer = 0, reorderRun = 0;
 
 // ---------- markup ----------
@@ -92,7 +101,7 @@ function qrPane(company){
         <div class="co-qr-img" aria-hidden="true">${qrSvg(DECOY, '')}</div>
         <div class="co-qr-cover"><button class="co-qr-show" type="button" data-qr-show>Show QR code</button><span class="co-spin" aria-hidden="true"></span></div>
       </div>
-      ${company ? '' : '<p class="co-qr-msg" data-qr-msg aria-live="polite"></p>'}
+      <p class="co-qr-msg" data-qr-msg aria-live="polite"></p>
       ${logoRow()}
     </div>
     ${gw.mode === 'demo' && !company ? '<div class="co-note co-test-note co-qr-test" hidden><b>Test mode</b><span>Play the customer\'s phone:</span><button class="co-link" type="button" data-qr-sim="paid">Customer scans and pays</button><button class="co-link" type="button" data-qr-sim="declined">Bank declines</button></div>' : ''}
@@ -115,7 +124,7 @@ function appsPane(){
 // Card: the details go from this page straight to Razorpay (never to our server); the bank's OTP page opens after "Pay"
 function cardPane(){
   return `<div class="co-cardbox">
-      <div class="field"><label for="co-cnum">Card Number</label><div class="co-cin co-cin-num"><input id="co-cnum" name="cnum" inputmode="numeric" autocomplete="cc-number" placeholder="XXXX XXXX XXXX XXXX" maxlength="23" aria-describedby="co-cnum-err"><span class="co-brand" data-brand aria-live="polite"></span><span class="co-cin-ic" aria-hidden="true">${ICONS.cardChip}</span></div><small class="co-ferr" id="co-cnum-err"></small></div>
+      <div class="field"><label for="co-cnum">Card Number</label><div class="co-cin co-cin-num"><input id="co-cnum" name="cnum" inputmode="numeric" autocomplete="cc-number" placeholder="XXXX XXXX XXXX XXXX" maxlength="19" aria-describedby="co-cnum-err"><span class="co-brand" data-brand aria-live="polite"></span><span class="co-cin-ic" aria-hidden="true">${ICONS.cardChip}</span></div><small class="co-ferr" id="co-cnum-err"></small></div>
       <div class="co-card-row">
         <div class="field"><label for="co-cexp">Valid Thru</label><div class="co-cin"><input id="co-cexp" name="cexp" inputmode="numeric" autocomplete="cc-exp" placeholder="MM / YY" maxlength="5" aria-describedby="co-cexp-err"></div><small class="co-ferr" id="co-cexp-err"></small></div>
         <div class="field"><label for="co-ccvv">CVV</label><div class="co-cin"><input id="co-ccvv" name="ccvv" type="password" inputmode="numeric" autocomplete="cc-csc" placeholder="CVV" maxlength="4" aria-describedby="co-ccvv-err"><span class="co-cin-ic co-cvv-help" title="The 3-digit number on the back of your card (4 digits on the front for Amex)" aria-hidden="true">${ICONS.help}</span></div><small class="co-ferr" id="co-ccvv-err"></small></div>
@@ -360,7 +369,7 @@ function selectMethod(m, force){
 
 // --- UPI on a computer: the QR code for this order. It lasts 10 minutes; the page confirms by itself once it is paid.
 function setQrState(st){
-  const card = $('.co-qrcard', box); if (!card || upiView !== 'qr') return;
+  const card = $('.co-qrcard', box); if (!card || upiView === 'apps') return;
   card.dataset.qrState = st;
   const btn = $('[data-qr-show]', card), msg = $('[data-qr-msg]', card), test = $('.co-qr-test', box), img = $('.co-qr-img', card);
   btn.textContent = st === 'expired' ? 'Show new QR code' : 'Show QR code';
@@ -403,19 +412,21 @@ function showQr(){
     else if (err.code !== 'cancelled') showErr(err.message);
   });
 }
-// TranzLife's own QR code: it is the same for every try, so "Show QR code" just uncovers it
+// TranzLife's own QR code: it is the same for every try, so "Show QR code" just uncovers it, for the same 10 minutes
+// as a Razorpay QR code (the countdown shows under it); when the time is up it is covered again: "Show new QR code"
 function revealCompanyQr(){
   if (!order?.upi) return;
   const card = $('.co-qrcard', box); if (!card) return;
+  setQrState('live');
   const img = $('.co-qr-img', card);
   img.innerHTML = qrSvg(order.upi.uri, `UPI QR code: pay ${inr(order.total)} to ${order.upi.name}`);
   img.removeAttribute('aria-hidden');
-  card.dataset.qrState = 'live';
+  startQrTimer(Date.now() + QR_MINUTES * 60000);
 }
 function endQr(){ qrPay = null; clearInterval(qrTimer); qrTimer = 0; }
 // stops the QR code payment that is showing (tab change, expiry, closing); `st` is what the QR card shows next
 function stopQr(st = 'idle'){
-  if (!qrPay) return;
+  if (!qrPay){ if (qrTimer){ endQr(); setQrState(st); } return; }   // TranzLife's own QR code: stop its countdown
   const p = qrPay; payRun++; endQr(); p.cancel();
   setQrState(st);
 }
@@ -424,7 +435,9 @@ function startQrTimer(until){
   const tick = () => {
     const left = Math.max(0, Math.ceil((until - Date.now()) / 1000)), out = $('[data-qr-left]', box);
     if (out) out.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-    if (!left) stopQr('expired');
+    if (left) return;
+    if (qrPay) stopQr('expired');
+    else { endQr(); setQrState('expired'); }   // TranzLife's own QR code: nothing to cancel, just cover it again
   };
   tick(); qrTimer = setInterval(tick, 1000);
 }
@@ -463,7 +476,8 @@ function payCard(e){
   const f = e.target, v = k => f.elements[k].value.trim();
   const number = v('cnum').replace(/\D/g, ''), brand = cardBrand(number), exp = parseExpiry(v('cexp')), name = order.customer.name;
   const errors = {};
-  if (!luhn(number)) errors.cnum = 'Enter a valid card number.';
+  if (number.length !== cardLength(number)) errors.cnum = `Enter all ${cardLength(number)} digits of your card number.`;
+  else if (!luhn(number)) errors.cnum = 'Enter a valid card number.';
   if (!exp) errors.cexp = 'Enter a valid expiry date (MM/YY) that has not passed.';
   if (!validCvv(v('ccvv'), brand)) errors.ccvv = brand === 'amex' ? 'Enter the 4-digit CVV.' : 'Enter the 3-digit CVV.';
   CARD_FIELDS.forEach(k => setFieldErr(k, errors[k]));
@@ -677,7 +691,7 @@ function build(){
     }
     if (t.closest('[data-co-close]')) return closeCheckout();
     if (t.closest('[data-busy-cancel]')) return payCancel?.();
-    if (t.closest('[data-co-back]')){ stopQr(); cancelReorder(); order = null; setView('details'); return; }
+    if (t.closest('[data-co-back]')){ stopQr(); cancelReorder(); leaveUnpaid(); order = null; setView('details'); return; }
     const q = t.closest('.co-qty button'); if (q) return changeQty(q.dataset.id, +q.dataset.qty);
     const m = t.closest('.co-method'); if (m) return selectMethod(m.dataset.m);
     if (t.closest('[data-qr-show]')) return upiView === 'company' ? revealCompanyQr() : showQr();
@@ -738,6 +752,8 @@ function closeCheckout(){
   if (busy || !box || box.hidden) return;
   if (simClose) simClose();
   stopQr(); cancelReorder(); stopPolling(); payRun++; clearCard();
+  leaveUnpaid();
+  refreshCatalogue();   // back to the bag: it shows "Out of stock" for anything that sold out meanwhile
   box.classList.remove('open'); document.documentElement.classList.remove('co-open');
   setTimeout(() => { if (!box.classList.contains('open')) box.hidden = true; }, 350);
   if (state.lenis) state.lenis.start();

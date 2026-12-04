@@ -7,7 +7,7 @@ import { returnActions } from './returns.js';
 import { supportActions, supportStatusBadge } from './support.js';
 
 const TABS = [
-  ['all', 'All'], ['awaiting_payment', 'Awaiting payment'], ['to_pack', 'To pack'],
+  ['all', 'All'], ['to_pack', 'To pack'],
   ['to_ship', 'To ship'], ['shipped', 'Shipped'], ['delivered', 'Delivered'],
   ['cancelled', 'Cancelled'], ['refund_due', 'Refund due']
 ];

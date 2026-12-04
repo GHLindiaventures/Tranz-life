@@ -3,7 +3,7 @@
 //
 // Stock, for a tracked product:
 //   in stock    units in the warehouse not sold yet (products.stock)
-//   held        units in unpaid orders: 30 minutes while waiting for payment, and while a UTR is being checked
+//   held        units in orders whose UTR is being checked (an unpaid checkout holds nothing)
 //   available   in stock - held: what customers can still buy. 0 shows "Sold out" on the website.
 // When an order is paid its units leave the stock (stock.repo.js takeStockForOrder); when a paid order is cancelled
 // they come back. A product whose stock is not counted yet (the six built-in ones at first) never sells out.

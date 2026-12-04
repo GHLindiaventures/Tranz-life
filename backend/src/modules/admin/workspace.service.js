@@ -11,7 +11,7 @@ const COUNTED = ['orders', 'customers', 'products', 'admins', 'enquiries', 'cert
 const started = Date.now();
 const words = q => String(q ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
 
-function createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, razorpay, loginMode }){
+function createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, razorpay, loginMode, mailer = null }){
   async function search(q){
     const text = words(q);
     if (text.length < 2) return { orders:[], customers:[], products:[] };
@@ -65,6 +65,7 @@ function createWorkspaceService({ db, products, enquiries, certificates, returns
       ['razorpay', !!razorpay, 'Online payments (Razorpay)', razorpay ? `Connected, ${razorpayMode} mode` : 'Not set up: checkout uses fallback UPI QR and test card mode; add Razorpay keys for live UPI & Card confirmation.', razorpay ? (razorpayMode === 'live' ? 'ok' : 'wait') : 'wait'],
       ['webhook', !!config.razorpay?.webhookSecret, 'Razorpay webhook', config.razorpay?.webhookSecret ? 'Signed webhooks on' : 'No RAZORPAY_WEBHOOK_SECRET: payments are still checked when the customer or this panel looks', config.razorpay?.webhookSecret ? 'ok' : 'wait'],
       ['upi', !!config.merchant.upiId, 'Fallback UPI QR code', config.merchant.upiId ? `Shown when Razorpay is off (${config.merchant.upiId})` : 'No MERCHANT_UPI_ID', config.merchant.upiId ? 'ok' : 'wait'],
+      ['smtp', !!mailer?.isReady, 'Email delivery (SMTP)', mailer?.isReady ? `${mailer.host}:${mailer.port} · from ${mailer.from}${mailer.notifyTo ? ` · alerts to ${mailer.notifyTo}` : ''}` : 'Not set up: set SMTP_HOST, SMTP_USER and SMTP_PASS in backend/.env (order, shipping, refund and support emails are off)', mailer?.isReady ? 'ok' : 'wait'],
       ['login', loginMode === 'twilio', 'Customer login codes', loginMode === 'twilio' ? 'Sent by SMS (Twilio Verify)' : loginMode === 'test' ? 'Test mode: the code is shown on screen. Turn off before launch.' : 'Off', loginMode === 'twilio' ? 'ok' : 'bad']
     ].map(([key, on, label, detail, tone]) => ({ key, on, label, detail, tone }));
     const mem = process.memoryUsage();

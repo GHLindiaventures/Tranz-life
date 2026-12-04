@@ -162,7 +162,12 @@ function liveGateway(api){
 
   return {
     mode:'live', methods:['upi', 'card'], device, upiApps:() => upiApps(),
-    // replaces: this checkout's earlier unpaid order, which the server ends first (so it stops holding stock)
+    // the customer left the payment page: the server ends this unpaid checkout. keepalive, so it is still sent when the
+    // page is being closed. Never throws.
+    leave(ref){
+      try { fetch(`${api}/orders/${encodeURIComponent(ref)}/leave`, { method:'POST', credentials:'include', keepalive:true, headers:{ 'Content-Type':'application/json' }, body:'{}' }).catch(() => {}); } catch(_){}
+    },
+    // replaces: this checkout's earlier unpaid order, which the server ends first
     async createOrder({ lines, customer, replaces = null }){
       const o = await call('/orders', { items:lines, customer, ...(replaces ? { replaces } : {}) });
       // no Razorpay order (not set up, or it was down): the UPI tab shows TranzLife's own QR code
@@ -226,6 +231,7 @@ function demoGateway(){
   }
   return {
     mode:'demo', methods:['upi', 'card'], device, upiApps:() => upiApps(),
+    leave(ref){ const s = orders.get(ref); if (s?.status === 'awaiting_payment') orders.delete(ref); },
     async createOrder({ lines, customer }){
       await wait(400);
       const priced = priceOrder(lines), ref = orderRef(new Date(), crypto.getRandomValues(new Uint8Array(8)));

@@ -4,6 +4,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
+import { createMailer } from './lib/mailer.js';
 import { ConfigError, loadSettings } from './config.js';
 import { connectDb } from './db/index.js';
 import { migrate } from './db/migrate.js';
@@ -20,13 +21,15 @@ async function start() {
   await syncFirstOwner(db, { email: config.adminEmail, password: config.adminPassword });
   const razorpay = config.razorpay ? createRazorpay(config.razorpay) : null;
   const codes = chooseCodeSender({ config, db, log: console });
-  const app = createApp({ db, config, razorpay, codes });
+  const mailer = createMailer({ smtp: config.smtp, log: console });
+  const app = createApp({ db, config, razorpay, codes, mailer });
 
-  const server = app.listen(config.port, () => printSummary({ config, db, razorpay, codes }));
+  const server = app.listen(config.port, () => printSummary({ config, db, razorpay, codes, mailer }));
   server.on('error', async err => {
     console.error(err.code === 'EADDRINUSE'
       ? `Port ${config.port} is already in use. Stop the existing server before starting a new one.`
       : err);
+    mailer.close();
     await db.close().catch(() => {});
     process.exit(1);
   });
@@ -40,13 +43,13 @@ async function start() {
     finally { expiring = false; }
   }, 60e3);
   expireTimer.unref();
-  const stop = () => { clearInterval(expireTimer); server.close(async () => { await db.close(); process.exit(0); }); };
+  const stop = () => { clearInterval(expireTimer); server.close(async () => { mailer.close(); await db.close(); process.exit(0); }); };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }
 
 // one line per part, saying what is on and what to set to turn the rest on
-function printSummary({ config, db, razorpay, codes }) {
+function printSummary({ config, db, razorpay, codes, mailer }) {
   const say = line => console.log(`  ${line}`);
   const hasWeb = existsSync(fileURLToPath(new URL('../../frontend/dist/index.html', import.meta.url)));
   if (hasWeb) {
@@ -61,6 +64,8 @@ function printSummary({ config, db, razorpay, codes }) {
   else say('Customer login: off. Set the TWILIO_ settings in backend/.env (or OTP_TEST_MODE=true to try it out).');
   if (razorpay) say(`Payments: Razorpay ${razorpay.mode === 'live' ? 'LIVE (real money)' : 'test mode (no real money)'}${razorpay.webhooks ? '' : '. Set RAZORPAY_WEBHOOK_SECRET so payments confirm even when the customer closes the page'}`);
   else say('Payments: Razorpay off. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
+  if (mailer?.isReady) say(`Email (SMTP): ${mailer.from} via ${mailer.host}:${mailer.port}${mailer.notifyTo ? ` (team alerts -> ${mailer.notifyTo})` : ''}`);
+  else say('Email: off. Set SMTP_HOST, SMTP_USER, SMTP_PASS (and SMTP_FROM) in backend/.env for order and shipping emails.');
   say('Default card: 4111 1111 1111 1111, any future expiry, CVV 123 always pays (no money moves). Remove before going live.');
   if (config.merchant.upiId) say(`Fallback QR code pays ${config.merchant.upiId}; customers send the UTR, you confirm it on the admin page`);
   if (!config.merchant.upiId && !razorpay) say('NOT TAKING ORDERS: set the Razorpay keys and/or MERCHANT_UPI_ID.');

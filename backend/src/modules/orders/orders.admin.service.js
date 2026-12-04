@@ -2,6 +2,7 @@
 // on one: confirm or reject payment, pack, ship with a courier and tracking number, deliver, cancel, record a
 // refund, and notes. Each step goes into the order's history with the name of whoever took it.
 import { toCsv } from '../../lib/csv.js';
+import { orderConfirmedEmail, orderDeliveryEmail, orderRefundedEmail, orderUtrRejectedEmail } from '../../lib/email-templates.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { DELIVERY_STEPS, REF_PATTERN } from '../../lib/shared.js';
 import { shortText, takeStockForOrder } from '../products/stock.repo.js';
@@ -31,7 +32,15 @@ function checkFilters(query = {}){
   return { view, q:tidy(query.q, 80), from, to, page };
 }
 
-function createOrderAdminService({ db, payments, log = console }){
+function createOrderAdminService({ db, payments, mailer = null, log = console }){
+  // emails the customer about what staff just did (SMTP, lib/mailer.js). Sent after the change is saved; a failed
+  // email is logged and never undoes or fails the action.
+  async function mail(ref, build){
+    if (!mailer?.isReady) return;
+    try { await mailer.notify(build(await find(ref))); }
+    catch(err){ log.error(`[smtp] ${ref}: ${err.message}`); }
+  }
+
   async function find(ref){
     const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
     if (!order) throw notFound('We could not find that order.');
@@ -119,7 +128,7 @@ function createOrderAdminService({ db, payments, log = console }){
     const method = String(raw.method || 'upi').toLowerCase() === 'card' ? 'card' : 'upi';
     const reference = tidy(raw.reference ?? raw.utr ?? '', 80);
     log.info(`[orders] ${ref} marked paid as ${method.toUpperCase()} by ${admin.name} (₹${order.total}${reference ? `, ref ${reference}` : ''})`);
-    return change(ref, async t => {
+    const view = await change(ref, async t => {
       const taken = await takeStockForOrder(t, ref);
       if (!taken.ok) throw conflict('out_of_stock', `Not enough stock to fill this order: ${shortText(taken.short)}. Restock first, or cancel the order.`);
       await repo.markPaid(t, ref, { reviewed:true });
@@ -130,6 +139,8 @@ function createOrderAdminService({ db, payments, log = console }){
         by:admin.name
       }, admin.id);
     });
+    await mail(ref, o => orderConfirmedEmail({ order:o, siteUrl:mailer.siteUrl }));
+    return view;
   }
 
   async function rejectPayment(ref, reasonInput, admin){
@@ -137,10 +148,12 @@ function createOrderAdminService({ db, payments, log = console }){
     if (order.status !== 'verifying') throw conflict('state', 'Only orders waiting for a check can be rejected.');
     const reason = tidy(reasonInput, 200) || 'We could not confirm this payment.';
     log.info(`[orders] ${ref} payment rejected by ${admin.name}: ${reason}`);
-    return change(ref, async t => {
+    const view = await change(ref, async t => {
       await repo.markRejected(t, ref, reason);
       await repo.addEvent(t, ref, 'utr_rejected', { utr:order.utr, reason, by:admin.name }, admin.id);
     });
+    await mail(ref, o => orderUtrRejectedEmail({ order:o, reason, siteUrl:mailer.siteUrl }));
+    return view;
   }
 
   // ---------- delivery ----------
@@ -152,10 +165,12 @@ function createOrderAdminService({ db, payments, log = console }){
     if (order.deliveryStep === step) return adminView(order);
     if (DELIVERY_STEPS.indexOf(step) < DELIVERY_STEPS.indexOf(order.deliveryStep)) throw conflict('state', 'This order is already further along.');
     log.info(`[orders] ${ref}: ${step.replace(/_/g, ' ')} (${admin.name})`);
-    return change(ref, async t => {
+    const view = await change(ref, async t => {
       await repo.saveDeliveryStep(t, ref, step);
       await repo.addEvent(t, ref, step, { by:admin.name }, admin.id);
     });
+    await mail(ref, o => orderDeliveryEmail({ order:o, step, siteUrl:mailer.siteUrl }));
+    return view;
   }
 
   // ships a paid order with the courier and its tracking number (the customer sees both in My Orders). Can be sent
@@ -169,17 +184,20 @@ function createOrderAdminService({ db, payments, log = console }){
     if (courier.length < 2) throw badRequest('Enter the courier (for example Delhivery or India Post).');
     if (!TRACKING.test(trackingNo)) throw badRequest('Enter the tracking number (AWB) from the courier slip.');
     log.info(`[orders] ${ref}: shipped with ${courier}, ${trackingNo} (${admin.name})`);
-    return change(ref, async t => {
+    const firstShipment = order.deliveryStep !== 'shipped';
+    const view = await change(ref, async t => {
       await repo.saveShipment(t, ref, { courier, trackingNo });
       await repo.addEvent(t, ref, 'shipped', { courier, trackingNo, by:admin.name }, admin.id);
     });
+    if (firstShipment) await mail(ref, o => orderDeliveryEmail({ order:o, step:'shipped', courier, trackingNo, siteUrl:mailer.siteUrl }));
+    return view;
   }
 
   // ---------- cancelling and refunds ----------
   // cancels an order that has not shipped. A paid one gets its units back into stock and is marked for a refund.
   async function cancel(ref, reasonInput, admin){
     return adminView(await cancelOrder(db, {
-      ref, reasonInput, defaultReason:'Cancelled by TranzLife.', by:admin, log
+      ref, reasonInput, defaultReason:'Cancelled by TranzLife.', by:admin, mailer, log
     }));
   }
 
@@ -190,10 +208,12 @@ function createOrderAdminService({ db, payments, log = console }){
     if (order.refundedAt) return adminView(order);
     const note = tidy(noteInput, 200);
     log.info(`[orders] ${ref}: refund of ₹${order.total} recorded by ${admin.name}${note ? ` (${note})` : ''}`);
-    return change(ref, async t => {
+    const view = await change(ref, async t => {
       await repo.markRefunded(t, ref, note);
       await repo.addEvent(t, ref, 'refunded', { note, amount:order.total, by:admin.name }, admin.id);
     });
+    await mail(ref, o => orderRefundedEmail({ order:o, note, siteUrl:mailer.siteUrl }));
+    return view;
   }
 
   // a note for the team (customers never see it)

@@ -49,6 +49,10 @@ function cardBrand(num){
   return b ? b[0] : null;
 }
 
+// how many digits a card number has: Amex 15, Diners 14, every other card the shop takes (Visa, Mastercard, RuPay) 16
+const CARD_LENGTH = { amex:15, diners:14 };
+const cardLength = num => CARD_LENGTH[cardBrand(num)] || 16;
+
 // Luhn checksum, which every real card number passes
 function luhn(num){
   const d = digits(num);
@@ -62,9 +66,9 @@ function luhn(num){
   return sum % 10 === 0;
 }
 
-// groups of four (Amex: 4-6-5) as the shopper types
+// groups of four (Amex: 4-6-5) as the shopper types; extra digits beyond the card's length are dropped
 function formatCardNumber(num){
-  const d = digits(num).slice(0, 19);
+  const d = digits(num).slice(0, cardLength(num));
   if (cardBrand(d) === 'amex') return [d.slice(0, 4), d.slice(4, 10), d.slice(10, 15)].filter(Boolean).join(' ');
   return d.replace(/(\d{4})(?=\d)/g, '$1 ');
 }
@@ -115,4 +119,4 @@ function upiUri({ vpa, name, amount, note }){
   return `upi://pay?${parts.join('&')}`;
 }
 
-export { normalisePhone, validEmail, validPincode, checkCustomer, cardBrand, luhn, formatCardNumber, formatExpiry, parseExpiry, validCvv, validUpiId, normaliseUtr, upiUri, DEFAULT_CARD, isDefaultCard };
+export { normalisePhone, validEmail, validPincode, checkCustomer, cardBrand, cardLength, luhn, formatCardNumber, formatExpiry, parseExpiry, validCvv, validUpiId, normaliseUtr, upiUri, DEFAULT_CARD, isDefaultCard };

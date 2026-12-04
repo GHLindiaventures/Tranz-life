@@ -39,6 +39,12 @@ function ordersRoutes({ orders, returns, support }){
     res.json(await orders.confirmRazorpay(req.params.ref, req.body));
   });
 
+  // the customer left the payment page (Back, closed the checkout, left the site): their unpaid checkout ends now
+  r.post('/orders/:ref/leave', requireCustomer, async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.leaveCheckout(req.customer.id, req.params.ref));
+  });
+
   // { number, cvv } of the default card -> status "paid"
   r.post('/orders/:ref/test-card', async (req, res) => {
     limitPay(req.ip);
