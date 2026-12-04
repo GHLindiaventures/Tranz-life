@@ -19,6 +19,7 @@ import * as orders from './orders.js';
 import * as payments from './payments.js';
 import * as products from './products.js';
 import * as returns from './returns.js';
+import * as reviews from './reviews.js';
 import * as support from './support.js';
 import * as system from './system.js';
 import * as team from './team.js';
@@ -35,6 +36,7 @@ const I = {
   inventory:'M3 3h18v4H3zM5 7v14h14V7M10 11h4',
   licence:'M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5zM9 12l2 2 4-4',
   analytics:'M3 3v18h18M7 15l4-4 3 3 5-6',
+  reviews:'M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z',
   customers:'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
   enquiries:'M4 4h16v12H5.2L4 17.2zM8 9h8M8 12h5',
   team:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1',
@@ -47,7 +49,7 @@ const NAV = [
   [null, [['#/dashboard', 'Dashboard', I.home]]],
   ['Sell', [['#/orders', 'Orders', I.orders, { count:'orders' }], ['#/returns', 'Returns', I.returns, { count:'returns' }], ['#/support', 'Support', I.support, { count:'support' }], ['#/payments', 'Payments', I.payments]]],
   ['Catalogue', [['#/products', 'Products', I.products], ['#/inventory', 'Inventory', I.inventory], ['#/compliance', 'Licences & certificates', I.licence, { count:'licences' }]]],
-  ['Insights', [['#/analytics', 'Sales analytics', I.analytics]]],
+  ['Insights', [['#/analytics', 'Sales analytics', I.analytics], ['#/reviews', 'Reviews', I.reviews]]],
   ['People', [['#/customers', 'Customers', I.customers], ['#/enquiries', 'Enquiries', I.enquiries, { count:'enquiries' }], ['#/team', 'Team', I.team, { owner:true }]]],
   ['Settings', [['#/system', 'System health', I.health], ['#/activity', 'Activity log', I.activity], ['#/account', 'My account', I.account]]]
 ];
@@ -71,6 +73,7 @@ const ROUTES = [
   [/^#\/inventory$/, (page, ctx) => inventory.render(page, ctx), 'Inventory'],
   [/^#\/compliance$/, (page, ctx) => compliance.render(page, ctx), 'Licences & certificates'],
   [/^#\/analytics$/, (page, ctx) => analytics.render(page, ctx), 'Sales analytics'],
+  [/^#\/reviews$/, (page, ctx) => reviews.render(page, ctx), 'Reviews'],
   [/^#\/enquiries$/, (page, ctx) => enquiries.render(page, ctx), 'Enquiries'],
   [/^#\/team$/, (page, ctx) => team.renderTeam(page, ctx), 'Team'],
   [/^#\/system$/, (page, ctx) => system.render(page, ctx), 'System health'],
@@ -122,11 +125,12 @@ function setCount(name, n, title) {
   document.querySelectorAll(`[data-count="${name}"]`).forEach(el => { el.hidden = !n; el.textContent = n; if (title) el.title = title; });
 }
 
-// orders needing someone: UTRs to check and paid orders to pack
+// orders needing someone: paid orders waiting to be packed
 function refreshCounts(counts) {
   if (!counts) { pulse(); return; }
-  const todo = (counts.verifying || 0) + (counts.to_pack || 0);
-  setCount('orders', todo, `${counts.verifying || 0} to verify, ${counts.to_pack || 0} to pack`);
+  const verify = counts.verifying || 0, pack = counts.to_pack || 0;
+  const todo = verify + pack;
+  setCount('orders', todo, verify ? `${verify} pending review, ${pack} to pack` : `${pack} to pack`);
   $('tabCount').hidden = !todo; $('tabCount').textContent = todo;
 }
 

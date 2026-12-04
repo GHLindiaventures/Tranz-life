@@ -1,17 +1,15 @@
 // Orders on the admin panel: finding them (tabs, search, dates, pages), one order in full, and every step staff take
-// on one: confirm or reject a UTR payment, pack, ship with a courier and tracking number, deliver, cancel, record a
+// on one: confirm or reject payment, pack, ship with a courier and tracking number, deliver, cancel, record a
 // refund, and notes. Each step goes into the order's history with the name of whoever took it.
 import { toCsv } from '../../lib/csv.js';
+import { orderConfirmedEmail, orderDeliveryEmail, orderRefundedEmail, orderUtrRejectedEmail } from '../../lib/email-templates.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
-import {
-  orderConfirmedEmail, orderDeliveryEmail, orderRefundedEmail, orderUtrRejectedEmail
-} from '../../lib/email-templates.js';
-import { DELIVERY_STEPS, normaliseUtr, REF_PATTERN } from '../../lib/shared.js';
-import { takeStockForOrder } from '../products/stock.repo.js';
+import { DELIVERY_STEPS, REF_PATTERN } from '../../lib/shared.js';
+import { shortText, takeStockForOrder } from '../products/stock.repo.js';
 import { istText } from '../reports/periods.js';
 import { cancelOrder } from './cancel-order.js';
 import * as repo from './orders.repo.js';
-import { adminView } from './orders.views.js';
+import { adminView, customerPayment } from './orders.views.js';
 
 const PAGE_SIZE = 50;
 const EXPORT_LIMIT = 5000;
@@ -21,7 +19,7 @@ const TRACKING = /^[A-Z0-9-]{4,40}$/;
 const NOT_SHIPPED = [null, 'packed'];
 const tidy = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 
-const STATUS_TEXT = { awaiting_payment:'Awaiting payment', verifying:'Verifying UTR', paid:'Paid', rejected:'UTR rejected', cancelled:'Cancelled' };
+const STATUS_TEXT = { awaiting_payment:'Awaiting payment', verifying:'Verifying payment', paid:'Paid', rejected:'Payment rejected', cancelled:'Cancelled' };
 const STEP_TEXT = { packed:'Packed', shipped:'Shipped', out_for_delivery:'Out for delivery', delivered:'Delivered' };
 
 // the list's filters from the address bar: ?status=to_pack&q=asha&from=2026-11-01&to=2026-11-30&page=2
@@ -35,6 +33,14 @@ function checkFilters(query = {}){
 }
 
 function createOrderAdminService({ db, payments, mailer = null, log = console }){
+  // emails the customer about what staff just did (SMTP, lib/mailer.js). Sent after the change is saved; a failed
+  // email is logged and never undoes or fails the action.
+  async function mail(ref, build){
+    if (!mailer?.isReady) return;
+    try { await mailer.notify(build(await find(ref))); }
+    catch(err){ log.error(`[smtp] ${ref}: ${err.message}`); }
+  }
+
   async function find(ref){
     const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
     if (!order) throw notFound('We could not find that order.');
@@ -96,8 +102,14 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
       { title:'Total (₹)', value:o => o.total },
       { title:'Payment', value:o => STATUS_TEXT[o.status] },
       { title:'Paid (India time)', value:o => istText(o.paidAt) },
-      { title:'Paid by', value:o => o.payments[0] ? `${o.payments[0].method} (Razorpay)` : (o.utr ? 'UPI (own QR)' : '') },
-      { title:'UTR / payment ID', value:o => o.utr || o.payments[0]?.id || '' },
+      { title:'Paid by', value:o => {
+        const pay = customerPayment(o);
+        return pay.method === 'card' ? 'Card' : pay.method ? 'UPI' : '';
+      } },
+      { title:'Payment reference', value:o => {
+        const pay = customerPayment(o);
+        return pay.paymentId || pay.reference || o.utr || '';
+      } },
       { title:'Delivery', value:o => STEP_TEXT[o.deliveryStep] || '' },
       { title:'Courier', value:o => o.courier || '' },
       { title:'Tracking number', value:o => o.trackingNo || '' },
@@ -107,35 +119,40 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
   }
 
   // ---------- payments ----------
-  // the admin found the payment in the bank statement. utrInput is needed when the customer never sent one.
-  async function confirmPayment(ref, utrInput, admin){
+  // Manually marks an order as paid via one of the two payment types ('upi' | 'card') with an optional reference.
+  async function confirmPayment(ref, input, admin){
     const order = await find(ref);
     if (order.status === 'paid') return adminView(order);
     if (order.status === 'cancelled') throw conflict('state', 'This order is cancelled.');
-    const utr = utrInput ? normaliseUtr(utrInput) : order.utr;
-    if (utrInput && !utr) throw badRequest('A UTR has 12 digits.');
-    if (!utr) throw badRequest('Enter the UTR you found in your bank app for this payment.');
-    if (await repo.utrInUse(db, utr, ref)) throw conflict('utr_used', `UTR ${utr} is already on another order.`);
-    log.info(`[orders] ${ref} confirmed as paid by ${admin.name} (UTR ${utr}, ₹${order.total})`);
+    const raw = typeof input === 'string' ? { reference:input } : (input || {});
+    const method = String(raw.method || 'upi').toLowerCase() === 'card' ? 'card' : 'upi';
+    const reference = tidy(raw.reference ?? raw.utr ?? '', 80);
+    log.info(`[orders] ${ref} marked paid as ${method.toUpperCase()} by ${admin.name} (₹${order.total}${reference ? `, ref ${reference}` : ''})`);
     const view = await change(ref, async t => {
-      await repo.markPaid(t, ref, { utr, reviewed:true });
-      await takeStockForOrder(t, ref);
-      await repo.addEvent(t, ref, 'utr_confirmed', { utr, by:admin.name }, admin.id);
+      const taken = await takeStockForOrder(t, ref);
+      if (!taken.ok) throw conflict('out_of_stock', `Not enough stock to fill this order: ${shortText(taken.short)}. Restock first, or cancel the order.`);
+      await repo.markPaid(t, ref, { reviewed:true });
+      await repo.addEvent(t, ref, 'paid', {
+        via:'manual',
+        method,
+        ...(reference ? { reference } : {}),
+        by:admin.name
+      }, admin.id);
     });
-    if (mailer?.isReady) await mailer.notify(orderConfirmedEmail({ order:await find(ref), siteUrl:mailer.siteUrl }));
+    await mail(ref, o => orderConfirmedEmail({ order:o, siteUrl:mailer.siteUrl }));
     return view;
   }
 
   async function rejectPayment(ref, reasonInput, admin){
     const order = await find(ref);
     if (order.status !== 'verifying') throw conflict('state', 'Only orders waiting for a check can be rejected.');
-    const reason = tidy(reasonInput, 200) || 'We could not find this payment in our bank account.';
-    log.info(`[orders] ${ref} rejected by ${admin.name} (UTR ${order.utr}): ${reason}`);
+    const reason = tidy(reasonInput, 200) || 'We could not confirm this payment.';
+    log.info(`[orders] ${ref} payment rejected by ${admin.name}: ${reason}`);
     const view = await change(ref, async t => {
       await repo.markRejected(t, ref, reason);
       await repo.addEvent(t, ref, 'utr_rejected', { utr:order.utr, reason, by:admin.name }, admin.id);
     });
-    if (mailer?.isReady) await mailer.notify(orderUtrRejectedEmail({ order:await find(ref), reason, siteUrl:mailer.siteUrl }));
+    await mail(ref, o => orderUtrRejectedEmail({ order:o, reason, siteUrl:mailer.siteUrl }));
     return view;
   }
 
@@ -152,7 +169,7 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
       await repo.saveDeliveryStep(t, ref, step);
       await repo.addEvent(t, ref, step, { by:admin.name }, admin.id);
     });
-    if (mailer?.isReady) await mailer.notify(orderDeliveryEmail({ order:await find(ref), step, siteUrl:mailer.siteUrl }));
+    await mail(ref, o => orderDeliveryEmail({ order:o, step, siteUrl:mailer.siteUrl }));
     return view;
   }
 
@@ -167,11 +184,12 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
     if (courier.length < 2) throw badRequest('Enter the courier (for example Delhivery or India Post).');
     if (!TRACKING.test(trackingNo)) throw badRequest('Enter the tracking number (AWB) from the courier slip.');
     log.info(`[orders] ${ref}: shipped with ${courier}, ${trackingNo} (${admin.name})`);
+    const firstShipment = order.deliveryStep !== 'shipped';
     const view = await change(ref, async t => {
       await repo.saveShipment(t, ref, { courier, trackingNo });
       await repo.addEvent(t, ref, 'shipped', { courier, trackingNo, by:admin.name }, admin.id);
     });
-    if (mailer?.isReady) await mailer.notify(orderDeliveryEmail({ order:await find(ref), step:'shipped', courier, trackingNo, siteUrl:mailer.siteUrl }));
+    if (firstShipment) await mail(ref, o => orderDeliveryEmail({ order:o, step:'shipped', courier, trackingNo, siteUrl:mailer.siteUrl }));
     return view;
   }
 
@@ -194,7 +212,7 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
       await repo.markRefunded(t, ref, note);
       await repo.addEvent(t, ref, 'refunded', { note, amount:order.total, by:admin.name }, admin.id);
     });
-    if (mailer?.isReady) await mailer.notify(orderRefundedEmail({ order:await find(ref), note, siteUrl:mailer.siteUrl }));
+    await mail(ref, o => orderRefundedEmail({ order:o, note, siteUrl:mailer.siteUrl }));
     return view;
   }
 

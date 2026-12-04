@@ -7,13 +7,13 @@ import {
   problem, rangePicker, rangeQuery, readRange, shortName, toast
 } from './lib.js';
 
-const METHOD = { upi:'UPI (Razorpay)', card:'Card', netbanking:'Net banking', wallet:'Wallet', upi_qr:'UPI QR + UTR' };
+const METHOD = { upi:'UPI', card:'Card' };
 const UNIT = { hour:'hour', day:'day', month:'month' };
 
 function kpis(a, range){
   const c = a.current, p = a.previous;
   return h('div', { class:'kpis six' },
-    kpi({ label:'Net revenue', value:compactInr(c.netRevenue), title:inr(c.netRevenue), change:delta(c.netRevenue, p.netRevenue), foot:`${inr(c.revenue)} sales − ${inr(c.refunds)} refunds` }),
+    kpi({ label:'Net revenue', value:compactInr(c.netRevenue), title:inr(c.netRevenue), change:delta(c.netRevenue, p.netRevenue), foot:`${inr(c.revenue)} sales − ${inr(c.returnRefunds || 0)} return refunds` }),
     kpi({ label:'Paid orders', value:num(c.orders), change:delta(c.orders, p.orders), foot:`from ${plural(c.buyers, 'buyer')}` }),
     kpi({ label:'Average order', value:compactInr(c.aov), title:inr(c.aov), change:delta(c.aov, p.aov), foot:`was ${compactInr(p.aov)}` }),
     kpi({ label:'Repeat buyers', value:pct(c.repeatRate), change:delta(c.repeatRate, p.repeatRate, { points:true }), foot:'have bought more than once' }),
@@ -83,8 +83,11 @@ export async function render(view, { admin }){
           barRows(a.states.map(s => ({ key:s.name, label:s.name, value:s.revenue, text:`${compactInr(s.revenue)} · ${num(s.orders)}` })))),
         h('section', { class:'card' }, h('h2', {}, 'Top cities'), h('p', { class:'muted' }, 'By revenue'),
           barRows(a.cities.map(s => ({ key:s.name, label:s.name, value:s.revenue, text:`${compactInr(s.revenue)} · ${num(s.orders)}` })))),
-        h('section', { class:'card' }, h('h2', {}, 'How customers paid'), h('p', { class:'muted' }, 'Paid orders'),
-          barRows(a.payments.map(m => ({ key:m.method, label:METHOD[m.method] || m.method, value:m.orders, text:`${num(m.orders)} · ${compactInr(m.revenue)}` }))))),
+        h('section', { class:'card' }, h('h2', {}, 'How customers paid'), h('p', { class:'muted' }, 'Paid orders (UPI & Card)'),
+          barRows(a.payments.length ? ['upi', 'card'].map(k => {
+            const m = a.payments.find(x => x.method === k);
+            return { key:k, label:METHOD[k], value:m?.orders || 0, text:`${num(m?.orders || 0)} · ${compactInr(m?.revenue || 0)}` };
+          }) : [], 'No paid orders in this period.'))),
       h('section', { class:'card section' },
         h('div', { class:'card-head' }, h('div', {}, h('h2', {}, 'Top customers'), h('p', { class:'muted' }, 'By spend in this period'))),
         a.topCustomers.length ? h('ol', { class:'rows ranked' }, a.topCustomers.map(c => h('li', {},

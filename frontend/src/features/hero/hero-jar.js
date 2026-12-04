@@ -45,10 +45,11 @@ function initHeroJar(){
   // ---- the flight layer: a fixed layer over the page that carries the tub while it travels ----
   const hf = state.heroFlight = { active:false, landed:false };
   let layer = null, shadow = null, path = null, cur = 0, last = performance.now();
-  // the route is planned around the desktop layout, so phones and tablets in portrait keep the tub in the hero. This is
-  // the opposite of styles/responsive.css's stacked layout: (max-width:980px), (orientation:portrait) and (max-width:1366px)
+  // wide: the desktop layout (the tub stands in the arc). Otherwise styles/responsive.css's stacked layout:
+  // (max-width:980px), (orientation:portrait) and (max-width:1366px). The flight runs on both; plan() picks the route
+  // for the layout (on phones it travels down the middle, at a size that fits the narrow screen).
   const wide = matchMedia('(min-width: 981px) and (orientation: landscape), (min-width: 1367px)');
-  const canFly = () => !reduce && !!arc && !!seq && wide.matches;
+  const canFly = () => !reduce && !!arc && !!seq;
   function setFlight(on){
     if (on === hf.active) return;
     hf.active = on; hf.landed = false;
@@ -72,43 +73,51 @@ function initHeroJar(){
   let slotA = null, slotB = null, itemB = null, stops = [];
   function plan(W, Hv){
     const ar = (img.naturalWidth || 814) / (img.naturalHeight || 1200);
-    const hEnd = Math.min(Hv * .5, W * .27 / ar), kEnd = hEnd / G.h;
+    const mobile = W < 760 || W / Hv < .9;   // the same test as features/product-story's stacked lineup
+    // A ends exactly on the story's first tub: on phones it stands centred, higher up, fitted to a box W*.8 x min(H*.34, W*.66)
+    const hEnd = mobile ? Math.min(Math.min(Hv * .34, W * .66), W * .8 / ar) : Math.min(Hv * .5, W * .27 / ar), kEnd = hEnd / G.h;
+    const xEnd = mobile ? W * .5 : W * .575;
     const sr = seq.getBoundingClientRect(), B = sr.top + scrollY;
-    const sHand = Math.max(B - Hv * .45, Hv * 1.5), yHand = B + Hv * .52 - sHand;
+    const sHand = Math.max(B - Hv * .45, Hv * 1.5), yHand = B + Hv * (mobile ? .33 : .52) - sHand;
+    // in flight on a phone the tub is kept to about 42% of the screen width, so it never fills the narrow screen
+    const fk = mobile ? Math.min(1, (W * .42 / ar) / (Hv * .34)) : 1;
     slotA = $('#insider .in-card:nth-child(2)');
-    let sDock = 0;
-    if (slotA){ const r = slotA.getBoundingClientRect(); sDock = r.top + r.height / 2 + scrollY - Hv * .47; }
+    let sDock = 0, dockX = W * .3;
+    if (slotA){ const r = slotA.getBoundingClientRect(); sDock = r.top + r.height / 2 + scrollY - Hv * .47; if (mobile) dockX = r.left + r.width / 2; }
     let ss, xs, ys, ks; stops = [];
     if (slotA && sDock > Hv * 1.7 && sDock + Hv * .3 < sHand - Hv * .1){
       // straight down the page centre, through the headline, then slide across to fill the Lung Booster card
       ss = [0, Hv * .4, sDock - Hv * .7, sDock - Hv * .25, sDock, sDock + Hv * .3, sHand];
-      xs = [G.cx, W * .5, W * .5, W * .5, W * .3, W * .3, W * .575];
+      xs = [G.cx, W * .5, W * .5, W * .5, dockX, dockX, xEnd];
       ys = [G.y - G.lift, Hv * .32, Hv * .5, Hv * .5, Hv * .5, Hv * .72, yHand];
-      ks = [1, Hv * .34 / G.h, Hv * .32 / G.h, Hv * .3 / G.h, Hv * .32 / G.h, Hv * .34 / G.h, kEnd];
+      ks = [1, fk * Hv * .34 / G.h, fk * Hv * .32 / G.h, fk * Hv * .3 / G.h, fk * Hv * .32 / G.h, fk * Hv * .34 / G.h, kEnd];
       stops = [];
-    } else {   // no card to dock on: just weave to the story
+    } else {   // no card to dock on: just weave to the story (a gentler weave on a narrow screen)
       ss = [0, sHand * .2, sHand * .4, sHand * .6, sHand * .8, sHand];
-      xs = [G.cx, G.cx, W * .22, W * .12, W * .3, W * .575];
+      xs = mobile ? [G.cx, G.cx, W * .4, W * .32, W * .42, xEnd] : [G.cx, G.cx, W * .22, W * .12, W * .3, xEnd];
       ys = [G.y - G.lift, Hv * .33, Hv * .5, Hv * .55, Hv * .6, yHand];
-      ks = [1, Hv * .34 / G.h, Hv * .3 / G.h, Hv * .3 / G.h, Hv * .35 / G.h, kEnd];
+      ks = [1, fk * Hv * .34 / G.h, fk * Hv * .3 / G.h, fk * Hv * .3 / G.h, fk * Hv * .35 / G.h, kEnd];
       slotA = null;
     }
     const A = { x:curve(ss, xs), y:curve(ss, ys), s:curve(ss, ks) };
     // B: where the story's lineup puts its active product, and the benefits photo slot
     const sLift = sr.bottom + scrollY - Hv;
     const activeIdx = state.benefitIdx || 0;
-    const mobile = W < 760 || W / Hv < .9;   // the same test as features/product-story's lineup
-    const gap = Math.min(W * (mobile ? .19 : .16), mobile ? 120 : 270);
-    const col = mobile ? (activeIdx < 3 ? activeIdx - 1 : (activeIdx - 3) - .5) : activeIdx - 2;
+    // the story's lineup: one row on wide screens; on phones two rows, the first the longer (product-story.js)
+    const NP = PRODUCTS.length, perRow = Math.ceil(NP / 2);
+    const gap = Math.min(W * (mobile ? .19 : .8 / NP), mobile ? 120 : 1350 / NP);
+    const row = mobile && activeIdx >= perRow ? 1 : 0, inRow = mobile ? (row ? NP - perRow : perRow) : NP;
+    const col = (row ? activeIdx - perRow : activeIdx) - (inRow - 1) / 2;
     const x2 = W * .5 + col * (mobile ? W * .3 : gap);
-    const y2 = Hv * .67, k2 = Math.min(Hv * .31, (mobile ? W * .28 : gap * .92) / ar) / G.h;
+    const y2 = mobile ? Hv * (.5 + row * .24) : Hv * .67;
+    const k2 = Math.min(mobile ? Hv * .17 : Hv * .31, (mobile ? W * .28 : gap * .92) / ar) / G.h;
     itemB = $('#benStage .bi.on') || $('#benStage .bi:first-child');
     slotB = itemB && $('.bi-img', itemB);
     let Bp = null, sDockB = 0;
     if (slotB){
       const r = slotB.getBoundingClientRect(); sDockB = r.top + r.height / 2 + scrollY - Hv * .55;
       if (sDockB > sLift + Hv * .6){
-        const cx = r.left + r.width / 2, kDock = Math.max(r.width, r.height) * .86 / G.h, d = sDockB - sLift;
+        const cx = r.left + r.width / 2, kDock = r.height * .86 / G.h, d = sDockB - sLift;
         const bs = [sLift, sLift + d * .45, sDockB - Hv * .3, sDockB];
         const mx1 = lerp(x2, cx, 0.35), mx2 = lerp(x2, cx, 0.7);
         Bp = { x:curve(bs, [x2, mx1, mx2, cx]), y:curve(bs, [y2, Hv * .5, Hv * .68, Hv * .55]), s:curve(bs, [k2, Hv * .26 / G.h, Hv * .28 / G.h, kDock]) };
@@ -155,7 +164,8 @@ function initHeroJar(){
   function onSlot(el, inset){
     const r = el.getBoundingClientRect();
     const m = new DOMMatrix(getComputedStyle(el).transform), th = Math.atan2(m.b, m.a);
-    const boxH = inset ? (el.offsetHeight - inset) * Math.hypot(m.a, m.b) : Math.max(r.width, r.height), off = boxH * .0104;
+    // sized by the slot's height: the photo is fitted inside it (the desktop slot is tall, the phone one wide)
+    const boxH = inset ? (el.offsetHeight - inset) * Math.hypot(m.a, m.b) : r.height, off = boxH * .0104;
     const cy = r.top + r.height / 2;
     return { cy, x:r.left + r.width / 2 - Math.sin(th) * off, y:cy + Math.cos(th) * off, k:boxH * .86 / G.h, rot:th * 180 / Math.PI };
   }

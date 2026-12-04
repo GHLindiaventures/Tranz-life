@@ -1,18 +1,29 @@
 // Orders: the list (tabs, search, dates, pages, export) and one order in full, with the next step to take on it.
 import {
-  ago, api, badge, confirmDialog, copyButton, date, dateTime, deliveryBadge, download, empty, fill, formDialog, h, inr,
-  loading, num, pageHead, pager, PAYMENT, paymentBadge, plural, problem, STEP, table, toast, utrText
+  ago, api, badge, copyButton, date, dateTime, deliveryBadge, download, empty, fill, formDialog, h, inr,
+  loading, num, pageHead, pager, PAYMENT, paymentBadge, plural, problem, STEP, table, toast
 } from './lib.js';
 import { returnActions } from './returns.js';
 import { supportActions, supportStatusBadge } from './support.js';
 
 const TABS = [
-  ['all', 'All'], ['verifying', 'Verify UTR'], ['awaiting_payment', 'Awaiting payment'], ['to_pack', 'To pack'],
-  ['to_ship', 'To ship'], ['shipped', 'Shipped'], ['delivered', 'Delivered'], ['rejected', 'UTR rejected'],
+  ['all', 'All'], ['to_pack', 'To pack'],
+  ['to_ship', 'To ship'], ['shipped', 'Shipped'], ['delivered', 'Delivered'],
   ['cancelled', 'Cancelled'], ['refund_due', 'Refund due']
 ];
+const LEGACY_TABS = [['verifying', 'Pending review'], ['rejected', 'Payment rejected']];
+const BRAND = { visa:'Visa', mastercard:'Mastercard', rupay:'RuPay', amex:'Amex', maestro:'Maestro', diners:'Diners Club' };
 const COURIERS = ['Delhivery', 'Blue Dart', 'DTDC', 'India Post', 'Ekart', 'Xpressbees', 'Shadowfax', 'Ecom Express'];
 const NEW_FOR_MS = 2 * 3600e3; // an order placed in the last two hours shows a "New" badge
+
+function payTypeLabel(p){
+  if (!p) return '';
+  if (p.method === 'card'){
+    const card = [BRAND[p.brand] || p.brand, p.last4 ? `•••• ${p.last4}` : ''].filter(Boolean).join(' ');
+    return card ? `Card · ${card}` : 'Card';
+  }
+  return 'UPI';
+}
 
 // ---------- the list ----------
 function query(state){
@@ -35,21 +46,27 @@ const COLUMNS = [
   { title:'Customer', cell:o => [o.customer.name, h('span', { class:'sub' }, `+91 ${o.customer.phone}`)] },
   { title:'Items', class:'hide-narrow right', cell:o => num(o.items.reduce((n, i) => n + i.qty, 0)) },
   { title:'Total', class:'right num', cell:o => inr(o.total) },
-  { title:'Payment', cell:paymentBadge },
-  { title:'Delivery', cell:o => deliveryBadge(o) || h('span', { class:'faint' }, '—') }
+  { title:'Payment', cell:o => [paymentBadge(o), o.payment?.method ? h('span', { class:'sub' }, o.payment.method === 'card' ? 'Card' : 'UPI') : null] },
+  { title:'Delivery', class:'', cell:o => deliveryBadge(o) || h('span', { class:'faint' }, '—') }
 ];
 
 export async function renderList(view, { params, admin, go, refreshCounts }){
   const state = { status:params.get('status') || 'all', q:params.get('q') || '', from:params.get('from') || '', to:params.get('to') || '', page:Number(params.get('page')) || 1 };
   const tabs = h('nav', { class:'tabs', 'aria-label':'Order status' });
   const results = h('div', {}, loading());
+  let reqSeq = 0;
 
   async function load(){
+    const seq = ++reqSeq;
     history.replaceState(null, '', `#/orders${query(state) ? `?${query(state)}` : ''}`);
     let data;
-    try { data = await api(`/orders?${query(state)}`); } catch(err){ fill(results, problem(err)); return; }
-    fill(tabs, TABS.map(([key, label]) => h('a', {
-      href:`#/orders?${query({ ...state, status:key, page:1 })}`, 'aria-current':key === state.status ? 'page' : null
+    try { data = await api(`/orders?${query(state)}`); } catch(err){ if (seq === reqSeq) fill(results, problem(err)); return; }
+    if (seq !== reqSeq) return;
+    const visibleTabs = [...TABS, ...LEGACY_TABS.filter(([key]) => (data.counts[key] || 0) > 0 || state.status === key)];
+    fill(tabs, visibleTabs.map(([key, label]) => h('a', {
+      href:`#/orders?${query({ ...state, status:key, page:1 })}`,
+      'aria-current':key === state.status ? 'page' : null,
+      on:{ click:ev => { ev.preventDefault(); state.status = key; state.page = 1; load(); } }
     }, label, key === 'all' ? null : h('em', {}, num(data.counts[key] || 0)))));
     refreshCounts(data.counts);
     const filtered = state.q || state.from || state.to;
@@ -86,11 +103,11 @@ export async function renderList(view, { params, admin, go, refreshCounts }){
 
 // ---------- one order ----------
 const EVENT = {
-  placed:'Order placed', utr_submitted:'Customer sent a UTR', utr_confirmed:'Payment confirmed', utr_rejected:'UTR rejected',
-  paid:'Paid through Razorpay', paid_twice:'Paid a second time', paid_after_cancel:'Paid after it was cancelled',
+  placed:'Order placed', utr_submitted:'Payment proof submitted', utr_confirmed:'Payment confirmed', utr_rejected:'Payment rejected',
+  paid:'Payment confirmed', paid_twice:'Paid a second time', paid_after_cancel:'Paid after it was cancelled',
   packed:'Packed', shipped:'Shipped', out_for_delivery:'Out for delivery', delivered:'Delivered', cancelled:'Cancelled',
   refunded:'Refund recorded', return_requested:'Return / replacement requested', return_approved:'Return / replacement approved',
-  return_rejected:'Return / replacement rejected', replacement_shipped:'Replacement shipped',
+  return_rejected:'Return / replacement rejected', return_cancelled:'Return / replacement cancelled', replacement_shipped:'Replacement shipped',
   return_completed:'Return / replacement completed', return_refunded:'Return refund recorded',
   support_opened:'Support ticket opened', support_replied:'Support reply sent',
   support_resolved:'Support ticket resolved', support_reopened:'Support ticket reopened', note:'Note'
@@ -99,9 +116,17 @@ const EVENT = {
 function eventText(e){
   const d = e.detail || {};
   switch (e.type){
-    case 'utr_submitted': case 'utr_confirmed': return d.utr ? `UTR ${utrText(d.utr)}` : null;
-    case 'utr_rejected': return `UTR ${utrText(d.utr)}: ${d.reason}`;
-    case 'paid': return d.paymentId ? `Razorpay ${d.paymentId}` : null;
+    case 'utr_submitted': case 'utr_confirmed': return d.utr ? `Reference ${d.utr}` : null;
+    case 'utr_rejected': return d.reason || null;
+    case 'paid': {
+      const type = d.method === 'card' || d.via === 'test_card' ? 'Card' : 'UPI';
+      const ref = d.paymentId || d.reference || null;
+      return d.via === 'test_card'
+        ? [d.last4 ? `Test card •••• ${d.last4}` : 'Test card', ref].filter(Boolean).join(' · ')
+        : d.via === 'manual'
+          ? [type, ref || 'Manual confirmation'].filter(Boolean).join(' · ')
+          : [type, ref].filter(Boolean).join(' · ');
+    }
     case 'paid_twice': case 'paid_after_cancel': return `Razorpay ${d.paymentId}: refund it from the Razorpay dashboard`;
     case 'shipped': return d.trackingNo ? `${d.courier} · ${d.trackingNo}` : null;
     case 'cancelled': return d.reason + (d.refundDue ? ' (refund due)' : '');
@@ -109,6 +134,7 @@ function eventText(e){
     case 'return_requested': return `${d.reqRef} (${d.type}) · ${d.reasonLabel || d.reason}`;
     case 'return_approved': return [d.reqRef, d.note].filter(Boolean).join(' · ') || null;
     case 'return_rejected': return [d.reqRef, d.reason].filter(Boolean).join(' · ') || null;
+    case 'return_cancelled': return d.reqRef || null;
     case 'replacement_shipped': return `${d.reqRef}: ${d.courier} · ${d.trackingNo}`;
     case 'return_completed': return d.reqRef || null;
     case 'return_refunded': return [d.reqRef, d.amount ? inr(d.amount) : null, d.note].filter(Boolean).join(' · ') || null;
@@ -123,7 +149,7 @@ function whatsapp(o){
   const first = o.customer.name.split(' ')[0];
   const text = o.status === 'paid' && o.trackingNo ? `Hi ${first}, your TranzLife order ${o.ref} has shipped with ${o.courier}. Tracking number: ${o.trackingNo}.`
     : o.status === 'paid' ? `Hi ${first}, your TranzLife order ${o.ref} (${inr(o.total)}) is confirmed. Thank you!`
-    : o.status === 'rejected' ? `Hi ${first}, we could not find your payment for TranzLife order ${o.ref} (UTR ${o.utr}). Could you check the UTR in your UPI app?`
+    : o.status === 'rejected' ? `Hi ${first}, we could not confirm your payment for TranzLife order ${o.ref}. Please reach out if you need help.`
     : `Hi ${first}, this is TranzLife about your order ${o.ref} (${inr(o.total)}).`;
   return `https://wa.me/91${o.customer.phone}?text=${encodeURIComponent(text)}`;
 }
@@ -149,9 +175,12 @@ function nextStep(o, { admin, done }){
     submit:'Cancel order', danger:true, onSubmit:v => post('cancel', v)
   }), done, { tone:'danger' });
   const markPaid = (label, tone) => stepButton(label, () => formDialog({
-    title:'Mark as paid', text:`Enter the UTR of the ${inr(o.total)} payment you found in your bank or UPI app.`,
-    fields:[{ name:'utr', label:'UTR (12 digits)', value:o.utr || '', inputMode:'numeric', required:true }],
-    submit:'Mark paid', onSubmit:v => post('confirm', v)
+    title:'Mark order as paid', text:`Choose how the customer paid ${inr(o.total)} (UPI or Card).`,
+    fields:[
+      { name:'method', label:'Payment type', type:'select', value:o.payment?.method === 'card' ? 'card' : 'upi', options:[['upi', 'UPI'], ['card', 'Card']], required:true },
+      { name:'reference', label:'Payment reference (optional)', value:o.utr || '', placeholder:'e.g. pay_… or bank reference' }
+    ],
+    submit:'Mark as paid', onSubmit:v => post('confirm', v)
   }), done, { tone });
   const move = (step, tone = 'primary') => stepButton(`Mark ${STEP[step].toLowerCase()}`, () => post('delivery', { step }), done, { tone });
   const ship = (label, tone = 'primary') => stepButton(label, () => formDialog({
@@ -167,24 +196,30 @@ function nextStep(o, { admin, done }){
     h('h2', {}, 'Next step'), h('p', {}, text), buttons.length ? h('div', { class:'actions' }, buttons) : null);
 
   if (o.status === 'verifying') return card('wait',
-    `The customer sent UTR ${utrText(o.utr)} ${ago(o.utrSubmittedAt)}. Find this UTR and ${inr(o.total)} in your bank or UPI app before you confirm: a UTR typed by a customer is not proof of payment.`,
-    stepButton('Confirm payment', async () => await confirmDialog({ title:'Confirm this payment?', text:`You found UTR ${utrText(o.utr)} for ${inr(o.total)} in your bank or UPI app.`, confirm:'Confirm payment' }) && post('confirm', {}), done, { tone:'primary' }),
-    stepButton('Reject UTR', () => formDialog({
-      title:'Reject this UTR', text:'The customer sees the reason and can send a corrected UTR.',
-      fields:[{ name:'reason', label:'Reason', value:'We could not find this payment in our bank account.' }],
+    `Pending payment review (${inr(o.total)}${o.utr ? ` · ref ${o.utr}` : ''}).`,
+    markPaid('Confirm payment', 'primary'),
+    stepButton('Reject', () => formDialog({
+      title:'Reject this payment', text:'The customer sees the reason on the order.',
+      fields:[{ name:'reason', label:'Reason', value:'We could not confirm this payment.' }],
       submit:'Reject', danger:true, onSubmit:v => post('reject', v)
     }), done),
     cancel);
   if (o.status === 'awaiting_payment') return card('wait',
-    `Waiting for the customer to pay ${inr(o.total)}. Razorpay payments confirm by themselves. If you found the money in your bank without a UTR from the customer, mark it paid.`,
-    markPaid('Mark paid (enter UTR)', ''), cancel);
-  if (o.status === 'rejected') return card('bad', `You rejected UTR ${utrText(o.utr)}: “${o.rejectedReason}”. The customer can send a corrected one.`,
-    markPaid('Confirm anyway', ''), cancel);
+    `Waiting for payment of ${inr(o.total)} via UPI or Card. Online payments confirm automatically; if payment was received directly, mark it paid.`,
+    markPaid('Mark as paid', ''), cancel);
+  if (o.status === 'rejected') return card('bad', `Payment rejected${o.rejectedReason ? `: “${o.rejectedReason}”` : ''}.`,
+    markPaid('Mark as paid', ''), cancel);
   if (o.status === 'cancelled'){
     if (o.refund) return card('', `Cancelled ${dateTime(o.cancelledAt)}: “${o.cancelReason}”. Refunded ${dateTime(o.refund.at)}${o.refund.note ? ` (${o.refund.note})` : ''}.`);
     if (!o.refundDue) return card('', `Cancelled ${dateTime(o.cancelledAt)}: “${o.cancelReason}”.`);
-    const how = o.payment ? `Refund it in the Razorpay dashboard (Transactions → Payments → ${o.payment.id} → Refund).` : `Send it back from your bank or UPI app (the customer paid by UTR ${utrText(o.utr)}).`;
-    return card('bad', `Cancelled ${dateTime(o.cancelledAt)}: “${o.cancelReason}”. ${inr(o.total)} must go back to the customer. ${how} Then record the refund here.`,
+    const isTestCard = o.payment?.via === 'test_card' || String(o.payment?.id || '').startsWith('pay_TEST');
+    const isRazorpay = !isTestCard && o.payment?.id && o.payment?.via !== 'manual';
+    const how = isRazorpay
+      ? `Refund it in the Razorpay dashboard (Transactions → Payments → ${o.payment.id} → Refund).`
+      : isTestCard
+        ? 'Paid via test card mode (no real money moved). Record the refund below to clear it.'
+        : `Send ${inr(o.total)} back to the customer’s ${o.payment?.method === 'card' ? 'Card' : 'UPI'} / bank account, then record the refund below.`;
+    return card('bad', `Cancelled ${dateTime(o.cancelledAt)}: “${o.cancelReason}”. ${inr(o.total)} must go back to the customer. ${how}`,
       admin.role === 'owner' ? stepButton('Record refund', () => formDialog({
         title:'Record the refund', text:`${inr(o.total)} went back to ${o.customer.name}.`,
         fields:[{ name:'note', label:'Refund reference (optional)', placeholder:'e.g. rfnd_… or bank reference' }],
@@ -197,6 +232,13 @@ function nextStep(o, { admin, done }){
   if (o.deliveryStep === 'shipped') return card('', `Shipped${o.trackingNo ? ` with ${o.courier}, tracking number ${o.trackingNo}` : ''}.`,
     move('out_for_delivery'), move('delivered', ''), ship(o.trackingNo ? 'Edit tracking' : 'Add tracking', 'ghost'));
   if (o.deliveryStep === 'out_for_delivery') return card('', 'Out for delivery.', move('delivered'));
+  if (o.returnRefundDue > 0){
+    const dueReturns = (o.returns || []).filter(r => r.refundDue);
+    const refs = dueReturns.map(r => r.reqRef).join(', ');
+    return card('bad',
+      `Delivered ${dateTime(o.history.findLast(e => e.type === 'delivered')?.at)}. Approved return ${refs ? `(${refs}) ` : ''}requires a ${inr(o.returnRefundDue)} refund — record it in the Returns & replacements section below or on Returns.`,
+      h('a', { class:'btn primary', href:'#/returns?status=refund_due' }, 'Open Returns →'));
+  }
   return card('', `Delivered ${dateTime(o.history.findLast(e => e.type === 'delivered')?.at)}.`);
 }
 
@@ -214,8 +256,9 @@ function itemsCard(o){
 function historyCard(o, done){
   const text = h('textarea', { rows:2, placeholder:'A note for the team (customers never see it)', 'aria-label':'Note' });
   const add = h('button', { class:'btn', type:'submit' }, 'Add note');
-  return h('section', { class:'card' }, h('h2', {}, 'History'),
-    h('ol', { class:'history' }, o.history.map(e => h('li', { class:e.type === 'note' ? 'note' : '' },
+  return h('section', { class:'card' },
+    h('div', { class:'card-head' }, h('h2', {}, 'History'), h('span', { class:'faint small' }, plural(o.history.length, 'event'))),
+    h('ol', { class:'history history-scroll' }, o.history.map(e => h('li', { class:e.type === 'note' ? 'note' : '' },
       h('b', {}, EVENT[e.type] || e.type),
       h('span', { class:'when' }, `${dateTime(e.at)}${e.by ? ` · ${e.by}` : ''}`),
       e.type === 'note' ? h('p', { class:'text' }, e.detail.text) : eventText(e) ? h('span', { class:'sub' }, eventText(e)) : null))),
@@ -226,6 +269,24 @@ function historyCard(o, done){
       try { done(await api(`/orders/${o.ref}/notes`, { text:text.value })); }
       catch(err){ toast(err.message, { tone:'bad' }); add.disabled = false; }
     } } }, text, add));
+}
+
+function reviewsSideCard(o){
+  const list = o.reviews || [];
+  if (!o.orderReview && !list.length) return null;
+  const itemBySlug = new Map((o.items || []).map(i => [i.id, i.name]));
+  const stars = n => `${'★'.repeat(n)}${'☆'.repeat(5 - n)}`;
+  return h('section', { class:'card' }, h('h2', {}, 'Customer reviews'),
+    h('div', { class:'stack', style:'gap:12px' },
+      o.orderReview ? h('div', {},
+        h('p', {}, h('b', { class:'q-stars' }, stars(o.orderReview.rating)), ' ', h('small', {}, `Overall order (${o.orderReview.rating}/5)`),
+          h('span', { class:'sub' }, dateTime(o.orderReview.at))),
+        o.orderReview.comment ? h('p', { class:'muted' }, o.orderReview.comment) : null) : null,
+      ...list.map(r => h('div', { style:o.orderReview || r !== list[0] ? 'padding-top:10px;border-top:1px solid var(--line)' : '' },
+        h('p', {}, h('b', {}, itemBySlug.get(r.productId) || r.productId)),
+        h('p', {}, h('b', { class:'q-stars' }, stars(r.rating)), ' ', h('small', {}, `${r.rating}/5 · ${dateTime(r.updatedAt || r.createdAt)}`)),
+        r.title ? h('p', {}, h('b', {}, r.title)) : null,
+        r.comment ? h('p', { class:'muted' }, r.comment) : null))));
 }
 
 function sideCards(o){
@@ -249,32 +310,26 @@ function sideCards(o){
       h('dl', { class:'kv' },
         h('dt', {}, 'Status'), h('dd', {}, paymentBadge(o)),
         pay ? [
-          h('dt', {}, 'Paid by'), h('dd', {}, `${pay.method === 'card' ? 'Card' : 'UPI'} · Razorpay`),
-          h('dt', {}, 'Payment ID'), h('dd', {}, h('span', { class:'mono' }, pay.id), copyButton(pay.id)),
-          pay.rrn ? [h('dt', {}, 'UTR'), h('dd', {}, h('span', { class:'mono' }, utrText(pay.rrn)))] : null,
+          h('dt', {}, 'Type'), h('dd', {}, `${payTypeLabel(pay)}${pay.via === 'test_card' || String(pay.id || '').startsWith('pay_TEST') ? ' (Test)' : pay.via === 'manual' ? ' (Manual)' : ' (Razorpay)'}`),
+          pay.id || pay.reference ? [h('dt', {}, 'Payment ID'), h('dd', {}, h('span', { class:'mono' }, pay.id || pay.reference), copyButton(pay.id || pay.reference))] : null,
           pay.vpa ? [h('dt', {}, 'From'), h('dd', {}, pay.vpa)] : null
-        ] : o.utr ? [
-          h('dt', {}, 'UTR'), h('dd', {}, h('span', { class:'mono' }, utrText(o.utr)), copyButton(o.utr)),
-          o.utrSubmittedAt ? [h('dt', {}, 'Sent'), h('dd', {}, dateTime(o.utrSubmittedAt))] : null
         ] : null,
         o.paidAt ? [h('dt', {}, 'Paid'), h('dd', {}, dateTime(o.paidAt))] : null),
       o.extraPayments.length ? h('p', { class:'note bad' }, `Paid twice: Razorpay payment ${o.extraPayments.map(p => p.id).join(', ')} paid ${inr(o.total)} again. Refund it from the Razorpay dashboard.`) : null),
-    o.orderReview ? h('section', { class:'card' }, h('h2', {}, 'Order feedback'),
-      h('p', {}, h('b', {}, `${'★'.repeat(o.orderReview.rating)}${'☆'.repeat(5 - o.orderReview.rating)} (${o.orderReview.rating}/5)`),
-        h('span', { class:'sub' }, dateTime(o.orderReview.at))),
-      o.orderReview.comment ? h('p', { class:'muted' }, o.orderReview.comment) : null) : null);
+    reviewsSideCard(o));
 }
 
 // the printable invoice (hidden on screen; Print shows only this)
 function invoice(o){
   const c = o.customer;
+  const payRef = o.payment?.id || o.payment?.reference || '';
   return h('section', { class:'invoice' },
     h('div', { class:'inv-head' },
       h('div', {}, h('h1', {}, 'TranzLife Biosciences'), h('p', {}, 'Tax invoice / packing slip')),
       h('div', {}, h('p', {}, h('b', {}, `Order ${o.ref}`)), h('p', {}, `Placed ${date(o.createdAt)}`), o.paidAt ? h('p', {}, `Paid ${date(o.paidAt)}`) : null)),
     h('div', { class:'inv-parties' },
       h('div', {}, h('b', {}, 'Ship to'), h('p', {}, c.name, h('br'), c.address, h('br'), `${c.city}, ${c.state} ${c.pincode}`, h('br'), `+91 ${c.phone}`)),
-      h('div', {}, h('b', {}, 'Payment'), h('p', {}, PAYMENT[o.status].label, h('br'), o.payment ? `Razorpay ${o.payment.id}` : o.utr ? `UTR ${o.utr}` : ''))),
+      h('div', {}, h('b', {}, 'Payment'), h('p', {}, PAYMENT[o.status]?.label || o.status, o.payment ? [h('br'), payTypeLabel(o.payment)] : null, payRef ? [h('br'), payRef] : null))),
     h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'Item'), h('th', { class:'right' }, 'Qty'), h('th', { class:'right' }, 'Price'), h('th', { class:'right' }, 'Total'))),
       h('tbody', {}, o.items.map(i => h('tr', {}, h('td', {}, i.name), h('td', { class:'right' }, num(i.qty)), h('td', { class:'right' }, inr(i.price)), h('td', { class:'right' }, inr(i.total)))),
@@ -292,8 +347,8 @@ function printInvoice(){
 function returnsCard(o, { admin, reload }){
   const list = o.returns || [];
   if (!list.length) return null;
-  const tone = { requested:'wait', approved:'info', shipped:'info', completed:'ok', rejected:'bad' };
-  const label = { requested:'Pending review', approved:'Approved', shipped:'Replacement shipped', completed:'Completed', rejected:'Rejected' };
+  const tone = { requested:'wait', approved:'info', shipped:'info', completed:'ok', rejected:'bad', cancelled:'' };
+  const label = { requested:'Pending review', approved:'Approved', shipped:'Replacement shipped', completed:'Completed', rejected:'Rejected', cancelled:'Cancelled' };
   const payMeta = { paymentId:o.payment?.id, orderUtr:o.utr };
   return h('section', { class:'card' },
     h('div', { class:'card-head' }, h('h2', {}, 'Returns & replacements'),

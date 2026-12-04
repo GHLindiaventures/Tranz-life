@@ -21,6 +21,7 @@ const RETURN_STATUS_LABELS = {
   requested:'Requested',
   approved:'Approved',
   rejected:'Rejected',
+  cancelled:'Cancelled',
   shipped:'Replacement shipped',
   completed:'Completed'
 };
@@ -66,31 +67,46 @@ function checkAddress(a = {}){
   return result('address', address, errors);
 }
 
+// The refund for a return request: the price of its items. The request that completes the return of the whole
+// order (with the earlier returns, in one go or item by item) also gets the delivery fee back, so the customer always
+// ends up refunded the full order total, however they split it. Never more than what is left of the order total.
+// What a return pays back: the price of the returned items only. The delivery charge is never refunded on a
+// return, even when every item of the order comes back. (Cancelling before delivery still refunds the full amount.)
+// Capped so all the order's returns together never pay back more than its items cost.
+const MAX_RETURN_ATTEMPTS = 2; // allows fixing an accidental request within 7 days without unlimited cancel/re-open spam
+
 function calcReturnRefund({ order, requestedItems = [], existingReturns = [] }){
-  const priorReturns = existingReturns.filter(r => r.status !== 'rejected' && r.type === 'return');
+  const priorReturns = existingReturns.filter(r => !['rejected', 'cancelled'].includes(r.status) && r.type === 'return');
   const alreadyRefundable = priorReturns.reduce((s, r) => s + Number(r.refundAmount || 0), 0);
-  const remainingCap = Math.max(0, Number(order?.total || 0) - alreadyRefundable);
+  const orderItemsTotal = order?.subtotal != null
+    ? Number(order.subtotal)
+    : (order?.items || []).reduce((s, i) => s + Number(i.price || 0) * Number(i.qty || 0), 0);
+  const remainingCap = Math.max(0, orderItemsTotal - alreadyRefundable);
   const itemsTotal = requestedItems.reduce((s, i) => s + Number(i.price || 0) * Number(i.qty || 0), 0);
-  const orderItems = order?.items || [];
-  const coversEntireOrder = priorReturns.length === 0 && orderItems.length > 0 && orderItems.every(oi => {
-    const hit = requestedItems.find(ri => (ri.productId || ri.id) === oi.id);
-    return hit && Number(hit.qty) === Number(oi.qty);
-  });
-  return Math.min(remainingCap, coversEntireOrder ? Number(order?.total || 0) : itemsTotal);
+  return Math.min(remainingCap, itemsTotal);
 }
 
 function computeReturnSummary({ status, deliveryStep, deliveredAt, items = [], returns = [], now = new Date() }){
   const used = new Map();
+  const cancelledCount = new Map();
   for (const r of returns){
     if (r.status === 'rejected') continue;
+    if (r.status === 'cancelled'){
+      for (const item of r.items || []){
+        const id = item.productId || item.id;
+        cancelledCount.set(id, (cancelledCount.get(id) || 0) + 1);
+      }
+      continue;
+    }
     for (const item of r.items || []){
       const id = item.productId || item.id;
       used.set(id, (used.get(id) || 0) + Number(item.qty || 0));
     }
   }
   const returnableItems = items.map(i => {
-    const remainingQty = Math.max(0, Number(i.qty || 0) - (used.get(i.id) || 0));
-    return { id:i.id, name:i.name, price:i.price, qty:i.qty, remainingQty };
+    const cancelExhausted = (cancelledCount.get(i.id) || 0) >= MAX_RETURN_ATTEMPTS;
+    const remainingQty = cancelExhausted ? 0 : Math.max(0, Number(i.qty || 0) - (used.get(i.id) || 0));
+    return { id:i.id, name:i.name, price:i.price, qty:i.qty, remainingQty, cancelExhausted };
   });
   const deliveredMs = deliveredAt ? new Date(deliveredAt).getTime() : NaN;
   const validDelivered = status === 'paid' && deliveryStep === 'delivered' && Number.isFinite(deliveredMs);

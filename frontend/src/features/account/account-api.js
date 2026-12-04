@@ -56,6 +56,7 @@ function liveAccount(api){
     saveOrderReview:(ref, review) => call(`/me/orders/${encodeURIComponent(ref)}/reviews`, review),
     saveOrderFeedback:(ref, feedback) => call(`/me/orders/${encodeURIComponent(ref)}/feedback`, feedback),
     requestOrderReturn:(ref, req) => call(`/me/orders/${encodeURIComponent(ref)}/returns`, req),
+    cancelOrderReturn:(ref, reqRef) => call(`/me/orders/${encodeURIComponent(ref)}/returns/${encodeURIComponent(reqRef)}/cancel`, {}),
     requestOrderSupport:(ref, req) => call(`/me/orders/${encodeURIComponent(ref)}/support`, req),
     recordOrder(){} // the backend links orders to the account itself
   };
@@ -257,7 +258,9 @@ function demoAccount(){
         const byItem = new Map(summary.returnableItems.map(i => [i.id, i]));
         const items = (body.items || []).map(x => {
           const m = byItem.get(x.productId);
-          if (!m || x.qty < 1 || x.qty > m.remainingQty) fail('invalid', 'Pick a valid item and quantity.', 'items');
+          if (!m) fail('invalid', 'Pick a valid item and quantity.', 'items');
+          if (m.cancelExhausted) fail('conflict', `Return or replacement limit reached for ${m.name}. Contact support if you still need help.`, 'items');
+          if (x.qty < 1 || x.qty > m.remainingQty) fail('invalid', 'Pick a valid item and quantity.', 'items');
           return { id:m.id, productId:m.id, name:m.name, price:m.price, qty:Number(x.qty) };
         });
         if (!items.length) fail('invalid', 'Select at least one item to continue.', 'items');
@@ -270,6 +273,25 @@ function demoAccount(){
           courier:'', trackingNo:'', refundRef:'', refundDue:false, createdAt:now, items
         };
         o.returns = [req, ...(o.returns || [])];
+        const next = computeReturnSummary({ status:o.status, deliveryStep:o.deliveryStep, deliveredAt, items:o.items, returns:o.returns });
+        Object.assign(o, next);
+        return { request:req, order:o };
+      });
+    },
+    cancelOrderReturn(ref, reqRef){
+      return withCustomer((c, s) => {
+        const o = (s.orders?.[s.session] || []).find(x => x.ref === ref);
+        if (!o) fail('not_found', 'We could not find that order in your account.');
+        const req = (o.returns || []).find(r => (r.reqRef || r.id) === reqRef);
+        if (!req) fail('not_found', 'That return request was not found.');
+        if (req.status !== 'cancelled'){
+          if (req.refundedAt || !['requested', 'approved'].includes(req.status)){
+            fail('conflict', 'This request can no longer be cancelled.');
+          }
+          req.status = 'cancelled';
+          req.decidedAt = new Date().toISOString();
+        }
+        const deliveredAt = o.deliveredAt || o.createdAt;
         const next = computeReturnSummary({ status:o.status, deliveryStep:o.deliveryStep, deliveredAt, items:o.items, returns:o.returns });
         Object.assign(o, next);
         return { request:req, order:o };

@@ -14,6 +14,7 @@ const added = [];          // products added on the admin panel, in the shop's o
 const stock = new Map();   // id -> how many can still be bought (capped at SHIPPING.maxQty)
 const hidden = new Set();  // built-in products hidden on the admin panel
 let loading = null;
+let loaded = !API;         // whether the live catalogue has answered (or there is none to ask)
 
 // any product the shop knows, built-in or added
 const findProduct = id => PRODUCTS.find(p => p.id === id) || added.find(p => p.id === id) || null;
@@ -24,6 +25,19 @@ const shopProducts = () => [...PRODUCTS.filter(p => !hidden.has(p.id)), ...added
 // how many of a product can be in the bag (the per-order limit, unless fewer are left)
 const canBuy = id => Math.min(SHIPPING.maxQty, stock.get(id) ?? SHIPPING.maxQty);
 const isSoldOut = id => hidden.has(id) || stock.get(id) === 0;
+
+// Whether a product in the bag can be bought:
+//   'ok'          on sale
+//   'sold_out'    still sold, but none left right now
+//   'gone'        removed or hidden on the admin panel (or unknown once the catalogue has loaded)
+//   'checking'    not known yet: the live catalogue has not answered
+function availability(id){
+  const p = findProduct(id);
+  if (!p) return loaded ? 'gone' : 'checking';
+  if (hidden.has(id)) return 'gone';
+  if (stock.get(id) === 0) return 'sold_out';
+  return 'ok';
+}
 
 // a backend product in the shape the website's own products have
 function asShopProduct(p, i){
@@ -59,11 +73,25 @@ function loadCatalogue(){
       const res = await fetch(`${API}/products`, { cache:'no-store' });
       if (!res.ok) return false;
       apply((await res.json()).products || []);
-      document.dispatchEvent(new CustomEvent('tl:catalogue'));
       return true;
     } catch(e){ return false; }
+    finally {
+      // answered or not, stop "checking": the bag then shows what it can (the backend re-checks every order anyway)
+      loaded = true;
+      document.dispatchEvent(new CustomEvent('tl:catalogue'));
+    }
   })();
   return loading;
 }
 
-export { findProduct, shopProducts, canBuy, isSoldOut, loadCatalogue };
+// asks the backend again (at most every 15 seconds), so the bag shows "Out of stock" for a product that sold out since
+// the page opened: called when the bag opens and when the checkout closes
+let lastFresh = 0;
+function refreshCatalogue(){
+  if (!API || !loaded || Date.now() - lastFresh < 15e3) return loading || Promise.resolve(false);
+  lastFresh = Date.now();
+  loading = null;
+  return loadCatalogue();
+}
+
+export { findProduct, shopProducts, canBuy, isSoldOut, availability, loadCatalogue, refreshCatalogue };

@@ -58,7 +58,27 @@ function initHerbTilt() {
   });
 }
 
+// The arrows from the herb to its three notes are the desktop ones from index.html, never redrawn. On phones the stage
+// is 360 x 420 (styles/sections/science.css, aspect-ratio 6/7) with the notes top-left, top-right and along the bottom,
+// so each arrow is only moved (same shape, size and stroke) to run from the herb's edge to its note.
+const PHONE = matchMedia('(max-width: 680px)');
+const PHONE_SHIFT = { arrowPart: 'translate(-103 -22)', arrowCmp: 'translate(-145 -112)', arrowFound: 'translate(-109 15)' };
+let deskViewBox = null;
+function syncArrows() {
+  const svg = $('#sciArrowOverlay');
+  if (!svg) return;
+  deskViewBox ||= svg.getAttribute('viewBox');
+  svg.setAttribute('viewBox', PHONE.matches ? '0 0 360 420' : deskViewBox);
+  Object.entries(PHONE_SHIFT).forEach(([id, shift]) => {
+    const p = $(`#${id}`);
+    if (!p) return;
+    if (PHONE.matches) p.setAttribute('transform', shift); else p.removeAttribute('transform');
+  });
+}
+
 function buildHerbs() {
+  syncArrows();
+  PHONE.addEventListener('change', syncArrows);
   $('#herbs').innerHTML = HERBS.map((h, i) =>
     `<button data-i="${i}" class="${i === 0 ? 'on' : ''}">
       <span class="herb-chip-num">0${i + 1}</span>

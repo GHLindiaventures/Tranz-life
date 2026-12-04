@@ -59,3 +59,4 @@ html.mb-on .toast{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
   .mb{transition:opacity .2s}
   .mb.pop .mb-thumbs .t.new{animation:none}
 }
+.mb-qty[hidden]{display:none}

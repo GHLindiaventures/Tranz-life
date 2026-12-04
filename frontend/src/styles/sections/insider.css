@@ -28,7 +28,7 @@
 .in-lead{font-size:clamp(22px,2.3vw,30px);font-weight:700;font-stretch:80%;line-height:1.12;color:var(--forest)}
 .in-body{margin-top:18px;color:var(--muted);max-width:46ch}
 .in-row{display:flex;align-items:center;flex-wrap:wrap;gap:18px;margin-top:28px;font-weight:600;font-size:14px;color:var(--muted)}
-.in-why{display:flex;justify-content:flex-end;margin-top:30px;padding-right:12%}
+.in-why{display:flex;justify-content:center;margin-top:30px}
 .in-why .hand{font-size:28px;transform:rotate(-5deg);text-align:center}
 .in-why svg{display:block;margin:6px auto 0;width:40px;height:70px;fill:none;stroke:var(--forest);stroke-width:2;stroke-linecap:round}
 

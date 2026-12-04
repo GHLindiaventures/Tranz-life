@@ -92,6 +92,10 @@ function cardFailure(err){
   if (e.field && /card/.test(e.field)) return new PaymentError('invalid', e.description || 'Please check your card details.');
   return new PaymentError('failed', `${e.description || 'Your card payment did not go through.'} No money was taken; if any was, it is returned automatically. Try again, or pay with UPI.`);
 }
+// the payment arrived, but an item sold out first: the shop cancelled the order and refunds it in full
+const soldOut = () => new PaymentError('out_of_stock',
+  'Sorry, an item in your order sold out just before your payment arrived. Your order was cancelled and the full amount will be refunded. You can see it in My Orders.');
+
 // Razorpay gives the QR code's expiry in milliseconds (seconds are handled too)
 const toMs = t => !t ? 0 : t < 1e12 ? t * 1000 : t;
 
@@ -127,6 +131,7 @@ function liveGateway(api){
       try {
         const s = await call(`/orders/${order.ref}/razorpay`, { paymentId, signature:resp?.razorpay_signature || '' });
         if (s.status === 'paid') finish(resolve, s);
+        else if (s.status === 'cancelled') finish(reject, soldOut());
       } catch(err){
         if (err.code === 'bad_signature') finish(reject, err);
       }
@@ -134,7 +139,11 @@ function liveGateway(api){
     async function check(){
       if (over) return;
       if (confirmedAt && Date.now() - confirmedAt > 45000) return finish(resolve, { status:'processing', paymentId });
-      try { const s = await call(`/orders/${order.ref}`); if (s.status === 'paid') finish(resolve, s); } catch(err){}
+      try {
+        const s = await call(`/orders/${order.ref}`);
+        if (s.status === 'paid') finish(resolve, s);
+        else if (s.status === 'cancelled' && (s.paymentId || paymentId)) finish(reject, soldOut());
+      } catch(err){}
     }
     const watch = setInterval(check, 4000);
     const onBack = () => { if (!document.hidden) check(); };
@@ -153,8 +162,14 @@ function liveGateway(api){
 
   return {
     mode:'live', methods:['upi', 'card'], device, upiApps:() => upiApps(),
-    async createOrder({ lines, customer }){
-      const o = await call('/orders', { items:lines, customer });
+    // the customer left the payment page: the server ends this unpaid checkout. keepalive, so it is still sent when the
+    // page is being closed. Never throws.
+    leave(ref){
+      try { fetch(`${api}/orders/${encodeURIComponent(ref)}/leave`, { method:'POST', credentials:'include', keepalive:true, headers:{ 'Content-Type':'application/json' }, body:'{}' }).catch(() => {}); } catch(_){}
+    },
+    // replaces: this checkout's earlier unpaid order, which the server ends first
+    async createOrder({ lines, customer, replaces = null }){
+      const o = await call('/orders', { items:lines, customer, ...(replaces ? { replaces } : {}) });
       // no Razorpay order (not set up, or it was down): the UPI tab shows TranzLife's own QR code
       return { ...o, customer, methods:['upi', 'card'], upiMode:o.razorpay ? 'gateway' : 'company' };
     },
@@ -216,6 +231,7 @@ function demoGateway(){
   }
   return {
     mode:'demo', methods:['upi', 'card'], device, upiApps:() => upiApps(),
+    leave(ref){ const s = orders.get(ref); if (s?.status === 'awaiting_payment') orders.delete(ref); },
     async createOrder({ lines, customer }){
       await wait(400);
       const priced = priceOrder(lines), ref = orderRef(new Date(), crypto.getRandomValues(new Uint8Array(8)));

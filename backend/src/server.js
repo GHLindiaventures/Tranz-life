@@ -4,10 +4,10 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
+import { createMailer } from './lib/mailer.js';
 import { ConfigError, loadSettings } from './config.js';
 import { connectDb } from './db/index.js';
 import { migrate } from './db/migrate.js';
-import { createMailer } from './lib/mailer.js';
 import { syncFirstOwner } from './modules/admin/admins.service.js';
 import { chooseCodeSender } from './modules/auth/otp.js';
 import { createRazorpay } from './modules/payments/razorpay.client.js';
@@ -33,7 +33,17 @@ async function start() {
     await db.close().catch(() => {});
     process.exit(1);
   });
-  const stop = () => server.close(async () => { mailer.close(); await db.close(); process.exit(0); });
+  // every minute: unpaid checkouts older than 30 minutes end, so they stop holding stock (orders.service.js expireUnpaid)
+  let expiring = false;
+  const expireTimer = setInterval(async () => {
+    if (expiring) return;
+    expiring = true;
+    try { await app.locals.jobs.expireUnpaid(); }
+    catch (err) { console.error('[orders] expiring unpaid checkouts failed:', err.message); }
+    finally { expiring = false; }
+  }, 60e3);
+  expireTimer.unref();
+  const stop = () => { clearInterval(expireTimer); server.close(async () => { mailer.close(); await db.close(); process.exit(0); }); };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }
@@ -60,6 +70,8 @@ function printSummary({ config, db, razorpay, codes, mailer }) {
   else say('Email (SMTP): off. Set SMTP_HOST, SMTP_USER and SMTP_PASS in backend/.env.');
   if (razorpay) say(`Payments: Razorpay ${razorpay.mode === 'live' ? 'LIVE (real money)' : 'test mode (no real money)'}${razorpay.webhooks ? '' : '. Set RAZORPAY_WEBHOOK_SECRET so payments confirm even when the customer closes the page'}`);
   else say('Payments: Razorpay off. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
+  if (mailer?.isReady) say(`Email (SMTP): ${mailer.from} via ${mailer.host}:${mailer.port}${mailer.notifyTo ? ` (team alerts -> ${mailer.notifyTo})` : ''}`);
+  else say('Email: off. Set SMTP_HOST, SMTP_USER, SMTP_PASS (and SMTP_FROM) in backend/.env for order and shipping emails.');
   say('Default card: 4111 1111 1111 1111, any future expiry, CVV 123 always pays (no money moves). Remove before going live.');
   if (config.merchant.upiId) say(`Fallback QR code pays ${config.merchant.upiId}; customers send the UTR, you confirm it on the admin page`);
   if (!config.merchant.upiId && !razorpay) say('NOT TAKING ORDERS: set the Razorpay keys and/or MERCHANT_UPI_ID.');

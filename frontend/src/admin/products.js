@@ -158,6 +158,7 @@ export async function renderForm(view, { id, admin, go }){
     !p?.builtIn ? photoSection(p, { canEdit:isOwner, onPick:blob => { photo = blob; }, onRemoved:() => renderForm(view, { id, admin, go }) }) : null,
     errorEl,
     h('div', { class:'actions' }, save,
+      !creating ? h('a', { class:'btn ghost', href:`#/reviews?product=${encodeURIComponent(p.id)}` }, 'View reviews →') : null,
       !creating && isOwner && !p.builtIn ? h('button', { class:'btn danger', type:'button', on:{ click:async () => {
         if (p.timesOrdered) return toast(`${p.name} has orders, so it is kept for their history. Set it to Hidden instead.`, { tone:'bad', ms:7000 });
         if (!await confirmDialog({ title:`Delete ${p.name}?`, text:'It was never ordered, so it is removed completely.', confirm:'Delete', danger:true })) return;

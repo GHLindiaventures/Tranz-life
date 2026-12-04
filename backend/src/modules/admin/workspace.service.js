@@ -30,16 +30,18 @@ function createWorkspaceService({ db, products, enquiries, certificates, returns
   }
 
   async function alerts(){
-    const [orders, catalogue, inbox, licences, retCounts, supCounts] = await Promise.all([
-      countOrdersByView(db), products.adminList(), enquiries.counts(), certificates.expiring(),
+    const [orders, cancelRefundRow, catalogue, inbox, licences, retCounts, supCounts] = await Promise.all([
+      countOrdersByView(db),
+      db.one("SELECT count(*) AS n FROM orders WHERE status = 'cancelled' AND paid_at IS NOT NULL AND refunded_at IS NULL"),
+      products.adminList(), enquiries.counts(), certificates.expiring(),
       returns ? returns.counts() : Promise.resolve({ requested:0, refund_due:0 }),
       support ? support.counts() : Promise.resolve({ open:0 })]);
     const lowStock = catalogue.filter(p => p.status === 'active' && NEEDS_STOCK.includes(p.stockStatus));
     const items = [
-      ['verify', orders.verifying, 'Payments to verify', 'Find the UTR in the bank app', '#/orders?status=verifying', 'wait'],
+      ['verify', orders.verifying, 'Payments to verify', 'Pending payment confirmation', '#/orders?status=verifying', 'wait'],
       ['pack', orders.to_pack, 'Orders to pack', 'Paid, not packed yet', '#/orders?status=to_pack', 'wait'],
       ['ship', orders.to_ship, 'Ready to ship', 'Packed, waiting for the courier', '#/orders?status=to_ship', 'info'],
-      ['refund', orders.refund_due, 'Refunds due', 'Cancelled after payment', '#/orders?status=refund_due', 'bad'],
+      ['refund', Number(cancelRefundRow.n), 'Refunds due', 'Cancelled after payment', '#/orders?status=refund_due', 'bad'],
       ['returns', retCounts.requested || 0, 'Return / replacement requests', 'Waiting for review', '#/returns?status=requested', 'wait'],
       ['return_refund', retCounts.refund_due || 0, 'Return refunds due', 'Approved or completed returns', '#/returns?status=refund_due', 'bad'],
       ['support', supCounts.open || 0, 'Order support tickets', 'Waiting for reply', '#/support?status=open', 'wait'],
@@ -70,7 +72,7 @@ function createWorkspaceService({ db, products, enquiries, certificates, returns
     })();
     const checks = [
       ['database', true, 'Database', db.kind === 'postgres' ? 'PostgreSQL server' : db.kind === 'local' ? 'Built-in database on this computer (backend/.data). Use DATABASE_URL in production.' : 'In memory (tests)', db.kind === 'postgres' ? 'ok' : 'wait'],
-      ['razorpay', !!razorpay, 'Online payments (Razorpay)', razorpay ? `Connected, ${razorpayMode} mode` : 'Not set up: customers pay by your UPI QR code and send the UTR', razorpay ? (razorpayMode === 'live' ? 'ok' : 'wait') : 'wait'],
+      ['razorpay', !!razorpay, 'Online payments (Razorpay)', razorpay ? `Connected, ${razorpayMode} mode` : 'Not set up: checkout uses fallback UPI QR and test card mode; add Razorpay keys for live UPI & Card confirmation.', razorpay ? (razorpayMode === 'live' ? 'ok' : 'wait') : 'wait'],
       ['webhook', !!config.razorpay?.webhookSecret, 'Razorpay webhook', config.razorpay?.webhookSecret ? 'Signed webhooks on' : 'No RAZORPAY_WEBHOOK_SECRET: payments are still checked when the customer or this panel looks', config.razorpay?.webhookSecret ? 'ok' : 'wait'],
       ['upi', !!config.merchant.upiId, 'UPI QR code', config.merchant.upiId ? `Payments to ${config.merchant.upiId}` : 'No MERCHANT_UPI_ID', config.merchant.upiId ? 'ok' : 'wait'],
       ['smtp', !!mailer?.isReady, 'Email delivery (SMTP)', mailer?.isReady ? `${mailer.host}:${mailer.port} · from ${mailer.from}` : 'Not set up: set SMTP_HOST, SMTP_USER and SMTP_PASS in backend/.env', mailer?.isReady ? 'ok' : 'wait'],

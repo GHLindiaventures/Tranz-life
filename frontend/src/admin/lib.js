@@ -274,9 +274,9 @@ export function kpi({ label, value, title, change, spark, foot }) {
 // ---------- order words ----------
 export const PAYMENT = {
   awaiting_payment: { label: 'Awaiting payment', tone: 'wait' },
-  verifying: { label: 'Verify UTR', tone: 'wait' },
+  verifying: { label: 'Pending review', tone: 'wait' },
   paid: { label: 'Paid', tone: 'ok' },
-  rejected: { label: 'UTR rejected', tone: 'bad' },
+  rejected: { label: 'Rejected', tone: 'bad' },
   cancelled: { label: 'Cancelled', tone: 'muted' }
 };
 export const STEPS = ['packed', 'shipped', 'out_for_delivery', 'delivered'];
@@ -287,8 +287,9 @@ export const paymentBadge = o => badge(PAYMENT[o.status]?.label || o.status, PAY
 export function deliveryBadge(o) {
   if (o.status === 'cancelled') return o.refundDue ? badge('Refund due', 'bad') : null;
   if (o.status !== 'paid') return null;
-  if (!o.deliveryStep) return badge('To pack', 'info');
-  return badge(STEP[o.deliveryStep], o.deliveryStep === 'delivered' ? 'ok' : 'info');
+  const step = !o.deliveryStep ? badge('To pack', 'info')
+    : badge(STEP[o.deliveryStep], o.deliveryStep === 'delivered' ? 'ok' : 'info');
+  return o.returnRefundDue > 0 ? [step, ' ', badge(`Refund due · ${inr(o.returnRefundDue)}`, 'bad')] : step;
 }
 
 // ---------- page helpers ----------
@@ -332,11 +333,26 @@ export function copyButton(value) {
 }
 
 // ---------- toasts ----------
+function hideToastsIfEmpty(host) {
+  if (!host.children.length && typeof host.hidePopover === 'function' && host.matches(':popover-open')) {
+    try { host.hidePopover(); } catch (err) {}
+  }
+}
+
 export function toast(text, { tone = '', action = null, ms = 5000 } = {}) {
+  const host = document.getElementById('toasts');
+  if (!host) return;
+  if ('popover' in host && !host.hasAttribute('popover')) host.setAttribute('popover', 'manual');
   const el = h('div', { class: `toast ${tone}` }, h('span', {}, text),
-    action ? h('button', { class: 'btn small', type: 'button', on: { click: () => { action.run(); el.remove(); } } }, action.label) : null);
-  document.getElementById('toasts').append(el);
-  setTimeout(() => el.remove(), ms);
+    action ? h('button', { class: 'btn small', type: 'button', on: { click: () => { action.run(); el.remove(); hideToastsIfEmpty(host); } } }, action.label) : null);
+  host.append(el);
+  if (typeof host.showPopover === 'function') {
+    try {
+      if (host.matches(':popover-open')) host.hidePopover();
+      host.showPopover();
+    } catch (err) {}
+  }
+  setTimeout(() => { el.remove(); hideToastsIfEmpty(host); }, ms);
 }
 
 // ---------- dialogs ----------

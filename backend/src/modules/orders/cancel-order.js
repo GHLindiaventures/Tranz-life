@@ -1,7 +1,7 @@
 // Shared order cancellation used by both customer self-cancel and admin cancel. Locks the order row first so
 // concurrent shipping or payment confirmation cannot race.
-import { conflict, notFound } from '../../lib/errors.js';
 import { orderCancelledEmail } from '../../lib/email-templates.js';
+import { conflict, notFound } from '../../lib/errors.js';
 import { REF_PATTERN } from '../../lib/shared.js';
 import { returnStockForOrder } from '../products/stock.repo.js';
 import * as repo from './orders.repo.js';

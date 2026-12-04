@@ -256,11 +256,6 @@
   filter: drop-shadow(0 2px 8px rgba(18, 56, 23, .45));
 }
 
-@media (max-width: 640px) {
-  .sci-arrow-overlay {
-    display: none;
-  }
-}
 
 /* =========================================================
    HANDWRITTEN BOTANICAL STYLING NOTES
@@ -403,37 +398,52 @@
 }
 
 @media (max-width: 680px) {
-  .sci-arrow-overlay,
   .sci-hand-note {
     display: none;
   }
+  /* phones: the notes stay around the herb, like desktop. A fixed 6:7 stage (the arrows are drawn for 360 x 420 in
+     features/science/herb-picker.js): the herb in the middle, notes top-left, top-right and along the bottom */
   .sci-stage {
     height: auto;
-    min-height: 320px;
-    flex-direction: column;
-    padding-bottom: 16px;
+    max-height: none;
+    aspect-ratio: 6 / 7;
+    margin: 4px 0 8px;
   }
-  .herb-callouts {
-    position: relative;
-    inset: auto;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 12px;
-    justify-content: center;
+  .sci-herb-halo {
+    width: 72%;
   }
-  .herb-callout-note.note-part,
-  .herb-callout-note.note-cmp,
+  .sci-herb-photo {
+    max-width: 66%;
+    max-height: 50%;
+  }
+  .herb-callout-note .herb-fact-head svg {
+    width: 13px;
+    height: 13px;
+  }
+  .herb-callout-note .herb-fact-label {
+    font-size: 15px;
+  }
+  .herb-callout-note .herb-fact-val {
+    font-size: 20px;
+  }
+  .herb-callout-note.note-part {
+    top: 2%;
+    left: 2px;
+    max-width: 48%;
+  }
+  .herb-callout-note.note-cmp {
+    top: 2%;
+    right: 2px;
+    max-width: 48%;
+  }
+  .herb-callout-note.note-part .herb-fact-val,
+  .herb-callout-note.note-cmp .herb-fact-val {
+    white-space: normal;
+  }
   .herb-callout-note.note-found {
-    position: relative;
-    top: auto;
-    bottom: auto;
-    left: auto;
-    right: auto;
-    flex: 1 1 calc(50% - 8px);
-    min-width: 140px;
-    align-items: flex-start;
-    text-align: left;
+    bottom: 1%;
+    left: 2px;
+    right: 2px;
   }
   .sci-specimen-header {
     flex-direction: column;

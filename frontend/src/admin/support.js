@@ -1,8 +1,8 @@
 // Order Support: customer help requests raised from My Orders (open / replied / resolved),
 // separate from general website enquiries.
 import {
-  ago, api, badge, copyButton, dateTime, deliveryBadge, empty, fill, formDialog, h, inr,
-  loading, num, pageHead, pager, PAYMENT, plural, problem, toast
+  ago, api, badge, copyButton, dateTime, empty, fill, formDialog, h, inr,
+  loading, num, pageHead, pager, PAYMENT, plural, problem, STEP, toast
 } from './lib.js';
 
 const TABS = [['open', 'Needs reply'], ['replied', 'Replied'], ['resolved', 'Resolved'], ['all', 'All']];
@@ -29,12 +29,13 @@ function actionBtn(label, fn, onDone, { className = 'btn small', disabled = fals
   }, label);
 }
 
-export function whatsappLink(t, { ghost = true } = {}){
+export function whatsappLink(t, { ghost = true, plain = false, refText = t.ticketRef ? `Support ticket ${t.ticketRef}` : '' } = {}){
   const digits = String(t.customer?.phone || '').replace(/\D/g, '').slice(-10);
   if (!digits) return null;
-  const text = `Hi ${t.customer?.name || ''}, regarding your TranzLife order ${t.orderRef} (Support ticket ${t.ticketRef}): `;
+  const about = refText ? ` (${refText})` : '';
+  const text = `Hi ${t.customer?.name || ''}, regarding your TranzLife order ${t.orderRef}${about}: `;
   return h('a', {
-    class:`btn small${ghost ? ' ghost' : ''}`,
+    class: plain ? '' : `btn small${ghost ? ' ghost' : ''}`,
     href:`https://wa.me/91${digits}?text=${encodeURIComponent(text)}`,
     target:'_blank', rel:'noopener'
   }, 'WhatsApp ↗');
@@ -91,53 +92,56 @@ export function supportActions(t, { onDone, includeWhatsapp = true } = {}){
   return btns;
 }
 
-const dot = () => h('span', { class:'ticket-dot', 'aria-hidden':'true' }, '·');
-
 function ticketCard(t, { onDone }){
   const cust = t.customer || {};
-  const wa = whatsappLink(t, { ghost:true });
-  const orderStageText = t.orderStatus === 'paid' && t.deliveryStep
-    ? deliveryBadge({ status:t.orderStatus, deliveryStep:t.deliveryStep })
-    : t.orderStatus
-      ? h('span', { class:'ticket-tag-inline' }, PAYMENT[t.orderStatus]?.label || t.orderStatus)
-      : null;
+  const wa = whatsappLink(t, { plain:true });
+  const stageText = t.orderStatus === 'paid' && t.deliveryStep
+    ? (STEP[t.deliveryStep] || t.deliveryStep)
+    : t.orderStatus ? (PAYMENT[t.orderStatus]?.label || t.orderStatus) : '';
+  const replyMeta = t.resolvedAt
+    ? `Resolved · ${dateTime(t.resolvedAt)}`
+    : t.repliedAt ? dateTime(t.repliedAt) : '';
+  const contactLine = [cust.phone ? `+91 ${cust.phone}` : '', cust.email || ''].filter(Boolean).join(' · ');
 
-  return h('article', { class:`card ticket-card${t.status === 'open' ? ' is-open' : ''}` },
-    h('header', { class:'ticket-head' },
-      h('div', { class:'ticket-title-row' },
-        h('strong', { class:'ticket-topic' }, t.topicLabel || t.topic),
-        h('span', { class:'mono ticket-id' }, t.ticketRef),
+  return h('article', { class:`card q-card${t.status === 'open' ? ' is-open' : ''}` },
+    h('header', { class:'q-head' },
+      h('div', { class:'q-head-l' },
+        h('strong', { class:'q-title' }, t.topicLabel || t.topic),
+        h('span', { class:'mono q-ref' }, t.ticketRef),
         copyButton(t.ticketRef)),
-      h('div', { class:'ticket-status-wrap' },
+      h('div', { class:'q-head-r' },
         supportStatusBadge(t.status),
         h('span', { class:'faint small', title:dateTime(t.createdAt) }, ago(t.createdAt)))),
 
-    h('div', { class:'ticket-context' },
-      t.customerId
-        ? h('a', { class:'link ticket-sender', href:`#/customers/${t.customerId}` }, cust.name || 'Customer')
-        : h('b', {}, cust.name || 'Customer'),
-      cust.phone ? [dot(), h('span', {}, `+91 ${cust.phone}`)] : null,
-      cust.email ? [dot(), h('a', { class:'link', href:`mailto:${cust.email}` }, cust.email)] : null,
-      dot(),
-      h('span', {}, 'Order ', h('a', { class:'link mono', href:`#/orders/${t.orderRef}` }, t.orderRef)),
-      t.orderTotal ? [dot(), h('b', {}, inr(t.orderTotal))] : null,
-      orderStageText ? [' ', orderStageText] : null),
+    h('div', { class:'q-grid' },
+      h('div', { class:'q-body' },
+        t.customerMessage ? h('p', { class:'q-msg' }, t.customerMessage) : h('p', { class:'faint small' }, 'No message body.'),
+        t.adminReply ? h('div', { class:'q-reply' },
+          h('div', { class:'q-reply-head' },
+            h('b', {}, `TranzLife Care · ${t.repliedBy || 'Staff'}`),
+            replyMeta ? h('span', {}, replyMeta) : null),
+          h('p', {}, t.adminReply)) : (
+            t.resolvedAt ? h('p', { class:'q-item-line' }, `Resolved · ${dateTime(t.resolvedAt)}`) : null
+          )),
 
-    t.customerMessage ? h('p', { class:'ticket-msg' }, t.customerMessage) : null,
+      h('div', { class:'q-meta' },
+        h('div', { class:'q-kv' },
+          h('small', {}, 'Customer'),
+          h('div', { class:'q-kv-line' },
+            t.customerId ? h('a', { href:`#/customers/${t.customerId}` }, cust.name || 'Customer') : h('b', {}, cust.name || 'Customer')),
+          contactLine ? h('span', { class:'q-kv-sub' }, contactLine) : null),
+        h('div', { class:'q-kv' },
+          h('small', {}, 'Order'),
+          h('div', { class:'q-kv-line' },
+            h('a', { class:'mono', href:`#/orders/${t.orderRef}` }, t.orderRef),
+            t.orderTotal ? h('span', {}, `· ${inr(t.orderTotal)}`) : null),
+          stageText ? h('span', { class:'q-kv-sub' }, stageText) : null))),
 
-    t.adminReply ? h('div', { class:'support-reply' },
-      h('div', { class:'support-reply-head' },
-        h('b', {}, `TranzLife Care · ${t.repliedBy || 'Staff'}`),
-        t.repliedAt ? h('small', { class:'faint' }, dateTime(t.repliedAt)) : null),
-      h('p', {}, t.adminReply)) : null,
-
-    t.resolvedAt ? h('p', { class:'faint small', style:'margin:10px 0 0' }, `Resolved · ${dateTime(t.resolvedAt)}`) : null,
-
-    h('footer', { class:'ticket-foot' },
-      h('div', { class:'ticket-foot-main' }, ...supportActions(t, { onDone, includeWhatsapp:false })),
-      h('div', { class:'ticket-foot-links' },
+    h('footer', { class:'q-foot' },
+      h('div', { class:'q-acts' }, ...supportActions(t, { onDone, includeWhatsapp:false })),
+      h('div', { class:'q-links' },
         wa,
-        h('a', { class:'btn small ghost', href:`#/orders/${t.orderRef}` }, 'Open order →'))));
+        h('a', { href:`#/orders/${t.orderRef}` }, 'Open order →'))));
 }
 
 export async function render(view, { params, alerts, onChange }){

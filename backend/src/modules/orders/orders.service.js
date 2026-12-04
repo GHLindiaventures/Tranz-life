@@ -11,8 +11,8 @@
 // Delivery, once paid (the admin moves it along): packed -> shipped -> out_for_delivery -> delivered
 import { randomBytes } from 'node:crypto';
 import { badRequest, conflict, notFound, unauthorized, unavailable } from '../../lib/errors.js';
-import { orderAdminAlertEmail, orderConfirmedEmail } from '../../lib/email-templates.js';
-import { takeStockForOrder } from '../products/stock.repo.js';
+import { HOLD_MINUTES } from '../products/products.repo.js';
+import { shortText, takeStockForOrder } from '../products/stock.repo.js';
 import { cardBrand, checkCustomer, isDefaultCard, normaliseUtr, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
 import { cancelOrder } from './cancel-order.js';
 import { upsertOrderReview } from '../products/reviews.repo.js';
@@ -43,6 +43,8 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   async function placeOrder(body, customerId){
     if (!customerId) throw unauthorized('Please log in to place your order.');
     const lines = Array.isArray(body.items) ? body.items : [];
+    // the same checkout made a new order (quantity or address changed): its earlier unpaid one ends first
+    if (body.replaces) await expire(String(body.replaces), 'Replaced by a newer checkout', { customerId });
     const priced = await priceBag(db, lines);
     const { customer, errors } = checkCustomer(body.customer || {});
     if (errors) throw badRequest(Object.values(errors)[0]);
@@ -51,7 +53,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     const upiId = merchant.upiId || null;
 
     // the products stay locked from the final stock check until the order is saved, so two customers cannot both
-    // buy the last unit (the order's units are then held: products.repo.js)
+    // check out the last unit with a stale price or a stock that just ran out
     await db.tx(async t => {
       await products.lockForCheckout(t, priced.items.map(i => i.id));
       const final = await priceBag(t, lines);
@@ -67,6 +69,44 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
       ...(upiId ? { upi:{ id:upiId, name:merchant.name, uri:upiUri({ vpa:upiId, name:merchant.name, amount:priced.total, note:ref }) } } : {}),
       ...(razorpayOrderId ? { razorpay:{ keyId:razorpay.keyId, orderId:razorpayOrderId, amount:toPaise(priced.total), currency:'INR', name:merchant.name } } : {})
     };
+  }
+
+  // ---------- unpaid checkouts ----------
+  // Ends one unpaid order (cancelled + expired: it holds no stock and customers no longer see it). customerId: only when
+  // it is that customer's. Does nothing when the order is paid, or no longer waiting for payment. Returns true if ended.
+  async function expire(ref, reason, { customerId = null } = {}){
+    if (!REF_PATTERN.test(ref)) return false;
+    const order = await repo.getOrder(db, ref);
+    if (!order || order.status !== 'awaiting_payment') return false;
+    if (customerId && String(order.customerId) !== String(customerId)) return false;
+    // a payment may have arrived without its webhook: ask Razorpay once more before giving up on the order
+    await payments.check(order, 0);
+    return db.tx(async t => {
+      if (!await repo.markExpired(t, ref, reason)) return false;
+      await repo.addEvent(t, ref, 'expired', { reason });
+      return true;
+    });
+  }
+
+  // the customer pressed Back on the payment page or closed the checkout: that checkout ends now (its products are
+  // still in their bag). A payment that was already on its way still counts: expire() asks Razorpay first, and a late
+  // payment on an ended checkout is applied anyway (payments.service.js applyPayment).
+  async function leaveCheckout(customerId, ref){
+    await expire(String(ref || ''), 'Checkout closed by the customer', { customerId });
+    return { ok:true };
+  }
+
+  // safety net for a checkout nobody closed (the phone switched off, the browser was killed): it ends HOLD_MINUTES after
+  // it was made. Customers never see unpaid checkouts, and they hold no stock. The server runs this every minute.
+  // Returns how many ended.
+  async function expireUnpaid(){
+    let n = 0;
+    for (const ref of await repo.staleUnpaidRefs(db, HOLD_MINUTES)){
+      try { if (await expire(ref, `Payment not completed within ${HOLD_MINUTES} minutes`)) n++; }
+      catch(err){ log.error(`[orders] could not expire ${ref}: ${err.message}`); }
+    }
+    if (n) log.info(`[orders] ${n} unpaid checkout${n === 1 ? '' : 's'} expired after ${HOLD_MINUTES} minutes`);
+    return n;
   }
 
   // a Razorpay order for the exact amount, so Razorpay can tell us when it is paid. Null when Razorpay is off or down
@@ -116,28 +156,27 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   async function payTestCard(ref, body = {}){
     const order = await find(ref);
     if (order.status === 'paid') throw conflict('paid', 'This order is already paid.');
+    if (order.status === 'cancelled' && order.expiredAt) throw conflict('expired', 'This checkout has ended. Close it and check out again from your bag. No payment was taken.');
     if (order.status === 'cancelled') throw conflict('cancelled', 'This order was cancelled. Please contact us with your order number.');
     if (!isDefaultCard({ number:body.number, cvv:body.cvv })) throw badRequest('Please check your card details.', 'invalid');
     const paymentId = `pay_TEST${randomBytes(7).toString('hex')}`;
-    let justPaid = false;
-    await db.tx(async t => {
+    const paidNow = await db.tx(async t => {
       const status = await repo.lockOrderStatus(t, ref);
-      if (status === 'paid') return;
+      if (status === 'paid') return false;
       const last4 = String(body.number ?? '').replace(/\D/g, '').slice(-4);
       const brand = cardBrand(body.number);
+      // no money moves with the default card, so when the stock has run out the payment is simply refused
+      const taken = await takeStockForOrder(t, ref);
+      if (!taken.ok) throw conflict('out_of_stock', `Sorry, not enough stock left: ${shortText(taken.short)}. No payment was taken. Please update your bag.`);
       await repo.addPayment(t, ref, { id:paymentId, method:'card', amount:toPaise(order.total) }, 'checkout');
       await repo.markPaid(t, ref);
-      await takeStockForOrder(t, ref);
       await repo.addEvent(t, ref, 'paid', { via:'test_card', paymentId, last4, ...(brand ? { brand } : {}) });
-      justPaid = true;
+      return true;
     });
     log.info(`[orders] ${ref} paid: ₹${order.total}, default card ${paymentId} (no money moved)`);
-    const updated = await find(ref);
-    if (justPaid && mailer?.isReady){
-      await mailer.notify(orderConfirmedEmail({ order:updated, siteUrl:mailer.siteUrl }));
-      if (mailer.notifyTo) await mailer.notify(orderAdminAlertEmail({ order:updated, to:mailer.notifyTo }));   // the team hears about every new paid order
-    }
-    return publicStatus(updated);
+    // the same order-confirmed email and team alert as a real payment
+    if (paidNow) await payments.sendPaymentMail(ref, 'paid');
+    return publicStatus(await find(ref));
   }
 
   async function myOrders(customerId){
@@ -207,7 +246,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   }
 
   return {
-    placeOrder, status, submitUtr, confirmRazorpay, payTestCard, myOrders, myOrder, cancelMyOrder,
+    placeOrder, status, submitUtr, confirmRazorpay, payTestCard, leaveCheckout, expireUnpaid, myOrders, myOrder, cancelMyOrder,
     myNotifications, readNotifications, reviewMyOrderItem, reviewWholeOrder
   };
 }

@@ -31,20 +31,22 @@ function customerPayment(o){
   const p = firstPayment(o);
   const paidEv = [...(o.events || [])].reverse().find(e => e.type === 'paid' || e.type === 'utr_confirmed');
   const d = paidEv?.detail || {};
-  const method = p?.method || d.method || (o.utr ? 'upi' : null);
+  const rawMethod = p?.method || d.method || (o.utr ? 'upi' : null);
+  const method = rawMethod === 'card' ? 'card' : rawMethod ? 'upi' : null;
   const last4 = d.last4 || null;
   const brand = d.brand || (d.via === 'test_card' && last4 === '1111' ? 'visa' : null);
   return {
     method,
     utr:o.utr || p?.rrn || null,
     paymentId:p?.id || d.paymentId || null,
+    reference:d.reference || null,
     vpa:p?.vpa || null,
     last4,
     brand,
     cardType:d.cardType || null,
     bank:d.bank || null,
     wallet:d.wallet || null,
-    via:d.via || (o.utr ? 'upi_qr' : null),
+    via:d.via || (p?.id?.startsWith('pay_TEST') ? 'test_card' : p ? 'razorpay' : (o.utr ? 'upi_qr' : o.paidAt ? 'manual' : null)),
     amount:p?.amount ? Math.round(p.amount / 100) : (o.status === 'paid' || o.paidAt ? o.total : null),
     paidAt:o.paidAt
   };
@@ -81,22 +83,49 @@ function customerView(o){
 // the admin panel: everything. history is every event, with who did it (detail.by) for the admin's own steps.
 function adminView(o){
   const [first, ...extra] = o.payments;
+  const pay = customerPayment(o);
   const utrHistory = o.events.filter(e => e.type.startsWith('utr_')).map(e => ({
     utr:e.detail.utr, at:e.at, result:e.type.slice(4), ...(e.detail.reason ? { reason:e.detail.reason } : {})
   }));
+  const adminPayment = first ? {
+    id:first.id,
+    method:pay.method || 'upi',
+    rawMethod:first.method,
+    vpa:first.vpa,
+    rrn:first.rrn,
+    at:first.at,
+    source:first.source,
+    via:pay.via,
+    brand:pay.brand,
+    last4:pay.last4
+  } : (o.paidAt || pay.method ? {
+    id:pay.paymentId || pay.reference || null,
+    method:pay.method || 'upi',
+    rawMethod:pay.method || 'upi',
+    vpa:null,
+    rrn:o.utr || null,
+    at:o.paidAt,
+    source:pay.via || 'manual',
+    via:pay.via || 'manual',
+    brand:pay.brand || null,
+    last4:pay.last4 || null,
+    reference:pay.reference || o.utr || null
+  } : null);
   return {
     ref:o.ref, status:o.status, createdAt:o.createdAt, paidAt:o.paidAt, deliveredAt:o.deliveredAt || null, deliveryStep:o.deliveryStep,
     loggedIn:!!o.customerId, customerId:o.customerId,
     customer:o.customer, items:o.items, subtotal:o.subtotal, shipping:o.shipping, total:o.total,
     utr:o.utr, utrSubmittedAt:o.utrSubmittedAt, utrHistory, rejectedReason:o.rejectedReason,
-    payment:first ? { id:first.id, method:first.method, vpa:first.vpa, rrn:first.rrn, at:first.at, source:first.source } : null,
+    payment:adminPayment,
     extraPayments:extra.map(p => ({ id:p.id, at:p.at })),
     courier:o.courier, trackingNo:o.trackingNo,
     cancelledAt:o.cancelledAt, cancelReason:o.cancelReason,
     refund:o.refundedAt ? { at:o.refundedAt, note:o.refundNote } : null,
-    refundDue:o.status === 'cancelled' && !!o.paidAt && !o.refundedAt,
+    returnRefundDue:(o.returns || []).reduce((s, r) => s + (r.refundDue ? Number(r.refundAmount || 0) : 0), 0),
+    refundDue:(o.status === 'cancelled' && !!o.paidAt && !o.refundedAt) || (o.returns || []).some(r => r.refundDue),
     returns:o.returns || [],
     supportTickets:o.supportTickets || [],
+    reviews:o.reviews || [],
     orderReview:o.orderReview || null,
     history:o.events.map(e => ({ type:e.type, at:e.at, by:e.detail.by || null, detail:e.detail }))
   };
@@ -158,11 +187,15 @@ const NOTIFICATION_COPY = {
   }),
   return_approved: r => ({
     title: r.detail.type === 'replacement' ? 'Replacement approved' : 'Return approved', tone: 'ok',
-    message: `Request ${r.detail.reqRef} on order ${r.orderRef} was approved${r.detail.note ? `: ${r.detail.note}` : '.'}`
+    message: `Request ${r.detail.reqRef} on order ${r.orderRef} was approved.`
   }),
   return_rejected: r => ({
     title: r.detail.type === 'replacement' ? 'Replacement not approved' : 'Return not approved', tone: 'bad',
     message: `Request ${r.detail.reqRef} on order ${r.orderRef}${r.detail.reason ? `: ${r.detail.reason}` : ' was not approved.'}`
+  }),
+  return_cancelled: r => ({
+    title: r.detail.type === 'replacement' ? 'Replacement cancelled' : 'Return cancelled', tone: 'bad',
+    message: `Your ${r.detail.type === 'replacement' ? 'replacement' : 'return'} request ${r.detail.reqRef} on order ${r.orderRef} was cancelled.`
   }),
   replacement_shipped: r => ({
     title: 'Replacement shipped', tone: 'ok',
@@ -204,4 +237,4 @@ function notificationView(r){
   };
 }
 
-export { publicStatus, customerView, adminView, notificationView };
+export { publicStatus, customerPayment, customerView, adminView, notificationView };

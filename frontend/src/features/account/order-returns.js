@@ -1,74 +1,141 @@
-// Return & Replacement UI inside Order Details: lets customers select specific delivered items and
-// quantities within 7 days of delivery, track request status, replacement tracking, and refund status.
+// Return & Replacement UI (Flipkart style): shared return/replacement stepper + refund/cancel details
+// rendered inside the top Tracking card, plus the modal picker for new requests.
 import { toast } from '../../components/toast.js';
-import { calcReturnRefund, RETURN_REASONS, RETURN_STATUS_LABELS } from '../../utils/account.js';
+import { calcReturnRefund, RETURN_REASONS } from '../../utils/account.js';
 import { $, $$ } from '../../utils/dom.js';
 import { inr } from '../../utils/format.js';
 import { esc } from '../../utils/html.js';
 import { account } from './account-state.js';
-import { day, dayDateTime } from './order-status.js';
+import { day, dayDateTime, dayTime } from './order-status.js';
 
 const RETURN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
+const CHECK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+const COPY_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+
 let activeOrderRef = null;
 let panelOpen = false;
-let formOpen = false;
 
-const STATUS_TONE = {
-  requested:'wait',
-  approved:'ok',
-  shipped:'ok',
-  completed:'done',
-  rejected:'bad'
+const canCancelReturn = r => ['requested', 'approved'].includes(r.status) && !r.refundedAt;
+
+// A refund reference that only repeats a status word ("completed", "done", "ok") tells the customer nothing.
+const FILLER = new Set(['completed', 'complete', 'done', 'ok', 'okay', 'approved', 'refunded', 'refund', 'returned', 'yes', 'na', 'n/a', '-', '.']);
+const meaningful = text => {
+  const t = String(text || '').trim();
+  return t && !FILLER.has(t.toLowerCase()) ? t : '';
 };
 
-function statusChip(r){
-  const label = RETURN_STATUS_LABELS[r.status] || r.status;
-  const tone = STATUS_TONE[r.status] || 'ok';
-  return `<span class="ac-chip ${tone}"><i aria-hidden="true"></i>${esc(label)}</span>`;
+// Where the money stands across the order's returns. A refund starts only once the item is back (status completed,
+// the same rule the backend enforces); an approved return is still waiting for the item.
+function returnTotals(o){
+  const list = (o.returns || []).filter(r => r.type === 'return' && !['rejected', 'cancelled'].includes(r.status));
+  const sum = rows => rows.reduce((s, r) => s + Number(r.refundAmount || 0), 0);
+  return {
+    refunded:sum(list.filter(r => !!r.refundedAt)),
+    processing:sum(list.filter(r => !r.refundedAt && r.status === 'completed')),
+    approved:sum(list.filter(r => !r.refundedAt && r.status === 'approved')),
+    requested:sum(list.filter(r => !r.refundedAt && r.status === 'requested'))
+  };
 }
 
-function returnCard(r){
-  const typeLabel = r.type === 'replacement' ? 'Replacement' : 'Return & refund';
-  const refundInfo = r.type === 'return' ? (
-    r.refundedAt
-      ? `<p class="ac-ret-note ok">Refund of <b>${inr(r.refundAmount)}</b> completed on ${esc(dayDateTime(r.refundedAt))}${r.refundRef ? ` (Ref: ${esc(r.refundRef)})` : ''}.</p>`
-      : r.status !== 'rejected'
-        ? `<p class="ac-ret-note">Refund amount: <b>${inr(r.refundAmount)}</b>${['approved', 'completed'].includes(r.status) ? ' — refund processing.' : ' (processed after approval & return pickup).'}</p>`
-        : ''
-  ) : '';
+function itemReturnBadgeMeta(r){
+  if (r.type === 'replacement'){
+    const map = {
+      completed:['done', '↻ Replaced'],
+      shipped:['ok', '↻ Replacement shipped'],
+      approved:['ok', '↻ Replacement approved'],
+      requested:['wait', '↻ Replacement requested'],
+      cancelled:['', '↻ Replacement cancelled'],
+      rejected:['bad', '↻ Replacement not approved']
+    };
+    return map[r.status] || ['ok', '↻ Replacement'];
+  }
+  if (r.refundedAt){
+    return ['done', `↩ Refunded ${inr(r.refundAmount)}`];
+  }
+  if (r.status === 'completed') return ['wait', `↩ Returned · Refund of ${inr(r.refundAmount)} initiated`];
+  if (r.status === 'approved') return ['wait', '↩ Return approved · Item to be picked up'];
+  if (r.status === 'requested') return ['wait', `↩ Return requested`];
+  if (r.status === 'cancelled') return ['', '↩ Return cancelled'];
+  return ['bad', '↩ Return not approved'];
+}
+
+function returnSteps(r){
+  if (r.status === 'rejected' || r.status === 'cancelled'){
+    return [
+      { label: r.type === 'replacement' ? 'Replacement requested' : 'Return requested', done:true, bad:false, current:false, at:r.createdAt },
+      { label: r.status === 'cancelled' ? 'Cancelled by you' : 'Not approved', done:false, bad:true, current:true, at:r.decidedAt || r.updatedAt }
+    ];
+  }
+  if (r.type === 'replacement'){
+    const steps = [
+      { label:'Requested', done:true, at:r.createdAt },
+      { label:'Approved', done:['approved', 'shipped', 'completed'].includes(r.status), at:r.decidedAt },
+      { label:'Shipped', done:['shipped', 'completed'].includes(r.status), at:r.shippedAt },
+      { label:'Delivered', done:r.status === 'completed', at:r.completedAt }
+    ];
+    const currentIdx = r.status === 'completed' ? 3 : r.status === 'shipped' ? 2 : r.status === 'approved' ? 1 : 0;
+    return steps.map((s, i) => ({ ...s, bad:false, current:i === currentIdx }));
+  }
+  const steps = [
+    { label:'Return requested', done:true, at:r.createdAt },
+    { label:'Approved', done:r.status !== 'requested', at:r.decidedAt },
+    { label:'Returned', done:r.status === 'completed' || !!r.completedAt, at:r.completedAt },
+    { label:'Refund completed', done:!!r.refundedAt, at:r.refundedAt }
+  ];
+  const currentIdx = r.refundedAt ? 3 : r.status === 'completed' ? 2 : r.status === 'approved' ? 1 : 0;
+  return steps.map((s, i) => ({ ...s, bad:false, current:i === currentIdx }));
+}
+
+function returnDetailBodyHtml(r){
+  const steps = returnSteps(r);
+  const stepper = `<ol class="ac-track ac-ret-track steps-${steps.length}" aria-label="Return progress">${steps.map(s =>
+    `<li class="${s.done ? 'done' : s.bad ? 'bad' : ''}${s.current ? ' current' : ''}"><i aria-hidden="true">${s.done ? CHECK_SVG : s.bad ? '×' : ''}</i><b>${esc(s.label)}</b><small>${esc(dayTime(s.at))}</small></li>`).join('')}</ol>`;
+  const amt = `<b>${inr(r.refundAmount)}</b>`;
+  const ref = meaningful(r.refundRef);
+  const refundInfo = r.type !== 'return' || ['rejected', 'cancelled'].includes(r.status) ? ''
+    : r.refundedAt
+      ? `<p class="ac-ret-note ok">Refund of ${amt} credited to your original payment method on ${esc(dayDateTime(r.refundedAt))}.${ref ? ` Refund reference: ${esc(ref)}.` : ''}</p>`
+      : r.status === 'completed'
+        ? `<p class="ac-ret-note">We received the item. Refund of ${amt} is initiated to your original payment method and usually reaches you in 5–7 business days.</p>`
+        : r.status === 'approved'
+          ? `<p class="ac-ret-note">Your return is approved. The refund of ${amt} starts as soon as we receive the item.</p>`
+          : `<p class="ac-ret-note">Refund amount: ${amt}, paid once your return is approved and the item reaches us.</p>`;
   const trackInfo = r.type === 'replacement' && r.trackingNo
-    ? `<p class="ac-ship">Replacement shipped with <b>${esc(r.courier)}</b> · Tracking number <b>${esc(r.trackingNo)}</b></p>`
+    ? `<div class="ac-ship"><span class="ac-ship-copy">Replacement shipped via <b>${esc(r.courier)}</b> · <b>${esc(r.trackingNo)}</b></span><button class="ac-copy" type="button" data-copy-text="${esc(r.trackingNo)}" data-copy-msg="Tracking copied" aria-label="Copy replacement tracking">${COPY_SVG} Copy</button></div>`
     : '';
-  return `
-    <article class="ac-ret-card">
-      <div class="ac-ret-card-top">
-        <div class="ac-order-id-wrap">
-          <b class="ac-order-id">${esc(r.id || r.reqRef)}</b>
-          <span class="ac-tag">${esc(typeLabel)}</span>
-          <small class="ac-order-time">Requested ${esc(dayDateTime(r.createdAt))}</small>
+  const reqId = esc(r.reqRef || r.id);
+  const reqKind = r.type === 'replacement' ? 'replacement' : 'return';
+  const cancelBar = canCancelReturn(r) ? `
+    <div class="ac-ret-cancel-wrap" data-ret-cancel-wrap="${reqId}">
+      <button class="ac-btn danger-ghost sm" type="button" data-ret-cancel-ask="${reqId}">Cancel ${reqKind} request</button>
+      <div class="ac-ret-cancel-confirm" data-ret-cancel-confirm hidden>
+        <span>Cancel this ${reqKind} request?</span>
+        <div class="ac-cancel-actions">
+          <button class="ac-btn danger sm" type="button" data-ret-cancel-do="${reqId}">Yes, cancel</button>
+          <button class="ac-btn ghost sm" type="button" data-ret-cancel-keep>Keep request</button>
         </div>
-        ${statusChip(r)}
       </div>
-      <ul class="ac-ret-items">
-        ${(r.items || []).map(i => `<li><span>${i.qty} × ${esc(i.name)}</span><b>${inr(i.price * i.qty)}</b></li>`).join('')}
-      </ul>
-      <p class="ac-ret-meta"><b>Reason:</b> ${esc(r.reasonLabel || r.reason)}${r.customerNote ? ` — ${esc(r.customerNote)}` : ''}</p>
-      ${r.adminNote ? `<p class="ac-ret-note${r.status === 'rejected' ? ' bad' : ''}"><b>Update:</b> ${esc(r.adminNote)}</p>` : ''}
-      ${trackInfo}
-      ${refundInfo}
-    </article>`;
+      <p class="ac-form-err" data-ret-cancel-err role="alert" hidden></p>
+    </div>` : '';
+  return `
+    ${stepper}
+    <p class="ac-ret-meta"><b>Reason:</b> ${esc(r.reasonLabel || r.reason)}${r.customerNote ? ` — ${esc(r.customerNote)}` : ''}</p>
+    ${r.status === 'rejected' && r.adminNote ? `<p class="ac-ret-note bad"><b>Not approved:</b> ${esc(r.adminNote)}</p>` : ''}
+    ${trackInfo}
+    ${refundInfo}
+    ${cancelBar}`;
 }
 
 function qtyOptions(max){
   return Array.from({ length:max }, (_, idx) => `<option value="${idx + 1}">${idx + 1}</option>`).join('');
 }
 
-function requestFormHtml(o, thumbFn, expanded = false){
+function requestFormHtml(o, thumbFn){
   const items = (o.returnableItems || []).filter(i => i.remainingQty > 0);
   if (!o.canReturn || !items.length) return '';
   const autoCheck = items.length === 1;
   return `
-    <form class="ac-rev-form ac-ret-form" data-ret-form novalidate${expanded ? '' : ' hidden'}>
+    <form class="ac-rev-form ac-ret-form" data-ret-form novalidate>
       <input type="hidden" name="type" value="return">
       <div class="ac-field">
         <label>What would you like to do?</label>
@@ -133,74 +200,60 @@ function syncRefundEstimate(main, order){
   const picked = selectedReturnItems(form, order);
   if (!picked.length){ est.hidden = true; return; }
   const amount = calcReturnRefund({ order, requestedItems:picked, existingReturns:order.returns || [] });
-  est.innerHTML = `Estimated refund after return approval: <b>${inr(amount)}</b>`;
+  est.innerHTML = `Estimated refund after the item is returned: <b>${inr(amount)}</b><br><small>Refund covers the item price only. Delivery charges are not refunded.</small>`;
   est.hidden = false;
 }
 
-function latestReturnBadge(list){
-  const r = list[0];
-  if (!r) return '';
-  const tone = STATUS_TONE[r.status] || 'ok';
-  const label = r.type === 'replacement'
-    ? ({ requested:'Replacement requested', approved:'Replacement approved', shipped:'Replacement shipped', completed:'Replacement delivered', rejected:'Not approved' }[r.status] || RETURN_STATUS_LABELS[r.status])
-    : ({ requested:'Return requested', approved:'Return approved', completed:r.refundedAt ? 'Refunded' : 'Completed', rejected:'Not approved' }[r.status] || RETURN_STATUS_LABELS[r.status]);
-  return `<span class="ac-status-pill ${tone}"><i aria-hidden="true"></i>${esc(label)}</span>`;
-}
-
+// Dialog host for submitting new return / replacement requests (item status itself lives inside each item row).
 function renderReturnSection(o, thumbFn){
-  const list = o.returns || [];
-  if (!o.canReturn && !o.returnWindowExpired && !list.length) return '';
   if (o.ref !== activeOrderRef){
     activeOrderRef = o.ref;
     panelOpen = false;
-    formOpen = false;
   }
-  const hasList = list.length > 0;
-  const intro = o.canReturn
-    ? (hasList ? `${list.length} request${list.length > 1 ? 's' : ''} · Eligible until ${day(o.returnDeadline)}` : `Return or replace eligible items until ${day(o.returnDeadline)} (within 7 days of delivery).`)
-    : o.returnWindowExpired
-      ? (hasList ? `${list.length} request${list.length > 1 ? 's' : ''} · Window closed ${day(o.returnDeadline)}` : `The 7-day return and replacement window closed on ${day(o.returnDeadline)}.`)
-      : `${list.length} request${list.length > 1 ? 's' : ''}`;
+  const dlgSub = o.canReturn ? `Eligible until ${day(o.returnDeadline)} (7 days from delivery).` : '';
   return `
-    <section class="ac-card ac-returns-card" data-returns-box>
-      <div class="ac-side-head">
-        <h2 class="ac-card-title ac-icon-head">${RETURN_SVG} Returns &amp; Replacements</h2>
-        ${latestReturnBadge(list)}
-      </div>
-      <p class="ac-rev-intro">${esc(intro)}</p>
-      <div class="ac-ret-card-actions">
-        ${o.canReturn ? '<button class="ac-btn ghost sm ac-btn-full ac-btn-outline-green" type="button" data-ret-open>Request Return / Replacement</button>' : ''}
-        ${hasList ? `<button class="ac-btn ghost sm ac-btn-full" type="button" data-ret-view>View ${list.length} request${list.length > 1 ? 's' : ''}</button>` : ''}
-      </div>
+    <div data-returns-box>
       <dialog class="ac-dialog" data-ret-dialog aria-labelledby="ac-ret-dlg-title-${esc(o.ref)}">
         <div class="ac-dialog-card">
           <header class="ac-dialog-head">
             <div>
-              <h2 class="ac-card-title ac-icon-head" id="ac-ret-dlg-title-${esc(o.ref)}">${RETURN_SVG} Returns &amp; Replacements</h2>
-              <p class="ac-rev-intro">${esc(intro)}</p>
+              <h2 class="ac-card-title ac-icon-head" id="ac-ret-dlg-title-${esc(o.ref)}">${RETURN_SVG} Request Return or Replacement</h2>
+              <p class="ac-rev-intro" data-ret-dialog-intro>${esc(dlgSub)}</p>
             </div>
             <button class="ac-dialog-close" type="button" data-ret-close aria-label="Close">×</button>
           </header>
-          <div class="ac-dialog-body">
-            ${o.canReturn && hasList ? `<div class="ac-dialog-bar" data-ret-new-bar${formOpen ? ' hidden' : ''}>
-              <button class="ac-btn ghost sm ac-btn-outline-green" type="button" data-ret-open>+ New return / replacement request</button>
-            </div>` : ''}
-            ${requestFormHtml(o, thumbFn, formOpen)}
-            ${hasList ? `<div class="ac-ret-list">${list.map(returnCard).join('')}</div>` : ''}
+          <div class="ac-dialog-body" data-ret-dialog-body>
+            ${requestFormHtml(o, thumbFn)}
           </div>
         </div>
       </dialog>
-    </section>`;
+    </div>`;
 }
 
-function setReturnPanel(main, open, openForm = false){
-  panelOpen = open;
-  formOpen = open && openForm;
+function updateReturnSection(main, o, thumbFn){
   const box = $('[data-returns-box]', main);
   if (!box) return;
-  const dlg = $('[data-ret-dialog]', box), form = $('[data-ret-form]', box), newBar = $('[data-ret-new-bar]', box);
-  if (form) form.hidden = !formOpen;
-  if (newBar) newBar.hidden = formOpen;
+  const dlgIntro = $('[data-ret-dialog-intro]', box);
+  const dlgBody = $('[data-ret-dialog-body]', box);
+  if (dlgIntro) dlgIntro.textContent = o.canReturn ? `Eligible until ${day(o.returnDeadline)} (7 days from delivery).` : '';
+  if (dlgBody) dlgBody.innerHTML = requestFormHtml(o, thumbFn);
+}
+
+function setReturnPanel(main, open, preselectProductId = null){
+  panelOpen = !!open;
+  const box = $('[data-returns-box]', main);
+  if (!box) return;
+  const dlg = $('[data-ret-dialog]', box);
+  const form = $('[data-ret-form]', box);
+  if (form && open){
+    const checkboxes = $$('input[name="pick"]', form);
+    if (preselectProductId){
+      checkboxes.forEach(cb => { cb.checked = cb.value === preselectProductId; });
+    } else {
+      const auto = checkboxes.length === 1;
+      checkboxes.forEach(cb => { cb.checked = auto; });
+    }
+  }
   if (dlg){
     if (panelOpen && !dlg.open) dlg.showModal();
     else if (!panelOpen && dlg.open) dlg.close();
@@ -210,34 +263,89 @@ function setReturnPanel(main, open, openForm = false){
 function bindReturnDialog(main){
   const dlg = $('[data-returns-box] [data-ret-dialog]', main);
   if (!dlg) return;
-  dlg.addEventListener('close', () => { panelOpen = false; formOpen = false; });
+  dlg.addEventListener('close', () => { panelOpen = false; });
   if (panelOpen && !dlg.open) dlg.showModal();
 }
 
-function handleReturnClick(main, target, order){
-  const dlg = $('[data-returns-box] [data-ret-dialog]', main);
-  if (dlg && (target === dlg || target.closest('[data-ret-close]'))){
-    setReturnPanel(main, false, false);
+async function handleCancelReturnAction(wrap, order, onSaved){
+  const reqRef = wrap?.dataset.retCancelWrap;
+  const doBtn = $('[data-ret-cancel-do]', wrap);
+  const err = $('[data-ret-cancel-err]', wrap);
+  if (!reqRef || !doBtn || doBtn.disabled) return;
+  if (err){ err.hidden = true; err.textContent = ''; }
+  doBtn.disabled = true;
+  doBtn.textContent = 'Cancelling…';
+  try {
+    const res = await account.cancelOrderReturn(order.ref, reqRef);
+    const kind = res?.request?.type === 'replacement' ? 'Replacement' : 'Return';
+    toast(`${kind} request cancelled.`);
+    await onSaved?.(res?.order || null);
+  } catch(ex){
+    if (err){ err.textContent = ex.message; err.hidden = false; }
+    doBtn.disabled = false;
+    doBtn.textContent = 'Yes, cancel';
+  }
+}
+
+function handleReturnClick(main, target, order, onSaved){
+  const askBtn = target.closest('[data-ret-cancel-ask]');
+  if (askBtn){
+    const wrap = askBtn.closest('[data-ret-cancel-wrap]');
+    $$('[data-ret-cancel-confirm]', main).forEach(el => { el.hidden = true; });
+    $$('[data-ret-cancel-ask]', main).forEach(el => { el.hidden = false; });
+    if (wrap){
+      askBtn.hidden = true;
+      const box = $('[data-ret-cancel-confirm]', wrap);
+      if (box) box.hidden = false;
+      const err = $('[data-ret-cancel-err]', wrap);
+      if (err) err.hidden = true;
+    }
     return true;
   }
 
-  const viewBtn = target.closest('[data-ret-view]');
-  if (viewBtn){
-    setReturnPanel(main, true, false);
+  const keepBtn = target.closest('[data-ret-cancel-keep]');
+  if (keepBtn){
+    const wrap = keepBtn.closest('[data-ret-cancel-wrap]');
+    if (wrap){
+      const box = $('[data-ret-cancel-confirm]', wrap);
+      const ask = $('[data-ret-cancel-ask]', wrap);
+      const err = $('[data-ret-cancel-err]', wrap);
+      if (box) box.hidden = true;
+      if (ask) ask.hidden = false;
+      if (err) err.hidden = true;
+    }
+    return true;
+  }
+
+  const doBtn = target.closest('[data-ret-cancel-do]');
+  if (doBtn){
+    handleCancelReturnAction(doBtn.closest('[data-ret-cancel-wrap]'), order, onSaved);
+    return true;
+  }
+
+  const dlg = $('[data-returns-box] [data-ret-dialog]', main);
+  if (dlg && (target === dlg || target.closest('[data-ret-close]'))){
+    setReturnPanel(main, false);
+    return true;
+  }
+
+  const itemBtn = target.closest('[data-ret-item]');
+  if (itemBtn){
+    setReturnPanel(main, true, itemBtn.dataset.retItem);
+    syncRefundEstimate(main, order);
     return true;
   }
 
   const openBtn = target.closest('[data-ret-open]');
   if (openBtn){
-    setReturnPanel(main, true, true);
+    setReturnPanel(main, true);
     syncRefundEstimate(main, order);
     return true;
   }
 
   const cancelBtn = target.closest('[data-ret-cancel]');
   if (cancelBtn){
-    const hasList = (order.returns || []).length > 0;
-    setReturnPanel(main, hasList, false);
+    setReturnPanel(main, false);
     const err = $('[data-ret-err]', main);
     if (err) err.hidden = true;
     return true;
@@ -294,11 +402,12 @@ async function handleReturnSubmit(form, order, onSaved){
   err.hidden = true;
   btn.disabled = true; btn.textContent = 'Submitting…';
   try {
-    await account.requestOrderReturn(order.ref, { type, reason, note, items });
-    formOpen = false;
-    panelOpen = true;
+    const res = await account.requestOrderReturn(order.ref, { type, reason, note, items });
+    panelOpen = false;
+    const dlg = form.closest('dialog');
+    if (dlg?.open) dlg.close();
     toast(type === 'replacement' ? 'Replacement request submitted.' : 'Return request submitted.');
-    await onSaved?.();
+    await onSaved?.(res?.order || null);
   } catch(ex){
     err.textContent = ex.message;
     err.hidden = false;
@@ -306,4 +415,7 @@ async function handleReturnSubmit(form, order, onSaved){
   }
 }
 
-export { bindReturnDialog, renderReturnSection, handleReturnClick, handleReturnChange, handleReturnSubmit };
+export {
+  bindReturnDialog, renderReturnSection, updateReturnSection, handleReturnClick, handleReturnChange,
+  handleReturnSubmit, itemReturnBadgeMeta, returnDetailBodyHtml, returnTotals
+};

@@ -96,12 +96,79 @@ function reviewHints(o, reviewedCount, itemsCount){
   };
 }
 
-function renderReviewSection(o, thumbFn){
-  const allow = o.canReview ?? (o.status === 'paid' && o.deliveryStep === 'delivered');
-  if (!allow) return '';
+function reviewViewModel(o){
   const items = o.items || [];
   const byProduct = new Map((o.reviews || []).map(r => [r.productId, r]));
   const reviewedCount = items.filter(i => byProduct.has(i.id)).length;
+  const { openHint, closedHint } = reviewHints(o, reviewedCount, items.length);
+  const specificLabel = items.length === 1 ? 'Specific product' : 'Specific products';
+  const specificCount = reviewedCount ? `${reviewedCount}/${items.length}` : (items.length > 1 ? String(items.length) : '');
+  return { items, byProduct, openHint, closedHint, specificLabel, specificCount };
+}
+
+function renderReviewToggleInner(closedHint){
+  return `
+    <div class="ac-toggle-copy">
+      <h2 class="ac-card-title ac-icon-head">${STAR_ICON} Rate &amp; Review</h2>
+      <p class="ac-rev-intro">${esc(closedHint)}</p>
+    </div>
+    <span class="ac-side-chev" aria-hidden="true">${CHEVRON_RIGHT_SVG}</span>`;
+}
+
+function renderReviewComposer(o, thumbFn, vm){
+  const { items, byProduct, specificLabel, specificCount } = vm;
+  return `
+    <div class="ac-rev-composer" id="ac-rev-panel-${esc(o.ref)}" data-rev-composer>
+      <div class="ac-tabs ac-rev-modes" role="tablist" aria-label="Review scope">
+        <button class="ac-tab" type="button" role="tab" aria-selected="${activeMode === 'combined' ? 'true' : 'false'}" aria-pressed="${activeMode === 'combined' ? 'true' : 'false'}" data-rev-mode="combined">
+          For all (Combined)${o.orderReview ? ' ✓' : ''}
+        </button>
+        <button class="ac-tab" type="button" role="tab" aria-selected="${activeMode === 'individual' ? 'true' : 'false'}" aria-pressed="${activeMode === 'individual' ? 'true' : 'false'}" data-rev-mode="individual">
+          ${specificLabel}${specificCount ? ` <span>${esc(specificCount)}</span>` : ''}
+        </button>
+      </div>
+      <div class="ac-rev-pane" data-rev-pane="combined"${activeMode !== 'combined' ? ' hidden' : ''}>
+        <div class="ac-rev-list">
+          ${reviewBlock({
+            key: ORDER_KEY,
+            heading: 'Combined order review',
+            subtitle: 'One overall review for this order',
+            existing: o.orderReview,
+            withHead: false,
+            withStars: true,
+            withTitle: false,
+            initialRating: draftRating,
+            cancelAction: o.orderReview ? 'edit' : 'clear',
+            placeholder: 'Share your feedback about this order',
+            submitLabel: 'Submit review'
+          })}
+        </div>
+      </div>
+      <div class="ac-rev-pane" data-rev-pane="individual"${activeMode !== 'individual' ? ' hidden' : ''}>
+        <div class="ac-rev-list">
+          ${items.map(i => {
+            const existing = byProduct.get(i.id);
+            return reviewBlock({
+              key: i.id,
+              heading: i.name,
+              subtitle: 'Delivered — tap a star to rate',
+              existing,
+              thumbHtml: thumbFn(i.id),
+              withInlineStars: !existing,
+              withStars: Boolean(existing),
+              withTitle: true,
+              placeholder: 'Share how this product worked for you',
+              collapsed: true
+            });
+          }).join('')}
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderReviewSection(o, thumbFn){
+  const allow = o.canReview ?? (o.status === 'paid' && o.deliveryStep === 'delivered');
+  if (!allow) return '';
   if (wantSpecificRef === o.ref){
     activeOrderRef = o.ref;
     activeMode = 'individual';
@@ -114,79 +181,39 @@ function renderReviewSection(o, thumbFn){
     panelOpen = false;
     draftRating = 0;
   }
-  const { openHint, closedHint } = reviewHints(o, reviewedCount, items.length);
-  const hintText = panelOpen ? openHint : closedHint;
-  const specificLabel = items.length === 1 ? 'Specific product' : 'Specific products';
-  const specificCount = reviewedCount ? `${reviewedCount}/${items.length}` : (items.length > 1 ? String(items.length) : '');
+  const vm = reviewViewModel(o);
   return `
     <section class="ac-card ac-reviews-card" data-reviews-box>
       <button class="ac-side-link-card" type="button" data-rev-toggle aria-haspopup="dialog">
-        <div class="ac-toggle-copy">
-          <h2 class="ac-card-title ac-icon-head">${STAR_ICON} Rate &amp; Review</h2>
-          <p class="ac-rev-intro">${esc(closedHint)}</p>
-        </div>
-        <span class="ac-side-chev" aria-hidden="true">${CHEVRON_RIGHT_SVG}</span>
+        ${renderReviewToggleInner(vm.closedHint)}
       </button>
       <dialog class="ac-dialog" data-rev-dialog aria-labelledby="ac-rev-dlg-title-${esc(o.ref)}">
         <div class="ac-dialog-card">
           <header class="ac-dialog-head">
             <div>
               <h2 class="ac-card-title ac-icon-head" id="ac-rev-dlg-title-${esc(o.ref)}">${STAR_ICON} Rate &amp; Review</h2>
-              <p class="ac-rev-intro">${esc(openHint)}</p>
+              <p class="ac-rev-intro" data-rev-dialog-hint>${esc(vm.openHint)}</p>
             </div>
             <button class="ac-dialog-close" type="button" data-rev-close aria-label="Close">×</button>
           </header>
-          <div class="ac-dialog-body">
-            <div class="ac-rev-composer" id="ac-rev-panel-${esc(o.ref)}" data-rev-composer>
-              <div class="ac-tabs ac-rev-modes" role="tablist" aria-label="Review scope">
-                <button class="ac-tab" type="button" role="tab" aria-selected="${activeMode === 'combined' ? 'true' : 'false'}" aria-pressed="${activeMode === 'combined' ? 'true' : 'false'}" data-rev-mode="combined">
-                  For all (Combined)${o.orderReview ? ' ✓' : ''}
-                </button>
-                <button class="ac-tab" type="button" role="tab" aria-selected="${activeMode === 'individual' ? 'true' : 'false'}" aria-pressed="${activeMode === 'individual' ? 'true' : 'false'}" data-rev-mode="individual">
-                  ${specificLabel}${specificCount ? ` <span>${esc(specificCount)}</span>` : ''}
-                </button>
-              </div>
-              <div class="ac-rev-pane" data-rev-pane="combined"${activeMode !== 'combined' ? ' hidden' : ''}>
-                <div class="ac-rev-list">
-                  ${reviewBlock({
-                    key: ORDER_KEY,
-                    heading: 'Combined order review',
-                    subtitle: 'One overall review for this order',
-                    existing: o.orderReview,
-                    withHead: false,
-                    withStars: true,
-                    withTitle: false,
-                    initialRating: draftRating,
-                    cancelAction: o.orderReview ? 'edit' : 'clear',
-                    placeholder: 'Share your feedback about this order',
-                    submitLabel: 'Submit review'
-                  })}
-                </div>
-              </div>
-              <div class="ac-rev-pane" data-rev-pane="individual"${activeMode !== 'individual' ? ' hidden' : ''}>
-                <div class="ac-rev-list">
-                  ${items.map(i => {
-                    const existing = byProduct.get(i.id);
-                    return reviewBlock({
-                      key: i.id,
-                      heading: i.name,
-                      subtitle: 'Delivered — tap a star to rate',
-                      existing,
-                      thumbHtml: thumbFn(i.id),
-                      withInlineStars: !existing,
-                      withStars: Boolean(existing),
-                      withTitle: true,
-                      placeholder: 'Share how this product worked for you',
-                      collapsed: true
-                    });
-                  }).join('')}
-                </div>
-              </div>
-            </div>
+          <div class="ac-dialog-body" data-rev-dialog-body>
+            ${renderReviewComposer(o, thumbFn, vm)}
           </div>
         </div>
       </dialog>
     </section>`;
+}
+
+function updateReviewSection(main, o, thumbFn){
+  const box = $('[data-reviews-box]', main);
+  if (!box) return;
+  const vm = reviewViewModel(o);
+  const toggle = $('[data-rev-toggle]', box);
+  const hint = $('[data-rev-dialog-hint]', box);
+  const body = $('[data-rev-dialog-body]', box);
+  if (toggle) toggle.innerHTML = renderReviewToggleInner(vm.closedHint);
+  if (hint) hint.textContent = vm.openHint;
+  if (body) body.innerHTML = renderReviewComposer(o, thumbFn, vm);
 }
 
 function syncStars(container, key, val){
@@ -341,21 +368,22 @@ async function handleReviewSubmit(form, orderRef, onSaved){
   const orig = btn.textContent;
   btn.disabled = true; btn.textContent = 'Saving…';
   try {
+    let res;
     if (key === ORDER_KEY){
-      await account.saveOrderFeedback(orderRef, { rating, comment:form.elements.comment.value });
+      res = await account.saveOrderFeedback(orderRef, { rating, comment:form.elements.comment.value });
       draftRating = 0;
       activeMode = 'combined';
       panelOpen = true;
       toast('Thank you! Your combined order review is saved.');
     } else {
-      await account.saveOrderReview(orderRef, {
+      res = await account.saveOrderReview(orderRef, {
         productId:key, rating, title:form.elements.title.value, comment:form.elements.comment.value
       });
       activeMode = 'individual';
       panelOpen = true;
       toast('Thank you! Your product review is saved.');
     }
-    await onSaved?.();
+    await onSaved?.(res?.order || null);
   } catch(ex){
     err.textContent = ex.message;
     err.hidden = false;
@@ -490,7 +518,7 @@ async function handleCardReviewSubmit(form, orders, onSaved){
       else targetOrder.orderReview = res?.orderReview || { rating, comment:comment.trim(), at:new Date().toISOString() };
     }
     toast('Thank you! Your combined order review is saved.');
-    await onSaved?.();
+    await onSaved?.(targetOrder || null);
   } catch(ex){
     err.textContent = ex.message;
     err.hidden = false;
@@ -523,6 +551,6 @@ function openProductReview(main, productId){
 }
 
 export {
-  bindReviewDialog, renderReviewSection, handleReviewClick, handleReviewSubmit, consumeReviewScroll, openProductReview,
+  bindReviewDialog, renderReviewSection, updateReviewSection, handleReviewClick, handleReviewSubmit, consumeReviewScroll, openProductReview,
   renderCardReviewStrip, renderCardReviewDrawer, handleCardReviewClick, handleCardReviewSubmit
 };

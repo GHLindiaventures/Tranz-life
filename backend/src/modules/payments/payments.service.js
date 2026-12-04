@@ -3,16 +3,32 @@
 //   checkout  the customer's browser says it paid (we check the signature, then ask Razorpay)
 //   webhook   Razorpay calls us (signed with the webhook secret)
 //   check     we ask Razorpay, when the customer's page or the admin page looks at an unpaid order
+import { orderAdminAlertEmail, orderCancelledEmail, orderConfirmedEmail } from '../../lib/email-templates.js';
 import { badRequest, conflict, HttpError } from '../../lib/errors.js';
-import { orderAdminAlertEmail, orderConfirmedEmail } from '../../lib/email-templates.js';
 import { toPaise } from '../../lib/shared.js';
 import * as repo from '../orders/orders.repo.js';
-import { takeStockForOrder } from '../products/stock.repo.js';
+import { shortText, takeStockForOrder } from '../products/stock.repo.js';
 
 const PAYMENT_ID = /^pay_[A-Za-z0-9]{6,40}$/;
 const CHECK_EVERY_MS = 8000; // ask Razorpay about one order at most this often
 
 function createPaymentService({ db, razorpay, mailer = null, log = console }){
+  // after a payment: the customer gets the order confirmation and the team a new-order alert, or, when the stock ran
+  // out meanwhile, the customer hears it was cancelled and refunded. Sent after the database work; never throws.
+  async function sendPaymentMail(ref, mail){
+    if (!mail || !mailer?.isReady) return;
+    try {
+      const fresh = await repo.getOrder(db, ref);
+      if (!fresh) return;
+      if (mail === 'paid'){
+        await mailer.notify(orderConfirmedEmail({ order:fresh, siteUrl:mailer.siteUrl }));
+        if (mailer.notifyTo) await mailer.notify(orderAdminAlertEmail({ order:fresh, to:mailer.notifyTo }));
+      } else {
+        await mailer.notify(orderCancelledEmail({ order:fresh, reason:mail.reason, refundDue:true, siteUrl:mailer.siteUrl }));
+      }
+    } catch(err){ log.error(`[smtp] ${ref}: ${err.message}`); }
+  }
+
   const lastCheck = new Map();
 
   // records one Razorpay payment and marks the order paid. Safe to call again with the same payment.
@@ -22,13 +38,31 @@ function createPaymentService({ db, razorpay, mailer = null, log = console }){
       log.error(`[razorpay] ${order.ref}: payment ${p.id} is for ${p.currency} ${p.amount / 100}, not ₹${order.total}. Not marked paid; check it in the Razorpay dashboard.`);
       return false;
     }
-    let justPaid = false;
-    const recorded = await db.tx(async t => {
+    let mail = null;   // what to email once the transaction is in: 'paid', or { reason } for a paid order cancelled for stock
+    const done = await db.tx(async t => {
       if (!await repo.addPayment(t, order.ref, p, source)) return true; // already recorded
       const status = await repo.lockOrderStatus(t, order.ref);
       if (status === 'paid'){
         await repo.addEvent(t, order.ref, 'paid_twice', { paymentId:p.id });
         log.warn(`[razorpay] ${order.ref} was already paid, and payment ${p.id} paid ₹${order.total} again. Refund it from the Razorpay dashboard.`);
+        return true;
+      }
+      if (status === 'cancelled' && order.expiredAt && !order.paidAt){
+        // the checkout expired, but the customer paid after all (e.g. a slow UPI app): the order goes ahead when the
+        // stock is still there, otherwise it stays cancelled and its refund is due
+        const taken = await takeStockForOrder(t, order.ref);
+        await repo.markPaid(t, order.ref);
+        await repo.addEvent(t, order.ref, 'paid', { via:'razorpay', paymentId:p.id, source, late:true, ...(p.method ? { method:p.method } : {}) });
+        if (taken.ok){
+          mail = 'paid';
+          log.info(`[razorpay] ${order.ref}: paid after its checkout expired. Stock was still there, so the order goes ahead.`);
+          return true;
+        }
+        const reason = `Out of stock: ${shortText(taken.short)}`;
+        await repo.markCancelled(t, order.ref, reason);
+        await repo.addEvent(t, order.ref, 'cancelled', { reason, refundDue:true, by:'Shop' });
+        mail = { reason };
+        log.warn(`[razorpay] ${order.ref}: paid ₹${order.total} (${p.id}) after its checkout expired, but ${shortText(taken.short)}. Refund it from the Razorpay dashboard, then record it on the admin page.`);
         return true;
       }
       if (status === 'cancelled'){
@@ -39,7 +73,18 @@ function createPaymentService({ db, razorpay, mailer = null, log = console }){
       }
       if (status === 'verifying') log.warn(`[razorpay] ${order.ref}: paid by Razorpay after UTR ${order.utr} was sent. Check whether the customer paid twice.`);
       await repo.markPaid(t, order.ref);
-      await takeStockForOrder(t, order.ref);
+      const taken = await takeStockForOrder(t, order.ref);
+      if (!taken.ok){
+        // the money is in, but the units are gone (the order waited too long and others bought them): it is cancelled
+        // and shows under Refunds due. Stock is untouched, so it never goes below 0.
+        const reason = `Out of stock: ${shortText(taken.short)}`;
+        await repo.addEvent(t, order.ref, 'paid', { via:'razorpay', paymentId:p.id, source, ...(p.method ? { method:p.method } : {}) });
+        await repo.markCancelled(t, order.ref, reason);
+        await repo.addEvent(t, order.ref, 'cancelled', { reason, refundDue:true, by:'Shop' });
+        mail = { reason };
+        log.warn(`[razorpay] ${order.ref}: paid ₹${order.total} (${p.id}) but ${shortText(taken.short)}. Cancelled; refund it from the Razorpay dashboard, then record it on the admin page.`);
+        return true;
+      }
       await repo.addEvent(t, order.ref, 'paid', {
         via:'razorpay',
         paymentId:p.id,
@@ -53,16 +98,11 @@ function createPaymentService({ db, razorpay, mailer = null, log = console }){
       });
       justPaid = true;
       log.info(`[orders] ${order.ref} paid: ₹${order.total}, Razorpay ${p.id} (${source})`);
+      mail = 'paid';
       return true;
     });
-    if (justPaid && mailer?.isReady){
-      const fresh = await repo.getOrder(db, order.ref);
-      if (fresh){
-        await mailer.notify(orderConfirmedEmail({ order:fresh, siteUrl:mailer.siteUrl }));
-        if (mailer.notifyTo) await mailer.notify(orderAdminAlertEmail({ order:fresh, to:mailer.notifyTo }));   // the team hears about every new paid order
-      }
-    }
-    return recorded;
+    await sendPaymentMail(order.ref, mail);
+    return done;
   }
 
   // asks Razorpay for the order's payments (when the webhook has not arrived, or is not set up). Never throws.
@@ -104,7 +144,7 @@ function createPaymentService({ db, razorpay, mailer = null, log = console }){
     }
   }
 
-  return { check, confirmFromCheckout, handleWebhook };
+  return { check, confirmFromCheckout, handleWebhook, sendPaymentMail };
 }
 
 export { createPaymentService };

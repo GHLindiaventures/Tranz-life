@@ -39,6 +39,12 @@ function ordersRoutes({ orders, returns, support }){
     res.json(await orders.confirmRazorpay(req.params.ref, req.body));
   });
 
+  // the customer left the payment page (Back, closed the checkout, left the site): their unpaid checkout ends now
+  r.post('/orders/:ref/leave', requireCustomer, async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.leaveCheckout(req.customer.id, req.params.ref));
+  });
+
   // { number, cvv } of the default card -> status "paid"
   r.post('/orders/:ref/test-card', async (req, res) => {
     limitPay(req.ip);
@@ -76,6 +82,11 @@ function ordersRoutes({ orders, returns, support }){
 
   r.post('/me/orders/:ref/returns', requireCustomer, async (req, res) => {
     res.status(201).json(await returns.requestReturn(req.customer.id, req.params.ref, req.body));
+  });
+
+  r.post('/me/orders/:ref/returns/:reqRef/cancel', requireCustomer, async (req, res) => {
+    limitCancel(req.ip);
+    res.json(await returns.cancelReturn(req.customer.id, req.params.ref, req.params.reqRef));
   });
 
   r.post('/me/orders/:ref/support', requireCustomer, async (req, res) => {

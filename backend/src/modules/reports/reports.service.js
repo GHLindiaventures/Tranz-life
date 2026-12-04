@@ -94,7 +94,8 @@ function createReportService({ db, products }){
       repo.totalsBetween(db, from, to), repo.refundsBetween(db, from, to), repo.buyerStatsBetween(db, from, to), repo.pipelineBetween(db, from, to)]);
     const rate = (n, of) => of ? n / of : 0;
     return {
-      revenue:totals.revenue, refunds:refunds.amount, netRevenue:totals.revenue - refunds.amount,
+      // revenue counts paid orders only, so a cancelled order is already out of it: only return refunds come off again
+      revenue:totals.revenue, refunds:refunds.amount, returnRefunds:refunds.returns, netRevenue:totals.revenue - refunds.returns,
       placed:totals.orders, orders:totals.paid, buyers:buyers.buyers,
       aov:totals.paid ? Math.round(totals.revenue / totals.paid) : 0,
       repeatRate:rate(buyers.repeat, buyers.buyers), paidRate:rate(totals.paid, totals.orders), cancelRate:rate(pipeline.cancelled, totals.orders)

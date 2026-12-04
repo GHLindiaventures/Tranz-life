@@ -191,6 +191,34 @@ function initReactor(getProgress) {
   miniSeek.addEventListener('input', () => handleSeek(miniSeek));
   modalSeek.addEventListener('input', () => handleSeek(modalSeek));
 
+  // Real full screen where the browser allows it (desktop, Android, iPad): no address bar, and on a phone it turns
+  // to landscape so the 16:9 video fills the screen. iPhones cannot put a page element full screen, so there the
+  // modal covers the page and shows the whole video (styles: portrait screens fit it instead of cropping it).
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  let wentFullscreen = false;
+  function enterFullscreen() {
+    const req = modal.requestFullscreen || modal.webkitRequestFullscreen;
+    if (!req) return;
+    try {
+      Promise.resolve(req.call(modal, { navigationUI: 'hide' }))
+        .then(() => {
+          wentFullscreen = true;
+          if (matchMedia('(pointer: coarse)').matches) return screen.orientation?.lock?.('landscape');
+        })
+        .catch(() => {});
+    } catch (_) {}
+  }
+  function exitFullscreen() {
+    try { screen.orientation?.unlock?.(); } catch (_) {}
+    if (!fsEl()) return;
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    try { Promise.resolve(exit?.call(document)).catch(() => {}); } catch (_) {}
+  }
+  // leaving full screen with the browser's own Esc / back gesture closes the video too
+  const onFsChange = () => { if (!fsEl() && wentFullscreen) { wentFullscreen = false; closeModal(); } };
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('webkitfullscreenchange', onFsChange);
+
   function openModal(e) {
     if (e) e.stopPropagation();
     if (isOpen) return;
@@ -199,6 +227,7 @@ function initReactor(getProgress) {
     if (!miniVideo.paused) miniVideo.pause();
     modal.classList.add('is-open');
     modal.setAttribute('aria-hidden', 'false');
+    enterFullscreen();
     if (!userPaused) modalVideo.play().catch(() => {});
     syncPlayButtons();
   }
@@ -206,6 +235,8 @@ function initReactor(getProgress) {
   function closeModal() {
     if (!isOpen) return;
     isOpen = false;
+    wentFullscreen = false;
+    exitFullscreen();
     miniVideo.currentTime = modalVideo.currentTime || 0;
     if (!modalVideo.paused) modalVideo.pause();
     modal.classList.remove('is-open');

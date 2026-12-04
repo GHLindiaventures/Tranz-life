@@ -3,7 +3,7 @@ import { ago, api, dateTime, empty, fill, h, loading, pageHead, pager, plural, p
 
 const FILTERS = [['', 'Everything'], ['order', 'Orders'], ['return', 'Returns'], ['support', 'Support'], ['product', 'Products'], ['stock', 'Stock'], ['staff', 'Team & sign-ins'], ['enquiry', 'Enquiries'], ['certificate', 'Licences']];
 const ACTIONS = {
-  'order.confirm':'Confirmed payment', 'order.reject':'Rejected UTR', 'order.delivery':'Moved delivery step', 'order.ship':'Shipped order',
+  'order.confirm':'Confirmed payment', 'order.reject':'Rejected payment', 'order.delivery':'Moved delivery step', 'order.ship':'Shipped order',
   'order.cancel':'Cancelled order', 'order.refund':'Recorded refund', 'order.notes':'Added note',
   'return.approve':'Approved return/replacement', 'return.reject':'Rejected return/replacement', 'return.ship':'Shipped replacement',
   'return.complete':'Completed return/replacement', 'return.refund':'Recorded return refund',

@@ -8,8 +8,8 @@
 import { createApp } from './app.js';
 import { loadSettings } from './config.js';
 import { connectDb } from './db/index.js';
-import { migrate } from './db/migrate.js';
 import { createMailer } from './lib/mailer.js';
+import { migrate } from './db/migrate.js';
 import { syncFirstOwner } from './modules/admin/admins.service.js';
 import { chooseCodeSender } from './modules/auth/otp.js';
 import { createRazorpay } from './modules/payments/razorpay.client.js';
