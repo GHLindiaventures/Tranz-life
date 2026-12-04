@@ -22,13 +22,9 @@ const RULES = [
   [/^\/certificates$/, 'certificate', () => 'certificate.create'],
   [/^\/certificates\/([^/]+)$/, 'certificate', () => 'certificate.update'],
   [/^\/certificates\/([^/]+)\/delete$/, 'certificate', () => 'certificate.delete'],
-<<<<<<< HEAD
-  [/^\/certificates\/([^/]+)\/document$/, 'certificate', () => 'certificate.document']
-=======
   [/^\/certificates\/([^/]+)\/document$/, 'certificate', () => 'certificate.document'],
   [/^\/returns\/([^/]+)\/(approve|reject|ship|complete|refund)$/, 'return', m => `return.${m[2]}`],
   [/^\/support\/([^/]+)\/(reply|status)$/, 'support', m => `support.${m[2]}`]
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 ];
 
 // which change a URL is ({ entity, entityId, action }), or null for one that is not logged

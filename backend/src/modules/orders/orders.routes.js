@@ -9,17 +9,16 @@
 // My Orders (logged in)
 //   GET  /api/me/orders               -> { orders }   newest first
 //   GET  /api/me/orders/:ref          -> { order }    with the delivery address and the tracking timeline
+//   POST /api/me/orders/:ref/cancel   { reason? } -> { order }   cancels before the order ships
+//   GET  /api/me/notifications        -> { notifications, unreadCount }
+//   POST /api/me/notifications/read   -> { notifications, unreadCount }
 import { Router } from 'express';
 import { rateLimit } from '../../lib/http.js';
 import { requireCustomer } from '../auth/auth.middleware.js';
 
-<<<<<<< HEAD
-function ordersRoutes({ orders }){
-=======
 function ordersRoutes({ orders, returns, support }){
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   const r = Router();
-  const limitOrders = rateLimit(30, 60e3), limitUtr = rateLimit(10, 60e3), limitPay = rateLimit(30, 60e3);
+  const limitOrders = rateLimit(30, 60e3), limitUtr = rateLimit(10, 60e3), limitPay = rateLimit(30, 60e3), limitCancel = rateLimit(10, 60e3);
 
   r.post('/orders', async (req, res) => {
     limitOrders(req.ip);
@@ -60,8 +59,6 @@ function ordersRoutes({ orders, returns, support }){
     res.json({ order:await orders.myOrder(req.customer.id, req.params.ref) });
   });
 
-<<<<<<< HEAD
-=======
   r.post('/me/orders/:ref/cancel', requireCustomer, async (req, res) => {
     limitCancel(req.ip);
     res.json({ order:await orders.cancelMyOrder(req.customer.id, req.params.ref, req.body?.reason) });
@@ -96,7 +93,6 @@ function ordersRoutes({ orders, returns, support }){
     res.status(201).json(await support.requestSupport(req.customer.id, req.params.ref, req.body));
   });
 
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   return r;
 }
 

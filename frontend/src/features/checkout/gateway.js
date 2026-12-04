@@ -2,7 +2,6 @@
 // order, so Razorpay reports it and the order confirms by itself, with no UTR:
 //   UPI on a computer: a QR code for this order appears on the page; the customer scans it with any UPI app on their phone.
 //   UPI on a phone:    the customer taps Google Pay, PhonePe, Paytm, BHIM or another app, which opens with the amount filled in.
-//   Card:              debit, credit or ATM card details go from the browser straight to Razorpay; the bank asks for an OTP.
 // Without Razorpay (or when Razorpay cannot show a QR code), the UPI tab falls back to a QR code for TranzLife's own UPI ID
 // ("company" QR), and the customer sends the UTR, which TranzLife checks on the admin page.
 //
@@ -11,17 +10,17 @@
 //         customer's order goes to their account (My Orders).
 //   demo: the same flow inside the browser, with no server and no money.
 //
-//   methods                          -> payment tabs: ['upi', 'card']
+//   methods                          -> payment tabs: ['upi', 'card'] (card payments need Razorpay)
 //   createOrder({ lines, customer }) -> order { ref, items, subtotal, shipping, total, customer, methods, upiMode, upi?, razorpay? }
 //                                       upiMode 'gateway': Razorpay QR code / UPI apps; 'company': TranzLife's own QR + UTR
-//   prepare(order)                   -> loads Razorpay's script ahead of the tap (a UPI app or card window opens only from a tap)
+//   prepare(order)                   -> loads Razorpay's script ahead of the tap (a UPI app opens only from a tap)
 //   showQr(order, { onQr })          -> { done, cancel, simulate? }  computer: QR code for this order. onQr({ uri, expiresAt })
 //                                       when it is ready, onQr({ expired:true }) when it runs out. Rejects with code
 //                                       'qr_unavailable' when Razorpay cannot show one (use the company QR instead).
 //   payUpi(order, { app, ask })      -> { done, cancel }  phone: opens the UPI app
-//   payCard(order, { card, ask })    -> { done, cancel }  card: Razorpay's window for the bank's OTP
-//                                       done: Promise<{ status:'paid'|'processing', paymentId, utr }>. Call these straight
-//                                       from the tap, with no await before them.
+//   payCard(order, { card, ask })    -> { done, cancel }  card { number, name, month, year, cvv }: the card details go
+//                                       straight from the browser to Razorpay (never to our server); the bank's OTP / 3-D
+//                                       Secure page opens in Razorpay's window
 //   submitUtr(order, utr)            -> { status:'verifying', utr }   company QR only
 //   status(order)                    -> { status:'awaiting_payment'|'verifying'|'paid'|'rejected', utr, reason, paymentId }
 // Failures reject with a PaymentError (code: invalid | cancelled | failed | network | unavailable | loading | qr_unavailable | ...).
@@ -85,12 +84,13 @@ function qrFailure(err){
   // the on-page QR code is a feature Razorpay switches on per account
   if (e.reason === 'Feature not enabled' || /not supported|not enabled/i.test(e.description || '')) return new PaymentError('qr_unavailable', "We can't show a QR code right now.");
   if (e.reason === 'payment_cancelled') return new PaymentError('cancelled', 'Payment cancelled.');
-  return new PaymentError('failed', `${e.description || 'The payment did not go through.'} No money was taken; if any was, it is returned automatically. Show the QR code again to retry, or pay by card.`);
+  return new PaymentError('failed', `${e.description || 'The payment did not go through.'} No money was taken; if any was, it is returned automatically. Show the QR code again to retry.`);
 }
 function cardFailure(err){
   const e = rzError(err);
   if (e.reason === 'payment_cancelled') return new PaymentError('cancelled', 'Payment cancelled.');
-  return new PaymentError('failed', `${e.description || 'Your bank did not approve the payment.'} No money was taken; if any was, it is returned automatically.`);
+  if (e.field && /card/.test(e.field)) return new PaymentError('invalid', e.description || 'Please check your card details.');
+  return new PaymentError('failed', `${e.description || 'Your card payment did not go through.'} No money was taken; if any was, it is returned automatically. Try again, or pay with UPI.`);
 }
 // the payment arrived, but an item sold out first: the shop cancelled the order and refunds it in full
 const soldOut = () => new PaymentError('out_of_stock',
@@ -117,7 +117,7 @@ function liveGateway(api){
   // customer is in their UPI app or paying a QR code from their phone.
   function track(order, start){
     const rz = order.razorpay, Razorpay = window.Razorpay, c = order.customer;
-    if (!rz) return failedPay(new PaymentError('unavailable', 'This payment method is not available right now.'));
+    if (!rz) return failedPay(new PaymentError('unavailable', 'Card payments are not available right now. Please pay with UPI.'));
     if (!Razorpay){ loadRazorpay().catch(() => {}); return failedPay(new PaymentError('loading', 'The payment window is still loading. Please tap again in a moment.')); }
 
     let resolve, reject, over = false, confirmedAt = 0, paymentId = null, rzp = null;
@@ -162,12 +162,6 @@ function liveGateway(api){
 
   return {
     mode:'live', methods:['upi', 'card'], device, upiApps:() => upiApps(),
-<<<<<<< HEAD
-    async createOrder({ lines, customer }){
-      const o = await call('/orders', { items:lines, customer });
-      // no Razorpay order (not set up, or it was down): the UPI tab shows TranzLife's own QR code, and there is no card tab
-      return { ...o, customer, methods:o.razorpay ? ['upi', 'card'] : ['upi'], upiMode:o.razorpay ? 'gateway' : 'company' };
-=======
     // the customer left the payment page: the server ends this unpaid checkout. keepalive, so it is still sent when the
     // page is being closed. Never throws.
     leave(ref){
@@ -178,7 +172,6 @@ function liveGateway(api){
       const o = await call('/orders', { items:lines, customer, ...(replaces ? { replaces } : {}) });
       // no Razorpay order (not set up, or it was down): the UPI tab shows TranzLife's own QR code
       return { ...o, customer, methods:['upi', 'card'], upiMode:o.razorpay ? 'gateway' : 'company' };
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
     },
     prepare(order){ if (order?.razorpay) loadRazorpay().catch(() => {}); },
 
@@ -204,10 +197,6 @@ function liveGateway(api){
       return rzp;
     }),
 
-<<<<<<< HEAD
-    // card: the details go straight to Razorpay, which opens the bank's OTP page in its own window
-    payCard:(order, { card }) => track(order, ({ Razorpay, rz, base, succeeded, fail }) => {
-=======
     // card: Razorpay opens the bank's OTP / 3-D Secure page in its own window (so this must run straight from the tap)
     // the default card (utils/payment.js) pays straight away, with or without Razorpay
     payCard:(order, { card }) => isDefaultCard(card) ? {
@@ -215,15 +204,12 @@ function liveGateway(api){
         .then(s => ({ status:s.status, paymentId:s.paymentId || null })),
       cancel(){}
     } : track(order, ({ Razorpay, rz, base, succeeded, fail }) => {
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
       const rzp = new Razorpay({ key:rz.keyId });
       rzp.on('payment.success', succeeded);
       rzp.on('payment.error', err => fail(cardFailure(err)));
-      rzp.createPayment({
-        ...base, method:'card',
-        'card[name]':card.name, 'card[number]':card.number, 'card[cvv]':card.cvv,
-        'card[expiry_month]':String(card.expMonth).padStart(2, '0'), 'card[expiry_year]':String(card.expYear % 100).padStart(2, '0')
-      });
+      rzp.createPayment({ ...base, method:'card',
+        'card[number]':card.number, 'card[name]':card.name, 'card[expiry_month]':String(card.month).padStart(2, '0'),
+        'card[expiry_year]':String(card.year).slice(-2), 'card[cvv]':card.cvv });
       return rzp;
     }),
 
@@ -262,7 +248,7 @@ function demoGateway(){
       p.done.catch(() => clearTimeout(t));
       return { done:p.done, cancel:p.cancel, async simulate(outcome){
         await wait(900);
-        if (outcome === 'declined') return p.reject(new PaymentError('failed', 'Your bank declined the payment, so no money was taken. Show the QR code again to retry, or pay by card.'));
+        if (outcome === 'declined') return p.reject(new PaymentError('failed', 'Your bank declined the payment, so no money was taken. Show the QR code again to retry.'));
         const s = paid(order.ref);
         p.resolve({ status:'paid', paymentId:s.paymentId, utr:s.utr });
       } };
@@ -282,19 +268,17 @@ function demoGateway(){
       return { done, cancel(){} };
     },
 
-    // test cards: a number ending 0002 is declined by the "bank"; any other valid number is approved after the OTP
+    // A test panel stands in for the bank's OTP page. The tester picks the outcome: 'paid' | 'declined' | null.
     payCard(order, { card, ask }){
       if (isDefaultCard(card)){
         const done = wait(900).then(() => { const s = paid(order.ref); return { status:'paid', paymentId:s.paymentId, utr:null }; });
         return { done, cancel(){} };
       }
       const done = (async () => {
-        await wait(600);
-        const otp = await ask({ kind:'otp', amount:order.total, last4:card.number.slice(-4), brand:card.brand, phone4:order.customer.phone.slice(-4) });
-        if (otp === null) throw new PaymentError('cancelled', 'Card authentication was cancelled.');
+        const outcome = await ask({ kind:'card', last4:card.number.slice(-4), amount:order.total });
+        if (outcome === null) throw new PaymentError('cancelled', 'Payment cancelled.');
         await wait(900);
-        if (!/^\d{4,8}$/.test(otp)) throw new PaymentError('failed', 'The OTP was not right, so your bank declined the payment. No money was taken.');
-        if (card.number.endsWith('0002')) throw new PaymentError('failed', 'Your bank declined this card. No money was taken.');
+        if (outcome === 'declined') throw new PaymentError('failed', 'Your bank declined the card payment, so no money was taken. Try again, or pay with UPI.');
         const s = paid(order.ref);
         return { status:'paid', paymentId:s.paymentId, utr:null };
       })();

@@ -3,11 +3,8 @@ import {
   ago, api, badge, copyButton, date, dateTime, deliveryBadge, download, empty, fill, formDialog, h, inr,
   loading, num, pageHead, pager, PAYMENT, paymentBadge, plural, problem, STEP, table, toast
 } from './lib.js';
-<<<<<<< HEAD
-=======
 import { returnActions } from './returns.js';
 import { supportActions, supportStatusBadge } from './support.js';
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 
 const TABS = [
   ['all', 'All'], ['to_pack', 'To pack'],
@@ -109,15 +106,11 @@ const EVENT = {
   placed:'Order placed', utr_submitted:'Payment proof submitted', utr_confirmed:'Payment confirmed', utr_rejected:'Payment rejected',
   paid:'Payment confirmed', paid_twice:'Paid a second time', paid_after_cancel:'Paid after it was cancelled',
   packed:'Packed', shipped:'Shipped', out_for_delivery:'Out for delivery', delivered:'Delivered', cancelled:'Cancelled',
-<<<<<<< HEAD
-  refunded:'Refund recorded', note:'Note'
-=======
   refunded:'Refund recorded', return_requested:'Return / replacement requested', return_approved:'Return / replacement approved',
   return_rejected:'Return / replacement rejected', return_cancelled:'Return / replacement cancelled', replacement_shipped:'Replacement shipped',
   return_completed:'Return / replacement completed', return_refunded:'Return refund recorded',
   support_opened:'Support ticket opened', support_replied:'Support reply sent',
   support_resolved:'Support ticket resolved', support_reopened:'Support ticket reopened', note:'Note'
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 };
 
 function eventText(e){
@@ -138,8 +131,6 @@ function eventText(e){
     case 'shipped': return d.trackingNo ? `${d.courier} · ${d.trackingNo}` : null;
     case 'cancelled': return d.reason + (d.refundDue ? ' (refund due)' : '');
     case 'refunded': return [d.amount ? inr(d.amount) : null, d.note].filter(Boolean).join(' · ') || null;
-<<<<<<< HEAD
-=======
     case 'return_requested': return `${d.reqRef} (${d.type}) · ${d.reasonLabel || d.reason}`;
     case 'return_approved': return [d.reqRef, d.note].filter(Boolean).join(' · ') || null;
     case 'return_rejected': return [d.reqRef, d.reason].filter(Boolean).join(' · ') || null;
@@ -150,7 +141,6 @@ function eventText(e){
     case 'support_opened': return [d.ticketRef, d.topicLabel || d.topic].filter(Boolean).join(' · ') || null;
     case 'support_replied': case 'support_resolved': return [d.ticketRef, d.reply].filter(Boolean).join(' · ') || null;
     case 'support_reopened': return d.ticketRef || null;
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
     default: return null;
   }
 }
@@ -325,12 +315,8 @@ function sideCards(o){
           pay.vpa ? [h('dt', {}, 'From'), h('dd', {}, pay.vpa)] : null
         ] : null,
         o.paidAt ? [h('dt', {}, 'Paid'), h('dd', {}, dateTime(o.paidAt))] : null),
-<<<<<<< HEAD
-      o.extraPayments.length ? h('p', { class:'note bad' }, `Paid twice: Razorpay payment ${o.extraPayments.map(p => p.id).join(', ')} paid ${inr(o.total)} again. Refund it from the Razorpay dashboard.`) : null));
-=======
       o.extraPayments.length ? h('p', { class:'note bad' }, `Paid twice: Razorpay payment ${o.extraPayments.map(p => p.id).join(', ')} paid ${inr(o.total)} again. Refund it from the Razorpay dashboard.`) : null),
     reviewsSideCard(o));
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 }
 
 // the printable invoice (hidden on screen; Print shows only this)
@@ -358,9 +344,6 @@ function printInvoice(){
   window.print();
 }
 
-<<<<<<< HEAD
-export async function renderDetail(view, { ref, admin, refreshCounts }){
-=======
 function returnsCard(o, { admin, reload }){
   const list = o.returns || [];
   if (!list.length) return null;
@@ -406,8 +389,11 @@ function supportCard(o, { reload }){
 }
 
 export async function renderDetail(view, { ref, admin, refreshCounts, onChange }){
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   fill(view, h('a', { class:'back', href:'#/orders' }, '← Orders'), loading('Loading the order…'));
+  const reload = async () => {
+    try { const fresh = await api(`/orders/${encodeURIComponent(ref)}`); draw(fresh); toast('Saved.'); refreshCounts(); onChange?.(); }
+    catch(err){ toast(err.message, { tone:'bad' }); }
+  };
   let o;
   try { o = await api(`/orders/${encodeURIComponent(ref)}`); }
   catch(err){ fill(view, h('a', { class:'back', href:'#/orders' }, '← Orders'), problem(err)); return; }
@@ -419,12 +405,8 @@ export async function renderDetail(view, { ref, admin, refreshCounts, onChange }
       pageHead([h('span', { class:'mono' }, o.ref), ' ', copyButton(o.ref)], [`Placed ${dateTime(o.createdAt)} · `, paymentBadge(o), ' ', deliveryBadge(o)],
         h('button', { class:'btn', type:'button', on:{ click:printInvoice } }, 'Print invoice')),
       h('div', { class:'detail' },
-<<<<<<< HEAD
-        h('div', { class:'stack' }, nextStep(o, { admin, done:updated => { draw(updated); toast('Saved.'); refreshCounts(); } }), itemsCard(o), historyCard(o, draw)),
-=======
         h('div', { class:'stack' }, nextStep(o, { admin, done:updated => { draw(updated); toast('Saved.'); refreshCounts(); } }),
           returnsCard(o, { admin, reload }), supportCard(o, { reload }), itemsCard(o), historyCard(o, draw)),
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
         sideCards(o)),
       invoice(o));
   };

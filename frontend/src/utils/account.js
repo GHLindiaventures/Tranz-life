@@ -6,8 +6,6 @@ const GENDERS = ['', 'female', 'male'];
 const ADDRESS_LABELS = ['home', 'work'];
 // after payment, an order is packed, shipped, out for delivery, then delivered (the admin moves it along)
 const DELIVERY_STEPS = ['packed', 'shipped', 'out_for_delivery', 'delivered'];
-<<<<<<< HEAD
-=======
 const RETURN_WINDOW_DAYS = 7;
 const RETURN_WINDOW_MS = RETURN_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 const RETURN_REASONS = [
@@ -40,7 +38,6 @@ const SUPPORT_STATUS_LABELS = {
   replied:'Replied',
   resolved:'Resolved'
 };
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 
 const tidy = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 const result = (key, value, errors) => ({ [key]:value, errors:Object.keys(errors).length ? errors : null });
@@ -70,9 +67,6 @@ function checkAddress(a = {}){
   return result('address', address, errors);
 }
 
-<<<<<<< HEAD
-export { GENDERS, ADDRESS_LABELS, DELIVERY_STEPS, checkProfile, checkAddress };
-=======
 // The refund for a return request: the price of its items. The request that completes the return of the whole
 // order (with the earlier returns, in one go or item by item) also gets the delivery fee back, so the customer always
 // ends up refunded the full order total, however they split it. Never more than what is left of the order total.
@@ -135,4 +129,3 @@ export {
   SUPPORT_TOPICS, SUPPORT_TOPIC_LABELS, SUPPORT_STATUS_LABELS,
   checkProfile, checkAddress, calcReturnRefund, computeReturnSummary
 };
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240

@@ -34,11 +34,8 @@ import { productImageRoutes } from './modules/products/products.admin.routes.js'
 import { productsRoutes } from './modules/products/products.routes.js';
 import { createProductService } from './modules/products/products.service.js';
 import { createReportService } from './modules/reports/reports.service.js';
-<<<<<<< HEAD
-=======
 import { createReturnService } from './modules/returns/returns.service.js';
 import { createSupportService } from './modules/support/support.service.js';
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 
 // POSTs must be JSON: a browser cannot send JSON to another site without asking first, which stops forged requests
 function jsonOnly(req, res, next) {
@@ -64,15 +61,10 @@ function createApp({ db, config, razorpay = null, codes = null, mailer = null, l
   const paymentAdmin = createPaymentAdminService({ db, razorpay });
   const enquiries = createEnquiryService({ db, mailer });
   const certificates = createCertificateService({ db });
-<<<<<<< HEAD
-  const loginMode = codes?.name || null;
-  const workspace = createWorkspaceService({ db, products, enquiries, certificates, config, razorpay, loginMode });
-=======
   const returns = createReturnService({ db, mailer, log });
   const support = createSupportService({ db, mailer, log });
   const loginMode = codes?.name || null;
   const workspace = createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, razorpay, loginMode, mailer });
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 
   const app = express();
   app.disable('x-powered-by');
@@ -90,15 +82,9 @@ function createApp({ db, config, razorpay = null, codes = null, mailer = null, l
   app.use('/api', authRoutes({ auth, customers, crossSite: !!config.allowedOrigin }));
   app.use('/api', customersRoutes({ customers, loginMode, emailLogin: !!codes?.email }));
   app.use('/api', productsRoutes({ products }));
-<<<<<<< HEAD
-  app.use('/api', ordersRoutes({ orders }));
-  app.use('/api', enquiriesRoutes({ enquiries }));
-  app.use('/api', adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports, paymentAdmin, enquiries, certificates, workspace, log }));
-=======
   app.use('/api', ordersRoutes({ orders, returns, support }));
   app.use('/api', enquiriesRoutes({ enquiries }));
   app.use('/api', adminRoutes({ db, admins, orderAdmin, customerAdmin, products, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, mailer, log }));
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   app.use('/api', (req, res) => res.status(404).json({ code: 'not_found', error: 'Not found.' }));
 
   const staticDir = config.staticDir ?? fileURLToPath(new URL('../../frontend/dist', import.meta.url));

@@ -12,8 +12,6 @@ import { $ } from '../../utils/dom.js';
 import { inr } from '../../utils/format.js';
 import { esc } from '../../utils/html.js';
 
-<<<<<<< HEAD
-=======
 const CART_KEY = 'tl.cart';
 // the name each bag product had when it was added, so a product removed from the shop since can still be named
 const names = new Map();
@@ -57,7 +55,6 @@ function bagLines(){
 
 const WHY_TEXT = { gone:'No longer available', sold_out:'Out of stock', checking:'Checking availability…' };
 
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 // the message when the bag already has as many of a product as can be bought (the per-order limit, or the stock left)
 function tooMany(p){
   const n = canBuy(p.id);
@@ -66,12 +63,6 @@ function tooMany(p){
 
 // redraws the bag drawer, the bag count and the mini bag bar (addedId: the product just added)
 function renderCart(addedId){
-<<<<<<< HEAD
-  const list = $('#dList'); let total = 0, count = 0;
-  if (!cart.size){ list.innerHTML = '<p class="d-empty">Your bag is empty. Add a product to get started.</p>'; }
-  else list.innerHTML = [...cart].map(([id, q]) => { const p = findProduct(id); if (!p){ cart.delete(id); return ''; } total += p.price*q; count += q;
-    return `<div class="d-item">${thumbs[id] ? `<img src="${esc(thumbs[id])}" alt="">` : '<div></div>'}<div><b>${esc(p.name)}</b><small>${inr(p.price)}</small></div><div class="qty"><button data-id="${id}" data-d="-1" aria-label="Remove one">−</button>${q}<button data-id="${id}" data-d="1" aria-label="Add one">+</button></div></div>`; }).join('');
-=======
   saveCart();
   const list = $('#dList');
   const { buyable, unavailable } = bagLines();
@@ -83,7 +74,6 @@ function renderCart(addedId){
     `<div class="d-item">${thumb(id)}<div><b>${esc(p.name)}</b><small>${inr(p.price)}</small>${over ? `<span class="d-warn">Only ${canBuy(id)} left. Reduce the quantity to check out.</span>` : ''}</div><div class="qty"><button data-id="${esc(id)}" data-d="-1" aria-label="Remove one">−</button>${qty}<button data-id="${esc(id)}" data-d="1" aria-label="Add one">+</button></div></div>`).join('')
     + unavailable.map(({ id, qty, why }) =>
     `<div class="d-item d-off">${thumb(id)}<div><b>${esc(nameOf(id))}</b><span class="d-warn${why === 'checking' ? ' wait' : ''}">${WHY_TEXT[why]}</span><small>Qty ${qty} · not counted in the total</small></div>${why === 'checking' ? '<span></span>' : `<button class="d-remove" type="button" data-remove="${esc(id)}" aria-label="Remove ${esc(nameOf(id))} from the bag">Remove</button>`}</div>`).join('');
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   $('#dTotal').textContent = inr(total);
   const c = $('#bagCount'); c.textContent = count; c.classList.toggle('has', count > 0);
   syncMiniBag(addedId);
@@ -127,16 +117,6 @@ function openBag(open){
 // Checking out needs a login: the order belongs to the customer's account and goes to their address. A logged-out
 // customer is asked to log in first, then the checkout opens; closing the login window leaves the bag as it was.
 const LOGIN_REASON = 'Log in to check out. Your order is saved in your account, delivered to your address, and you can follow it in My Orders.';
-<<<<<<< HEAD
-async function startCheckout(){
-  if (!cart.size) return toast('Your bag is empty');
-  openBag(false);
-  await ready;
-  if (!currentUser() && !loginMode()) return toast('Checkout is not available right now. Please try again later.');
-  if (!await requireLogin(LOGIN_REASON)) return toast('Log in to check out. Your bag is saved.');
-  const problem = openCheckout([...cart].map(([id, qty]) => ({ id, qty })));
-  if (problem) toast(problem);
-=======
 async function beginCheckout(bagLines, { temporary = false, deniedToast = '' } = {}){
   if (!bagLines?.length) return false;
   openBag(false);
@@ -173,11 +153,11 @@ async function startCheckout(){
     ? '1 item is not available. It stays in your bag.'
     : `${unavailable.length} items are not available. They stay in your bag.`);
   await beginCheckout(buyable.map(({ id, qty }) => ({ id, qty })), { deniedToast:'Log in to check out. Your bag is saved.' });
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 }
 
-// wires the bag drawer, quantity buttons and checkout (features/checkout); a placed order empties the bag
+// wires the bag drawer, quantity buttons and checkout (features/checkout); a placed order empties the bag unless it was a temporary Buy Again checkout
 function initCart(){
+  loadSavedCart();
   document.addEventListener('click', e => {
     const a = e.target.closest('.add, .mini-add'); if (a && a.dataset.id) addToCart(a.dataset.id, a);
     const q = e.target.closest('.qty button');
@@ -190,12 +170,6 @@ function initCart(){
   $('#scrim').addEventListener('click', () => openBag(false));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') openBag(false); });
   $('#checkout').addEventListener('click', startCheckout);
-<<<<<<< HEAD
-  initMiniBag({ viewBag:() => { openBag(true); $('#closeBag').focus({ preventScroll:true }); }, checkout:startCheckout, setQty });
-  // quantities changed in the checkout's order summary: the bag follows
-  document.addEventListener('tl:qty', e => setQty(e.detail.id, e.detail.qty));
-  document.addEventListener('tl:ordered', () => { cart.clear(); renderCart(); });
-=======
   initMiniBag({ viewBag:() => { openBag(true); $('#closeBag').focus({ preventScroll:true }); }, checkout:startCheckout, setQty, lines:bagLines });
   // quantities changed in the checkout's order summary: the bag follows (ignored for temporary Buy Again checkouts)
   document.addEventListener('tl:qty', e => { if (!e.detail?.temporary) setQty(e.detail.id, e.detail.qty); });
@@ -207,7 +181,6 @@ function initCart(){
     for (const { id } of bagLines().buyable) cart.delete(id);
     renderCart();
   });
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 }
 
-export { renderCart, initCart };
+export { renderCart, initCart, openBag, beginCheckout };

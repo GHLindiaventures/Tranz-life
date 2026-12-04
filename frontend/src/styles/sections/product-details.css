@@ -851,3 +851,68 @@
   line-height: 1.35;
   color: var(--muted);
 }
+.pdp-rating-link {
+  text-decoration: none;
+  color: inherit;
+}
+.pdp-rating-row[hidden],
+.pdp-reviews[hidden] {
+  display: none;
+}
+.pdp-rating-link:hover .pdp-rating-text {
+  color: var(--forest);
+  text-decoration: underline;
+}
+.pdp-reviews {
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+.pdp-rev-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
+.pdp-rev-head h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--forest);
+}
+.pdp-rev-list {
+  display: grid;
+  gap: 12px;
+}
+.pdp-rev-card {
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.pdp-rev-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.pdp-rev-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 750;
+  color: var(--ink);
+}
+.pdp-rev-body {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.pdp-rev-meta {
+  font-size: 12.5px;
+  color: var(--faint);
+}

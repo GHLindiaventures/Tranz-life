@@ -10,6 +10,8 @@ function productsRoutes({ products }){
 
   r.get('/products', async (req, res) => res.json(await products.shopCatalogue()));
 
+  r.get('/products/:id/reviews', async (req, res) => res.json(await products.productReviews(req.params.id)));
+
   r.get('/products/:id/image', async (req, res) => {
     const img = await products.image(req.params.id);
     if (!img) throw notFound('This product has no photo.');

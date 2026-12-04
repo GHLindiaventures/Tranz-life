@@ -11,17 +11,13 @@
 // Delivery, once paid (the admin moves it along): packed -> shipped -> out_for_delivery -> delivered
 import { randomBytes } from 'node:crypto';
 import { badRequest, conflict, notFound, unauthorized, unavailable } from '../../lib/errors.js';
-<<<<<<< HEAD
-import { checkCustomer, normaliseUtr, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
-=======
 import { HOLD_MINUTES } from '../products/products.repo.js';
 import { shortText, takeStockForOrder } from '../products/stock.repo.js';
 import { cardBrand, checkCustomer, isDefaultCard, normaliseUtr, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
 import { cancelOrder } from './cancel-order.js';
 import { upsertOrderReview } from '../products/reviews.repo.js';
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 import * as repo from './orders.repo.js';
-import { customerView, publicStatus } from './orders.views.js';
+import { customerView, notificationView, publicStatus } from './orders.views.js';
 
 const UTR_HELP = 'Enter the 12-digit UTR (UPI reference number) from your UPI app.';
 
@@ -194,9 +190,6 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     return customerView(await repo.getOrder(db, ref));
   }
 
-<<<<<<< HEAD
-  return { placeOrder, status, submitUtr, confirmRazorpay, myOrders, myOrder };
-=======
   async function cancelMyOrder(customerId, ref, reasonInput){
     const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
     if (!order || String(order.customerId) !== String(customerId)) throw notFound('We could not find that order in your account.');
@@ -256,7 +249,6 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     placeOrder, status, submitUtr, confirmRazorpay, payTestCard, leaveCheckout, expireUnpaid, myOrders, myOrder, cancelMyOrder,
     myNotifications, readNotifications, reviewMyOrderItem, reviewWholeOrder
   };
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 }
 
 export { createOrderService };

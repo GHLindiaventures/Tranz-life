@@ -40,9 +40,27 @@ async function createLocalDatabase(pg, url, log){
   return true;
 }
 
+// Builds node-postgres Pool options. Supabase direct and pooler hosts require TLS and reject Node's default CA chain
+// unless SSL is enabled cleanly without strict verify-full (unless sslmode=verify-full or sslrootcert is explicit).
+function pgPoolConfig(url){
+  try {
+    const parsed = new URL(url);
+    if (THIS_COMPUTER.has(parsed.hostname)) return { connectionString:url, max:5 };
+    const sslMode = parsed.searchParams.get('sslmode');
+    if (sslMode === 'disable' || sslMode === 'verify-full' || parsed.searchParams.has('sslrootcert')) {
+      return { connectionString:url, max:5 };
+    }
+    if (parsed.hostname.endsWith('.supabase.co') || parsed.hostname.endsWith('.supabase.com')) {
+      parsed.searchParams.delete('sslmode');
+      return { connectionString:parsed.toString(), max:5, ssl:{ rejectUnauthorized:false } };
+    }
+  } catch (_) {}
+  return { connectionString:url, max:5 };
+}
+
 async function connectPostgres(url, log){
   const { default:pg } = await import('pg');
-  const pool = new pg.Pool({ connectionString:url, max:5 });
+  const pool = new pg.Pool(pgPoolConfig(url));
   try { await pool.query('SELECT 1'); }
   catch(err){
     if (err.code !== '3D000' || !await createLocalDatabase(pg, url, log)) { await pool.end(); throw err; }
@@ -86,4 +104,4 @@ function connectDb({ url = '', dir = '', log = console } = {}){
   return url ? connectPostgres(url, log) : connectLocal(dir);
 }
 
-export { connectDb };
+export { connectDb, pgPoolConfig };

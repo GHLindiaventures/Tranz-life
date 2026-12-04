@@ -60,8 +60,6 @@ async function returnStockForOrder(db, ref, admin){
   for (const t of taken) await moveStock(db, { productId:t.product_slug, change:-t.net, reason:'cancel', orderRef:ref, adminId, by:byName });
 }
 
-<<<<<<< HEAD
-=======
 async function moveReturnItems(db, orderRef, items, { direction, reason, note = '', by = '' }){
   const byName = typeof by === 'string' ? by : (by?.name || '');
   const adminId = typeof by === 'object' ? (by?.id || null) : null;
@@ -81,7 +79,6 @@ const restoreReturnStock = (db, orderRef, items, by, note = '') =>
 const takeReplacementStock = (db, orderRef, items, by, note = '') =>
   moveReturnItems(db, orderRef, items, { direction:-1, reason:'replacement', note, by });
 
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 // the newest changes first, for one product or all of them
 async function listMovements(db, { productId: slug = null, limit = 100 } = {}){
   const rows = await db.query(
@@ -96,8 +93,4 @@ async function listMovements(db, { productId: slug = null, limit = 100 } = {}){
   }));
 }
 
-<<<<<<< HEAD
-export { moveStock, setCountedStock, takeStockForOrder, returnStockForOrder, listMovements };
-=======
 export { moveStock, setCountedStock, takeStockForOrder, shortText, returnStockForOrder, restoreReturnStock, takeReplacementStock, listMovements };
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240

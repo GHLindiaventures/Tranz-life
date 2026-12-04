@@ -8,6 +8,7 @@ import { createMailer } from './lib/mailer.js';
 import { ConfigError, loadSettings } from './config.js';
 import { connectDb } from './db/index.js';
 import { migrate } from './db/migrate.js';
+import { syncFirstOwner } from './modules/admin/admins.service.js';
 import { chooseCodeSender } from './modules/auth/otp.js';
 import { createRazorpay } from './modules/payments/razorpay.client.js';
 import { addBuiltInProducts } from './modules/products/products.service.js';
@@ -17,15 +18,12 @@ async function start() {
   const db = await connectDb({ url: config.databaseUrl, dir: config.localDbDir });
   await migrate(db);
   await addBuiltInProducts(db);
+  await syncFirstOwner(db, { email: config.adminEmail, password: config.adminPassword });
   const razorpay = config.razorpay ? createRazorpay(config.razorpay) : null;
   const codes = chooseCodeSender({ config, db, log: console });
   const mailer = createMailer({ smtp: config.smtp, log: console });
   const app = createApp({ db, config, razorpay, codes, mailer });
 
-<<<<<<< HEAD
-  const server = app.listen(config.port, () => printSummary({ config, db, razorpay, codes }));
-  const stop = () => server.close(async () => { await db.close(); process.exit(0); });
-=======
   const server = app.listen(config.port, () => printSummary({ config, db, razorpay, codes, mailer }));
   server.on('error', async err => {
     console.error(err.code === 'EADDRINUSE'
@@ -46,7 +44,6 @@ async function start() {
   }, 60e3);
   expireTimer.unref();
   const stop = () => { clearInterval(expireTimer); server.close(async () => { mailer.close(); await db.close(); process.exit(0); }); };
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }

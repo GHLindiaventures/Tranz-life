@@ -8,6 +8,7 @@ import { state, thumbs } from '../../app/state.js';
 import { CUTS } from '../products/product-images.js';
 import { gsap } from '../../lib/gsap.js';
 import { $, $$ } from '../../utils/dom.js';
+import { productTitle } from '../../utils/format.js';
 import { reduce } from '../../utils/media.js';
 
 const pad = n => String(n).padStart(2, '0');
@@ -22,7 +23,7 @@ function initBenefits(){
         <figcaption class="bs-cap"><span>${p.no} / ${pad(N)}</span>${p.short}</figcaption></figure>
       <div class="bi-body">
         <p class="bi-tag">${p.tag} · ${p.size}</p>
-        <h3 class="bi-name">${p.name}</h3>
+        <h3 class="bi-name">${productTitle(p.name)}</h3>
         ${(DETAILS[p.id]?.highlights || []).length ? `<ul class="bi-hl" aria-label="Key benefits">${DETAILS[p.id].highlights.slice(0, 3).map(h => `<li>${h[0]}</li>`).join('')}</ul>` : ''}
         <div class="tbl" role="table" aria-label="What goes into ${p.name}">
           <div class="tr th" role="row"><span class="td" role="columnheader">What goes in</span><span class="td" role="columnheader"><span class="brandmark">TranzLife</span></span><span class="td" role="columnheader">Typical brand</span></div>

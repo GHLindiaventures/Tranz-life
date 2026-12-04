@@ -1,4 +1,5 @@
 // What each audience sees of an order. Each function turns a whole order (orders.repo.js) into an answer.
+import { computeReturnSummary } from '../../lib/shared.js';
 
 const firstPayment = o => o.payments[0] || null;
 const SHIPPED_STEPS = ['shipped', 'out_for_delivery', 'delivered'];
@@ -53,33 +54,29 @@ function customerPayment(o){
 
 // the customer, in My Orders: their own order in full
 function customerView(o){
-<<<<<<< HEAD
-  const p = firstPayment(o);
-=======
   const canCancel = o.status !== 'cancelled' && (o.status !== 'paid' || !SHIPPED_STEPS.includes(o.deliveryStep));
   const canReview = o.status === 'paid' && o.deliveryStep === 'delivered';
   const deliveredAt = o.deliveredAt || o.events.find(e => e.type === 'delivered')?.at || null;
   const ret = computeReturnSummary({
     status:o.status, deliveryStep:o.deliveryStep, deliveredAt, items:o.items, returns:o.returns || []
   });
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   return {
-    ref:o.ref, createdAt:o.createdAt, status:o.status, deliveryStep:o.deliveryStep,
+    ref:o.ref, createdAt:o.createdAt, status:o.status, deliveryStep:o.deliveryStep, canCancel, canReview,
+    deliveredAt:ret.deliveredAt, canReturn:ret.canReturn, returnDeadline:ret.returnDeadline,
+    returnWindowExpired:ret.returnWindowExpired, returnableItems:ret.returnableItems,
     items:o.items, subtotal:o.subtotal, shipping:o.shipping, total:o.total,
     deliverTo:o.customer,
     payment:customerPayment(o),
     rejectedReason:o.status === 'rejected' ? o.rejectedReason : null,
+    cancelledAt:o.status === 'cancelled' ? o.cancelledAt : null,
     cancelReason:o.status === 'cancelled' ? o.cancelReason : null,
+    refund:o.refundedAt ? { at:o.refundedAt, note:o.refundNote } : null,
     shipment:shipment(o),
-<<<<<<< HEAD
-    timeline:timeline(o)
-=======
     timeline:timeline(o),
     reviews:o.reviews || [],
     returns:o.returns || [],
     supportTickets:o.supportTickets || [],
     orderReview:o.orderReview || null
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
   };
 }
 
@@ -115,7 +112,7 @@ function adminView(o){
     reference:pay.reference || o.utr || null
   } : null);
   return {
-    ref:o.ref, status:o.status, createdAt:o.createdAt, paidAt:o.paidAt, deliveryStep:o.deliveryStep,
+    ref:o.ref, status:o.status, createdAt:o.createdAt, paidAt:o.paidAt, deliveredAt:o.deliveredAt || null, deliveryStep:o.deliveryStep,
     loggedIn:!!o.customerId, customerId:o.customerId,
     customer:o.customer, items:o.items, subtotal:o.subtotal, shipping:o.shipping, total:o.total,
     utr:o.utr, utrSubmittedAt:o.utrSubmittedAt, utrHistory, rejectedReason:o.rejectedReason,
@@ -124,23 +121,16 @@ function adminView(o){
     courier:o.courier, trackingNo:o.trackingNo,
     cancelledAt:o.cancelledAt, cancelReason:o.cancelReason,
     refund:o.refundedAt ? { at:o.refundedAt, note:o.refundNote } : null,
-<<<<<<< HEAD
-    refundDue:o.status === 'cancelled' && !!o.paidAt && !o.refundedAt,
-=======
     returnRefundDue:(o.returns || []).reduce((s, r) => s + (r.refundDue ? Number(r.refundAmount || 0) : 0), 0),
     refundDue:(o.status === 'cancelled' && !!o.paidAt && !o.refundedAt) || (o.returns || []).some(r => r.refundDue),
     returns:o.returns || [],
     supportTickets:o.supportTickets || [],
     reviews:o.reviews || [],
     orderReview:o.orderReview || null,
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
     history:o.events.map(e => ({ type:e.type, at:e.at, by:e.detail.by || null, detail:e.detail }))
   };
 }
 
-<<<<<<< HEAD
-export { publicStatus, customerView, adminView };
-=======
 const NOTIFICATION_COPY = {
   placed: r => ({
     title: 'Order placed', tone: 'ok',
@@ -248,4 +238,3 @@ function notificationView(r){
 }
 
 export { publicStatus, customerPayment, customerView, adminView, notificationView };
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240

@@ -65,8 +65,9 @@
   .pipe-line{left:6px}
   .pipe li{grid-template-columns:14px;height:30px}.pipe li em{width:14px;height:14px}
   .pipe li b,.pipe li span{display:none}
-  .b-row{grid-template-columns:minmax(0,1fr) 90px}
-  .b-row .b-bar{grid-column:1/-1;grid-row:2}
+  .lab-detail-top{padding:14px 16px;gap:12px}
+  .b-row{grid-template-columns:minmax(0,1fr) 90px;padding:10px 16px;gap:8px 14px}
+  .b-row .b-bar{grid-column:1/-1;grid-row:2;height:24px}
   .b-row.hd .b-cols{display:none}
 }
 /* the product story's stacked layout (cards across the screen, each product above its card) follows
@@ -89,6 +90,8 @@
   form{grid-template-columns:minmax(0,1fr)}
   .herb-facts{grid-template-columns:minmax(0,1fr)}
   .f-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lab-detail-top{grid-template-columns:minmax(0,1fr);justify-items:center;gap:8px}
+  .lab-detail-top .lab-back{justify-self:start}
   .nav-act .pill{display:none}
   .nav{top:calc(env(safe-area-inset-top,0px) + 10px);width:calc(100% - 24px);padding:6px 6px 6px 12px}
   .nav.scrolled{width:calc(100% - 20px)}

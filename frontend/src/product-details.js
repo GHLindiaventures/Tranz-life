@@ -11,12 +11,60 @@ import './features/navigation/dropdown.js';
 import './components/page-scrollbar.js';
 import './components/chat-loader.js';
 import { $, $$ } from './utils/dom.js';
+import { esc } from './utils/html.js';
 import { initBeforeAfter } from './features/compare/before-after.js';
 import { initAccountMenu } from './features/account/account-menu.js';
 import { initAdminShortcut } from './utils/admin-shortcut.js';
 import { createZoomPan } from './utils/zoom-pan.js';
 
 let pdpZoom = null;
+let activeReviewProduct = null;
+
+const REVIEW_API = (import.meta.env.VITE_PAYMENT_API || '').trim().replace(/\/+$/, '');
+const starsText = n => '★'.repeat(Math.round(n)) + '☆'.repeat(Math.max(0, 5 - Math.round(n)));
+
+async function loadProductReviews(id) {
+  activeReviewProduct = id;
+  if (!REVIEW_API) return;
+  try {
+    const res = await fetch(`${REVIEW_API}/products/${encodeURIComponent(id)}/reviews`, { cache: 'no-store' });
+    if (!res.ok || activeReviewProduct !== id) return;
+    const { summary = {}, reviews = [] } = await res.json();
+    if (activeReviewProduct !== id || !summary.count) return;
+
+    const row = $('#pdpRatingRow');
+    if (row) {
+      row.hidden = false;
+      row.innerHTML = `<a class="pdp-rating-link pdp-rating-row" style="margin:0" href="#pdpReviews">
+        <span class="pdp-stars" aria-hidden="true">${starsText(summary.average)}</span>
+        <span class="pdp-rating-text">${summary.average} · ${summary.count} verified review${summary.count === 1 ? '' : 's'}</span>
+      </a>`;
+    }
+
+    const box = $('#pdpReviews');
+    if (box && reviews.length) {
+      box.hidden = false;
+      box.innerHTML = `
+        <div class="pdp-rev-head">
+          <h3>Customer reviews</h3>
+          <span class="pdp-rating-text">${summary.average} / 5 (${summary.count} verified purchase${summary.count === 1 ? '' : 's'})</span>
+        </div>
+        <div class="pdp-rev-list">
+          ${reviews.map(r => `
+            <article class="pdp-rev-card">
+              <div class="pdp-rev-top">
+                <span class="pdp-stars" aria-label="${r.rating} out of 5 stars">${starsText(r.rating)}</span>
+                <span class="pdp-badge-clinical">Verified buyer</span>
+              </div>
+              ${r.title ? `<h4 class="pdp-rev-title">${esc(r.title)}</h4>` : ''}
+              ${r.comment ? `<p class="pdp-rev-body">${esc(r.comment)}</p>` : ''}
+              <p class="pdp-rev-meta">${esc(r.authorName)} · ${new Date(r.updatedAt || r.createdAt).toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' })}</p>
+            </article>
+          `).join('')}
+        </div>`;
+    }
+  } catch (_) {}
+}
 
 // Product page content per product: from the client's product sheet (Nov 2026): key benefits, ingredients as on the
 // pack, directions, cautions, storage and pack details. Disease claims printed on some packs are left out.
@@ -360,6 +408,7 @@ function renderProductDetails(productId) {
 
       <h1 class="pdp-super-title">${superTitle}</h1>
       <p class="pdp-tagline">${taglineText}</p>
+      <div class="pdp-rating-row" id="pdpRatingRow" hidden></div>
       <p class="pdp-story-desc">${introText}</p>
 
       <div class="pdp-price-box pdp-pack">
@@ -432,6 +481,7 @@ function renderProductDetails(productId) {
           </div>
         </div>
       </div>
+      <section class="pdp-reviews" id="pdpReviews" hidden></section>
     `;
 
     // Accordions Toggle
@@ -441,6 +491,7 @@ function renderProductDetails(productId) {
         item.classList.toggle('open');
       });
     });
+    loadProductReviews(prod.id);
   }
 
   // Before / After comparison

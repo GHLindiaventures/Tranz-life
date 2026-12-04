@@ -15,13 +15,9 @@
 //   order(ref)                  -> order            with the tracking timeline
 //   recordOrder(order, status)  demo only: keeps a test checkout's order in My Orders
 // Failures reject with an AccountError { code, message, field? }.
-<<<<<<< HEAD
-import { checkAddress, checkProfile } from '../../utils/account.js';
-=======
 import {
   calcReturnRefund, checkAddress, checkProfile, computeReturnSummary, RETURN_REASON_LABELS, SUPPORT_TOPIC_LABELS
 } from '../../utils/account.js';
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 import { normalisePhone, validEmail } from '../../utils/payment.js';
 
 class AccountError extends Error {
@@ -54,8 +50,6 @@ function liveAccount(api){
     makeDefault:id => user(call(`/me/addresses/${encodeURIComponent(id)}/default`, {})),
     orders:async () => (await call('/me/orders')).orders,
     order:async ref => (await call(`/me/orders/${encodeURIComponent(ref)}`)).order,
-<<<<<<< HEAD
-=======
     cancelOrder:async (ref, reason = '') => (await call(`/me/orders/${encodeURIComponent(ref)}/cancel`, { reason })).order,
     notifications:() => call('/me/notifications'),
     markNotificationsRead:() => call('/me/notifications/read', {}),
@@ -64,7 +58,6 @@ function liveAccount(api){
     requestOrderReturn:(ref, req) => call(`/me/orders/${encodeURIComponent(ref)}/returns`, req),
     cancelOrderReturn:(ref, reqRef) => call(`/me/orders/${encodeURIComponent(ref)}/returns/${encodeURIComponent(reqRef)}/cancel`, {}),
     requestOrderSupport:(ref, req) => call(`/me/orders/${encodeURIComponent(ref)}/support`, req),
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
     recordOrder(){} // the backend links orders to the account itself
   };
 }
@@ -177,8 +170,6 @@ function demoAccount(){
     order(ref){
       return withCustomer((c, s) => (s.orders?.[s.session] || []).find(o => o.ref === ref) || fail('not_found', 'We could not find that order in your account.'));
     },
-<<<<<<< HEAD
-=======
     cancelOrder(ref, reason = ''){
       return withCustomer((c, s) => {
         const o = (s.orders?.[s.session] || []).find(x => x.ref === ref);
@@ -325,7 +316,6 @@ function demoAccount(){
         return { ticket, order:o };
       });
     },
->>>>>>> 779e87a13cfd82e71b4d5de6b42e7823cabc3240
 
     // a test checkout finished: keep it in My Orders, and its address in the address book (like the backend does)
     recordOrder(order, status){
@@ -333,7 +323,7 @@ function demoAccount(){
       if (!c) return;
       const now = new Date().toISOString(), paid = status === 'paid';
       const view = {
-        ref:order.ref, createdAt:now, status:paid ? 'paid' : status === 'verifying' ? 'verifying' : 'awaiting_payment', deliveryStep:null,
+        ref:order.ref, createdAt:now, status:paid ? 'paid' : status === 'verifying' ? 'verifying' : 'awaiting_payment', deliveryStep:null, canCancel:true,
         items:order.items, subtotal:order.subtotal, shipping:order.shipping, total:order.total, deliverTo:order.customer,
         payment:{
           method:order.method || 'upi', utr:order.utr || null, paymentId:order.paymentId || null,

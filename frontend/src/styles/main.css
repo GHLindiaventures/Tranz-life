@@ -14,6 +14,7 @@
 @import './sections/hero.css';
 @import './sections/insider.css';
 @import './sections/about.css';
+@import './components/cert-viewer.css';
 @import './sections/product-story.css';
 @import './sections/benefits.css';
 @import './sections/pipeline.css';

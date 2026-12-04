@@ -8,7 +8,7 @@ import { PRODUCTS } from '../../data/products.js';
 import { STORY } from '../../data/product-story.js';
 import { ScrollTrigger, gsap, hasGsap } from '../../lib/gsap.js';
 import { $, $$ } from '../../utils/dom.js';
-import { inr } from '../../utils/format.js';
+import { inr, productTitle } from '../../utils/format.js';
 import { esc } from '../../utils/html.js';
 
 const FEW_LEFT = 5; // "Only 3 left" shows from this many down
@@ -35,7 +35,7 @@ function buildGrid(){
       <div class="pc-media">${thumbImg(p, '', true)}<span class="pc-tag">${esc(p.tag)}</span>${p.added ? '' : `<button class="pc-view" type="button" data-design="${p.id}">View design <i aria-hidden="true">↗</i></button>`}</div>
       <div class="pc-body">
         <p class="pc-no">${String(i + 1).padStart(2, '0')} / ${String(list.length).padStart(2, '0')}</p>
-        <h3>${esc(p.name.replace(/^TranzLife\s+/i, ''))}</h3>
+        <h3>${esc(productTitle(p.name))}</h3>
         <p class="pc-d">${esc(p.desc)}</p>
         <div class="pc-foot"><span class="pc-price">${inr(p.price)}<small>${esc(p.size)}</small></span>${left > 0 && left <= FEW_LEFT && !isSoldOut(p.id) ? `<small class="pc-left">Only ${left} left</small>` : ''}${addButton(p)}</div>
       </div>

@@ -33,10 +33,10 @@ const toPaise = rupees => Math.round(rupees * 100);
 // order numbers like TL-261123-7K3QXM2A: date plus 8 random characters (40 bits), so they cannot be guessed
 const REF_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const REF_PATTERN = /^TL-\d{6}-[2-9A-HJ-NP-Z]{8}$/;
-function orderRef(date, bytes){
+function orderRef(date, bytes, prefix = 'TL'){
   const ymd = date.toISOString().slice(2, 10).replace(/-/g, '');
   const tail = Array.from(bytes.slice(0, 8), b => REF_CHARS[b % 32]).join('');
-  return `TL-${ymd}-${tail}`;
+  return `${prefix}-${ymd}-${tail}`;
 }
 
 export { OrderError, priceOrder, toPaise, orderRef, REF_PATTERN };
