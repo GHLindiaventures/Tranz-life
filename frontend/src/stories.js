@@ -34,6 +34,10 @@ const PDF_META = {
 };
 const ALL_BLOGS = [...PDF_STORIES.map(b => ({ ...b, ...(PDF_META[b.slug] || {}) })), ...SITE_BLOGS];
 import { esc } from './utils/html.js';
+import { thumbs } from './app/state.js';
+import { SHOTS } from './features/products/product-images.js';
+import { initCart, renderCart } from './features/cart/cart.js';
+import { loadCatalogue } from './features/products/catalogue.js';
 import { PRODUCTS } from './data/products.js';
 
 const root = document.getElementById('stories');
@@ -202,12 +206,12 @@ function renderStory(s) {
         <aside class="bl-aside">
           <a class="bl-aside-card" href="#cat-${slugify(s.category)}"><small>Full guide</small><strong>${esc(s.category)}</strong><span class="bl-link">Read guide ${arrow}</span></a>
           ${prod ? `<article class="bl-prod">
-            <a class="bl-prod-img" href="product-details.html?id=${prod.id}" aria-label="${esc(prod.name)}"><img src="${PRODUCT_IMG[key]}" alt="${esc(prod.name)}" loading="lazy"></a>
+            <div class="bl-prod-img"><img src="${PRODUCT_IMG[key]}" alt="${esc(prod.name)}" loading="lazy"></div>
             <div class="bl-prod-body">
               <p class="bl-prod-fmt">${esc(prod.tag)} · ${esc(prod.size)}</p>
-              <h3><a href="product-details.html?id=${prod.id}">${esc(prod.name)}</a></h3>
+              <h3>${esc(prod.name)}</h3>
               <p class="bl-prod-price">₹${prod.price}</p>
-              <a class="bl-prod-btn" href="product-details.html?id=${prod.id}">View product</a>
+              <button class="add pill bl-prod-btn" type="button" data-id="${esc(prod.id)}"><i aria-hidden="true">+</i>Add to bag</button>
             </div>
           </article>` : ''}
         </aside>
@@ -241,3 +245,11 @@ function route() {
 
 window.addEventListener('hashchange', route);
 route();
+
+// the bag, as on the shop: "Add to bag" on a story's product fills the same bag drawer
+try {
+  Object.assign(thumbs, SHOTS);
+  initCart();
+  renderCart();
+  loadCatalogue().then(changed => { if (changed) renderCart(); });
+} catch (e) { console.warn('Bag unavailable:', e); }

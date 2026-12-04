@@ -156,8 +156,10 @@ button.bl-pg:hover{background:var(--panel-2);transform:translateY(-2px)}
 .bl-prod-fmt{margin:0 0 6px;font-size:12.5px;color:var(--faint)}
 .bl-prod h3{margin:0 0 6px;font-family:var(--f-display);font-stretch:80%;font-weight:800;font-size:1.2rem;color:var(--ink)}
 .bl-prod-price{margin:0 0 14px;font-weight:800;font-size:1.25rem;color:var(--forest)}
-.bl-prod-btn{display:block;text-align:center;padding:12px;border-radius:999px;background:var(--forest);color:#fff;font-weight:750;transition:transform .3s var(--ease),opacity .3s}
-.bl-prod-btn:hover{transform:translateY(-2px);opacity:.92}
+.bl-prod .bl-prod-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:6px 18px 6px 6px;border-radius:999px;background:var(--forest);color:#fff;font-size:15px;font-weight:750;cursor:pointer;transition:transform .3s var(--ease),opacity .3s,background .3s}
+.bl-prod .bl-prod-btn i{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#fff;color:var(--forest);font-size:18px;line-height:1}
+.bl-prod .bl-prod-btn.ok{background:var(--sage)}
+.bl-prod .bl-prod-btn:hover{transform:translateY(-2px);opacity:.92}
 .bl-more{padding:clamp(40px,5vw,64px) 0 clamp(70px,9vw,110px);background:var(--panel-2);border-top:1px solid var(--line)}
 .bl-more-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:26px}
 .bl-more-head h2{margin:2px 0 0;font-family:var(--f-display);font-stretch:75%;font-weight:850;font-size:clamp(1.8rem,3.4vw,2.6rem);color:var(--ink)}

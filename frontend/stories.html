@@ -35,6 +35,13 @@
       <a href="stories.html" class="on">Stories</a>
     </nav>
     <div class="nav-act">
+      <button class="bag" id="bagBtn" aria-label="Open bag">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M5 8h14l-1.2 12H6.2z" />
+          <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+        </svg>
+        <em id="bagCount">0</em>
+      </button>
       <a class="pill" href="index.html#shop"><i aria-hidden="true">↗</i><b>Shop</b></a>
     </div>
   </header>
@@ -72,6 +79,22 @@
       </div>
     </div>
   </footer>
+
+  <!-- Shopping Bag Drawer -->
+  <div class="scrim" id="scrim"></div>
+  <aside class="drawer" id="drawer" aria-label="Your bag" aria-hidden="true">
+    <div class="d-head">
+      <h3>Your bag</h3>
+      <button class="x" id="closeBag" aria-label="Close bag">×</button>
+    </div>
+    <div class="d-list" id="dList"></div>
+    <div class="d-foot">
+      <div class="d-total"><span>Subtotal</span><b id="dTotal">₹0</b></div>
+      <button class="btn-cream" id="checkout">Checkout <i aria-hidden="true">→</i></button>
+      <p class="d-note">Free delivery on orders over ₹999. Taxes calculated at checkout.</p>
+    </div>
+  </aside>
+  <div class="toast" id="toast" role="status"></div>
 
   <script type="module" src="/src/stories.js"></script>
 </body>
