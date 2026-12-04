@@ -16,7 +16,6 @@
 .in-card:nth-child(2){left:26%;top:4%;z-index:2;transform:rotate(4deg)}
 .in-card:nth-child(3){left:48%;top:18%;transform:rotate(-3deg)}
 .in-copy{position:relative;isolation:isolate;overflow:hidden;border-radius:30px;padding:clamp(30px,3.6vw,56px);border:1px solid rgba(255,255,255,.8);box-shadow:0 40px 80px -48px rgba(31,70,35,.45);background:#f3f5ee}
-.in-copy::before{content:"";position:absolute;inset:-8%;z-index:-2;background:url('../../assets/images/botanical-background.jpg') 78% 50%/cover no-repeat;animation:drift 22s ease-in-out infinite alternate;will-change:transform}
 .in-copy::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(100deg,rgba(248,250,243,.86) 0%,rgba(248,250,243,.6) 46%,rgba(248,250,243,.08) 78%,rgba(248,250,243,0) 100%)}
 @keyframes drift{from{transform:translate3d(-2%,1.5%,0) scale(1.02)}to{transform:translate3d(2.5%,-2%,0) scale(1.1)}}
 /* "Our story" tag above the card's headline: the same dark green pill and type as the "Know more" button (.pill b) */

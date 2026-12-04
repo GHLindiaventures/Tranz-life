@@ -10,9 +10,6 @@ import decalLiver from '../../assets/products/decal-liver.webp';
 import decalEnergy from '../../assets/products/decal-energy.webp';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { attachGummies } from './gummy-pour.js';
-import liverGlbUrl from '../../assets/products/liver-booster.glb?url';
-import cycleReliefGlbUrl from '../../assets/products/cyclerelief.glb?url';
-import lungBoosterGlbUrl from '../../assets/products/lungbooster.glb?url';
 
 const V2 = (x, y) => new THREE.Vector2(x, y);
 const lin = hex => new THREE.Color(hex).convertSRGBToLinear();
@@ -274,11 +271,7 @@ function loadGlb(url){
   return glbLoads.get(url);
 }
 
-const HD_LOADERS = {
-  gummies: () => import('../../assets/products/lungbooster-hd.glb?url').then(m => m.default),
-  rollon: () => import('../../assets/products/cyclerelief-hd.glb?url').then(m => m.default),
-  liver: () => import('../../assets/products/liver-booster-hd.glb?url').then(m => m.default),
-};
+const HD_LOADERS = {};   // (no scanned HD models: every product is the drawn one)
 
 function disposeObject(obj) {
   if (!obj) return;
@@ -484,10 +477,7 @@ function restoreFromHd(jar) {
 // story and ritual use these). Scanned: the products page opts in (useScannedModels) to the scanned .glb files, with
 // the drawn product (or nothing) standing in until each loads, and the HD swap and gummy moment that go with them.
 const DRAWN = { jar:gummiesJar, inhaler:breatheFreeInhaler, rollon:calmRollOn, reviva:revivaRollOn, liver:liverBottle, energy:energyBottle };
-const SCANNED = { ...DRAWN,
-  jar:withGlb(() => ({ G: new THREE.Group(), h: 4.0 }), lungBoosterGlbUrl),
-  rollon:withGlb(calmRollOn, cycleReliefGlbUrl),
-  liver:withGlb(liverBottle, liverGlbUrl) };
+const SCANNED = DRAWN;   // (the scanned .glb models were removed: the drawn products are used everywhere)
 // (Energy Booster stays the drawn amber bottle with the real label everywhere: its .glb files show an older wood-cap design.)
 let scanned = true;
 function useScannedModels(on = true){ scanned = on; }

@@ -93,11 +93,9 @@ function createApp({ db, config, razorpay = null, codes = null, mailer = null, l
     app.use('/assets', express.static(join(staticDir, 'assets'), { immutable: true, maxAge: '1y' }));
     const cleanPages = new Map([
       ['/admin/', 'admin.html'],
-      ['/products/', 'products.html'],
-      ['/product-details/', 'product-details.html'],
       ['/account/', 'account.html']
     ]);
-    app.get(['/admin/', '/products/', '/product-details/', '/account/'], (req, res, next) => {
+    app.get(['/admin/', '/account/'], (req, res, next) => {
       const file = cleanPages.get(req.path);
       if (!file) return next();
       res.set({ 'Cache-Control': 'public, max-age=0, must-revalidate', 'X-Content-Type-Options': 'nosniff' });

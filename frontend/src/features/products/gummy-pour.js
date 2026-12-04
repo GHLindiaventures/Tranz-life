@@ -1,7 +1,7 @@
 // Lung Booster gummies: real gummies packed in the jar, and the ingredients moment (cap unscrews and lifts away, the bottle
 // tilts to the bottom of the frame, the gummies pour out and float between the two, each ingredient called out on a gummy).
 //
-//   attachGummies(root)            adds an InstancedMesh of gummies (src/assets/products/gummy.glb, one shared geometry and
+//   attachGummies(root)            adds an InstancedMesh of gummies (one shared drawn geometry and
 //                                  material) to the jar's model, packed at the bottom of the bottle. Cheap enough to stay
 //                                  in every scene that shows the jar. Returns a controller (see below).
 //   createIngredientsDirector(L)   drives the moment from ONE number, `open` (0 = closed, 1 = poured and floating), plus the
@@ -11,8 +11,6 @@
 // taken from DETAILS.gummies.list in data/product-details.js, picked by index), TURNS (cap turns) and the open schedule in
 // poseFor() / director.update().
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import gummyUrl from '../../assets/products/gummy.glb?url';
 import { DETAILS } from '../../products-page/data/product-details.js';
 
 const GUMMY_COUNT = 200;                           // gummies in the jar
@@ -51,12 +49,14 @@ const CLOUD = (() => {
   return pts;
 })();
 
+// one shared geometry for every gummy: a soft, slightly flattened ellipsoid (about 0.97 x 0.61 x 0.96 units)
 let geoPromise = null;
 function loadGeo() {
-  if (!geoPromise) geoPromise = new Promise((res, rej) => new GLTFLoader().load(gummyUrl, g => {
-    let geo = null; g.scene.traverse(n => { if (n.isMesh && !geo) geo = n.geometry; });
-    geo ? res(geo) : rej(new Error('gummy.glb has no mesh'));
-  }, undefined, rej));
+  if (!geoPromise) {
+    const geo = new THREE.SphereGeometry(1, 28, 20);
+    geo.scale(0.487, 0.306, 0.482);
+    geoPromise = Promise.resolve(geo);
+  }
   return geoPromise;
 }
 let sharedMat = null;

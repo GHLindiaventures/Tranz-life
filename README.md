@@ -165,7 +165,6 @@ Codes are sent by **SMTP email** (`SMTP_*`), **Twilio Verify** (`TWILIO_*`), or 
 ├── docs/                        architecture notes and changelog
 ├── frontend/                    Vite storefront + customer account + admin UI
 │   ├── index.html               landing page
-│   ├── products.html            product showcase
 │   ├── product-details.html     product details page
 │   ├── account.html             customer orders, profile, and addresses
 │   ├── admin.html               admin dashboard HTML shell

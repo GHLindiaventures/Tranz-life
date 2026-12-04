@@ -39,7 +39,6 @@ html.ab-lock{overflow:hidden}
 .ab-hint{font-size:28px;color:var(--sage);margin-top:6px}
 
 /* scene looks */
-.ab-c1::before{content:"";position:absolute;inset:0;z-index:-3;background:url('../../assets/images/botanical-background.jpg') 80% 50%/cover no-repeat}
 .ab-c1::after{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(100deg,rgba(248,250,243,.96) 0%,rgba(248,250,243,.82) 45%,rgba(248,250,243,.1) 85%)}
 .ab-c2{background:#dfe8d5}
 .ab-c2::before{content:"";position:absolute;right:-8%;top:-14%;width:60%;aspect-ratio:1;z-index:-2;border-radius:50%;background:radial-gradient(circle,rgba(141,184,107,.6),rgba(141,184,107,0) 70%)}
@@ -69,7 +68,6 @@ html.ab-lock{overflow:hidden}
 .ab-scene.on .ab-badges li:nth-child(4){animation-delay:.39s}.ab-scene.on .ab-badges li:nth-child(5){animation-delay:.47s}
 @keyframes ab-pop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
 .ab-c6{background:#dfe8d5}
-.ab-c6::before{content:"";position:absolute;inset:0;z-index:-3;background:url('../../assets/images/ritual-background.jpg') center/cover no-repeat;opacity:.4}
 .ab-cta{display:flex;flex-wrap:wrap;align-items:center;gap:18px}
 .ab-cta .pill.light{color:#f4f8ef}.ab-cta .pill.light i,.ab-cta .pill.light b{background:var(--forest)}
 .ab-again{font-weight:700;font-stretch:82%;color:var(--forest);text-decoration:underline;text-underline-offset:4px}
