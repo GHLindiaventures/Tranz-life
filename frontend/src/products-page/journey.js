@@ -3,7 +3,6 @@
 // Scroll drives one progress value P (0..1) through the showcase: see journeyProgress() in showcase-scene.js.
 //   0.12 .. 0.70  pinned scene: spin, reveal, detail
 //   0.70 .. 1     the statement's scalloped curtain rises over the pin; the product drifts up and is covered
-// Below the curtain, #lineup shows a card per product; each product stands on the panel of its card (measured from the DOM).
 //
 // Changes from dhina-dev for this page:
 //  - there is no hero here: the page opens where dhina-dev's journey has the product in the middle (P = ARRIVE),
@@ -15,12 +14,10 @@
 import * as THREE from 'three';
 import { ScrollTrigger } from '../lib/gsap.js';
 import { PRODUCTS } from './data/products.js';
-import { STORY } from './data/product-story.js';
 import { jarLayer } from '../features/products/jar-layer.js';
 import { createIngredientsDirector } from '../features/products/gummy-pour.js';
 import Lenis from 'lenis';
 import { state } from '../app/state.js';
-import { entranceOrder, highlightIndex } from './grid-math.js';
 import { makeScheduler } from './frame-scheduler.js';
 import {
   calcIntroText, calcHlCallout, calcPinBadge, walkAt, chapterCardAlpha, calcProductFrame, calcFrameDraw, frameHalfPaths, leafOpen, FRAME_LEAVES, journeyProgress, calcHoldTransform, populateShowcaseDOM, updateShowcaseDOM, placeBadges, createShowcaseDecor
@@ -29,35 +26,17 @@ import { $, $$ } from '../utils/dom.js';
 import { clamp, ease } from '../utils/math.js';
 import { reduce } from '../utils/media.js';
 
-// cream line-art that slides into the panel from its corners on highlight (decorative; leaf, herb and petal outlines)
-const ART = [
-  ['a', '<path d="M20 168c10-46 40-82 92-104M20 168c40-6 78-34 92-104-40 4-76 30-92 104z"/><path d="M52 134l22-6M70 108l22-4M44 148l-4-22"/>'],
-  ['b', '<path d="M100 188V70M100 120c-26-6-40-26-40-50 26 4 40 22 40 50zM100 96c24-6 38-24 38-48-24 4-38 22-38 48zM100 150c-22-4-34-20-34-40 22 4 34 18 34 40z"/>'],
-  ['c', '<path d="M30 160C40 100 80 52 160 40c-6 70-48 118-130 120z"/><path d="M30 160c34-36 66-68 108-98"/>'],
-  ['d', '<path d="M100 30c26 26 26 66 0 96-26-30-26-70 0-96zM100 126v62M100 150c-16-4-26-14-30-28M100 164c14-4 24-12 28-26"/>']
-];
-const ART_HTML = ART.map(([k, d]) => '<span class="lu-art lu-art--' + k + '" aria-hidden="true"><svg viewBox="0 0 200 200">' + d + '</svg></span>').join('');
-
-// offset of an element inside an ancestor from offsetLeft/offsetTop, which ignore CSS transforms and scroll
-function offsetWithin(el, anc) {
-  let x = 0, y = 0, n = el;
-  while (n && n !== anc) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
-  return { x, y };
-}
-
 const FLIP_AXIS = new THREE.Vector3(), FLIP_Q = new THREE.Quaternion();
 
 function initProductJourney() {
   const flightCanvas = $('#flightCanvas');
-  const lineupSec = $('#lineup');
   const showcaseSec = $('#showcase');
   const flowEl = showcaseSec ? showcaseSec.querySelector('.sc-flow') : null;
   const progEl = showcaseSec ? showcaseSec.querySelector('.sc-progress') : null;
   const introCard = showcaseSec ? showcaseSec.querySelector('#scCard') : null;
   const introLead = showcaseSec ? showcaseSec.querySelector('#scLead') : null;
-  const pinEl = $('#lineupPin');
   const stmEl = $('#statement');
-  if (!flightCanvas || !lineupSec || !pinEl || !ScrollTrigger) return null;
+  if (!flightCanvas || !ScrollTrigger) return null;
 
   const L = jarLayer(flightCanvas);
   const flightJars = PRODUCTS.map((p, i) => L.jar(p, i));
@@ -323,23 +302,8 @@ function initProductJourney() {
   L.warm();                                              // compile shaders / upload textures while idle
   const N = PRODUCTS.length;
 
-  const cardEls = PRODUCTS.map(p => document.querySelector(`.lineup-card[data-product="${p.id}"]`));
-  const slotEls = PRODUCTS.map(p => document.querySelector(`.lineup-slot[data-slot="${p.id}"]`));
-  const itemEls = PRODUCTS.map(p => document.querySelector(`.lineup-item[data-product="${p.id}"]`));
-  const shadowEls = slotEls.map(s => s && s.querySelector('.lineup-shadow'));
-  // panel tint from the product story colour, plus the line-art inside each panel
-  cardEls.forEach((card, i) => { if (card && STORY[i]) card.style.setProperty('--c', STORY[i].c); });
-  slotEls.forEach(s => { if (s && !s.querySelector('.lu-art')) s.insertAdjacentHTML('afterbegin', ART_HTML); });
-  // the name's letters roll up on highlight: same text, read out once through a screen-reader-only copy
-  itemEls.forEach((btn, i) => {
-    const n = btn && btn.querySelector('.lineup-name'); if (!n || n.dataset.rolled) return;
-    const name = n.textContent.trim(); let k = 0; n.dataset.rolled = '1';
-    n.innerHTML = '<span class="sr">' + name + '</span><span aria-hidden="true">' + name.split(/(\s+)/).map(w => /^\s+$/.test(w) ? ' ' : '<span class="lu-w">' + [...w].map(ch => '<span class="lu-ch" style="--i:' + (k++) + '">' + ch + '</span>').join('') + '</span>').join('') + '</span>';
-  });
-  cardEls.forEach((card, i) => { if (card) card.style.setProperty('--c-deep', 'color-mix(in srgb, ' + STORY[i].c + ' 70%, #1d4424)'); });
-
   /* ---------- geometry, measured on init, resize, fonts and ScrollTrigger refresh ---------- */
-  const geo = { vh: innerHeight, vw: innerWidth, showcaseTop: 0, pinEnd: 0, slots: [], mobile: innerWidth < 768, pinned: false };
+  const geo = { vh: innerHeight, vw: innerWidth, showcaseTop: 0, pinEnd: 0, mobile: innerWidth < 768, pinned: false };
   // page top of an element from its offsets (not getBoundingClientRect: sticky pins report their stuck position)
   const docTop = el => { let y = 0, n = el; while (n) { y += n.offsetTop; n = n.offsetParent; } return y; };
   function measure() {
@@ -354,14 +318,6 @@ function initProductJourney() {
     geo.preRoll = geo.fadeLen;
     geo.secH = showcaseSec ? showcaseSec.offsetHeight : 0;
     geo.hasScene = geo.secH > 0;                          // false when the page does not show the details inline: they open from a product's card instead
-    geo.lineupTop = docTop(lineupSec); geo.lineupH = lineupSec.offsetHeight;
-    geo.pinTop = docTop(pinEl); { let x = 0, n = pinEl; while (n) { x += n.offsetLeft; n = n.offsetParent; } geo.pinLeft = x; }
-    // each panel's offset inside the lineup pin (scroll independent, so it stays right while the pin is stuck)
-    geo.slots = slotEls.map(slot => {
-      if (!slot) return { ox: 0, oy: 0, w: 160, h: 220 };
-      const o = offsetWithin(slot, pinEl);
-      return { ox: o.x, oy: o.y, w: slot.offsetWidth, h: slot.offsetHeight };
-    });
     if (showcaseSec) placeBadges(showcaseSec);
   }
   if (showcaseSec) populateShowcaseDOM(showcaseSec, 0);
@@ -373,16 +329,6 @@ function initProductJourney() {
   if ('ResizeObserver' in window) { let t; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(measure, 100); }).observe(document.querySelector('main')); }
 
   /* ---------- input ---------- */
-  let hovered = -1;
-  cardEls.forEach((card, i) => {
-    if (!card) return;
-    card.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') hovered = i; });
-    card.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && hovered === i) hovered = -1; });
-    card.addEventListener('focusin', () => { hovered = i; });
-    card.addEventListener('focusout', () => { if (hovered === i) hovered = -1; });
-  });
-  // a click (or Enter / Space) on a card asks for that product's showcase: openOverlay listens for it (below)
-  itemEls.forEach((btn, i) => { if (btn) btn.addEventListener('click', () => window.dispatchEvent(new CustomEvent('tl:showcase', { detail: { index: i, id: PRODUCTS[i].id } }))); });
   const canHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
   const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
   window.addEventListener('pointermove', e => { mouse.tx = e.clientX / innerWidth - 0.5; mouse.ty = e.clientY / innerHeight - 0.5; });
@@ -395,8 +341,6 @@ function initProductJourney() {
   let handStart = null;                                  // set when a product's display hands over to the page
 
   const restRot = i => (PRODUCTS[i].model === 'rollon' ? -0.32 : -0.38);
-  // the products in the list sway left and right through about 40 degrees (20 each way), each on its own beat
-  const idleRot = (i, t) => (reduce ? 0 : Math.sin(t * 0.9 + i * 1.3) * 0.35);
 
   // where the product holds still while the page scrolls past it: the middle of the screen
   function viewFor(i) {
@@ -479,11 +423,10 @@ function initProductJourney() {
       setBadges: makeBadges(sec.querySelector('.showcase-pin')), setChapters: makeChapters(sec.querySelector('.showcase-pin')) });
   }
 
-  // where the product sits in its card right now (screen px), to fly from / back to
+  // where the product flies from / back to: from below the screen, as the page's own entrance does
   function cardSpot(i) {
-    const r = slotEls[i].getBoundingClientRect(), jar = flightJars[i];
-    return { x: r.left + r.width / 2, y: r.top + r.height * 0.52, h: r.height * 0.72 * (jar.fit || 1),
-      rx: jar.G.rotation.x, ry: jar.G.rotation.y, rz: jar.G.rotation.z };
+    const jar = flightJars[i];
+    return { x: geo.vw * 0.5, y: geo.vh * 1.12, h: geo.vh * 0.4 * (jar.fit || 1), rx: 0.1, ry: restRot(i), rz: -0.08 };
   }
 
   // matte gradient behind each product: [top, middle, bottom]
@@ -493,11 +436,11 @@ function initProductJourney() {
     if (ov.state === 'opening' || ov.state === 'closing') { ov.pending = i; return; }   // finish the current one first
     if (ov.state === 'open') { if (i !== ov.idx) { ov.pending = i; closeOverlay(); } return; }
     buildOverlay(); if (!ov.el) return;
-    ov.idx = i; ov.returnFocus = itemEls[i];
+    ov.idx = i; ov.returnFocus = null;
     { const g = OV_BG[PRODUCTS[i].id] || OV_BG.gummies; ov.el.style.setProperty('--ov-a', g[0]); ov.el.style.setProperty('--ov-b', g[1]); ov.el.style.setProperty('--ov-c', g[2]); [['--ov-a', g[0]], ['--ov-b', g[1]], ['--ov-c', g[2]]].forEach(([k, v]) => document.documentElement.style.setProperty(k, v)); ov.handed = null; }
     populateShowcaseDOM(ov.sec, i);
     if (ov.heroName) {
-      const srEl = itemEls[i] && itemEls[i].querySelector('.sr'), nm = (srEl ? srEl.textContent : PRODUCTS[i].short || '').trim();
+      const nm = (PRODUCTS[i].short || '').trim();
       const parts = nm.split(/\s+/), l1 = parts.length > 1 ? parts[0] : nm, l2 = parts.length > 1 ? parts.slice(1).join(' ') : '';
       ov.heroName.innerHTML = '<span>' + l1 + '</span>' + (l2 ? '<span>' + l2 + '</span>' : '');
       ov.heroName.style.opacity = '0';
@@ -553,9 +496,8 @@ function initProductJourney() {
   }
   function hideScene(sy) {
     ov.handed = null; showcaseSec._ppOff = 0;
-    const shift = geo.lineupTop;
     setScene(false);
-    const y = Math.max(0, sy - shift);
+    const y = Math.max(0, sy);
     if (state.lenis) state.lenis.scrollTo(y, { immediate: true, force: true }); else window.scrollTo(0, y);
   }
   function handOff(sy) {
@@ -727,8 +669,6 @@ function initProductJourney() {
   // loop, so a frame never forces a layout. The loop sleeps when nothing of the journey or the grid is on screen and no
   // display is open, and wakes on scroll, resize, pointer movement over the grid, or a card click.
   let wasOn = false, lastP = -1, lastIntro = '', last = performance.now();
-  const hlv = new Array(N).fill(0);
-  const cache = { y: new Array(N).fill(NaN), o: new Array(N).fill(NaN), h: new Array(N).fill(NaN) };
   // the page's own entrance (it has no hero to lift the product from): the product rises into its place and the title
   // lights up on time, the way a card's display opens, instead of from the hero's plinth
   const ENTER_MS = reduce ? 1 : 1100;
@@ -740,7 +680,6 @@ function initProductJourney() {
   window.addEventListener('scroll', wake, { passive: true });
   window.addEventListener('resize', wake);
   window.addEventListener('tl:showcase', wake);
-  lineupSec.addEventListener('pointermove', wake, { passive: true });
 
   function frame(now) {
     rafId = 0;
@@ -751,13 +690,10 @@ function initProductJourney() {
     flightJars.forEach(j => { j.G.userData.shadowA = 0; });   // the ground shadow belongs to the list only: it is switched on there each frame
     if (ov.state === 'closed' && ov.handed === 0 && !reduce && document.body.classList.contains('scene-on') && reenter(sy)) { rafId = schedule(frame); return; }
     if (ov.state !== 'closed') { if (ov.lenis) ov.lenis.raf(now); renderOverlay(now, tTime); rafId = schedule(frame); return; }   // a product's display is open over the grid
-    const lrTop = geo.lineupTop - sy, lrBottom = lrTop + geo.lineupH;
-    const inLineup = lrBottom > 0 && lrTop < vh;
-    if (geo.hasScene && ov.state === 'closed' && lrTop < -24) { hideScene(sy); rafId = schedule(frame); return; }   // the products are on screen: the scene is not needed any more
     const P = (reduce || !geo.hasScene) ? 1 : journeyProgress(sy, geo);
     if (ov.ppNeed != null) { showcaseSec._ppOff = ov.ppNeed - P; ov.ppNeed = null; }   // the page carries on counting from where the display stopped
     const inJourney = !reduce && geo.hasScene && P > 0 && P < 1;
-    const on = inJourney || inLineup;
+    const on = inJourney;
     if (enterT0 < 0) enterT0 = now;
     const entering = now - enterT0 < ENTER_MS + 1700;     // the product's rise and the title's letters are still playing
 
@@ -842,55 +778,6 @@ function initProductJourney() {
       return;
     }
     setFrame(null, 0); setCallout(null, 0, 0);
-
-    /* ---------- grid: each product stands on its card's panel ---------- */
-    // Nothing here moves the cards (they scroll past with the page). Each product turns from a tilt to upright as its
-    // card comes up the screen. The colour circle and the line-art follow the pointer; on touch (no hover) the
-    // highlight walks through the cards with the scroll instead.
-    decor.update(0, act, 0, 0, 1, tTime, true);
-    const pr = { top: geo.pinTop - sy, left: geo.pinLeft };   // #lineupPin is not sticky: its page offset is enough
-    const first = act;
-    const c = clamp((vh - lrTop) / (geo.lineupH + vh), 0, 1);
-    const cycleIdx = (reduce || canHover) ? -1 : highlightIndex(c, N, first);
-    const inView = lrTop < vh * 0.6 && lrBottom > vh * 0.4;
-
-    PRODUCTS.forEach((prod, i) => {
-      const jar = flightJars[i], s = geo.slots[i], card = cardEls[i];
-      const order = entranceOrder(i, first, N);                              // the showcase product turns first
-      const slotTop = pr.top + s.oy;
-      // the products assemble one after another when the page opens (each rises, turns upright and settles), and again
-      // as a card scrolls up from below
-      const te = reduce ? 1 : clamp((now - enterT0 - 300 - i * 150) / 1150, 0, 1);
-      const e = reduce ? 1 : Math.min(te, clamp((vh * 0.97 - slotTop - order * vh * 0.035) / (vh * 0.42), 0, 1));
-      const eb = ease.back(e);                                              // overshoot, then settle
-      const target = hovered >= 0 ? (hovered === i ? 1 : 0) : (inView && cycleIdx === i ? 1 : 0);
-      hlv[i] += (target - hlv[i]) * (1 - Math.exp(-dt * 6));
-      const hl = hlv[i];
-
-      // card DOM: only a CSS variable and a class, written when they change
-      if (card) {
-        const rh = Math.round(hl * 100) / 100;
-        if (cache.h[i] !== rh) { cache.h[i] = rh; card.style.setProperty('--hl', String(rh)); }
-        const on = hl > 0.5; if (card.classList.contains('on') !== on) card.classList.toggle('on', on);
-      }
-      if (shadowEls[i]) {
-        const so = clamp(e * 1.4 - 0.2, 0, 1).toFixed(2);
-        if (cache.o[i] !== so) { cache.o[i] = so; shadowEls[i].style.opacity = so; }
-      }
-
-      const sx = pr.left + s.ox + s.w / 2;
-      const syy = pr.top + s.oy + s.h * 0.5 + s.h * 0.02 - hl * s.h * 0.02;
-      jar.G.visible = e > 0.01 && slotTop < vh * 1.05 && slotTop + s.h > -vh * 0.05;
-      jar.G.userData.shadowA = 0.5 * clamp(e * 1.3 - 0.3, 0, 1) * (1 - hl * 0.15);
-      L.place(jar.G, sx, syy);
-      L.size(jar, Math.max(1, s.h * 0.72 * (jar.fit || 1) * (0.7 + 0.3 * clamp(eb, 0, 1.1)) * (1 - hl * 0.04)));
-      const hov = hovered === i;
-      jar.G.rotation.set(
-        hl * 0.05 + (hov ? mouse.y * 0.15 : 0),
-        restRot(i) - (1 - eb) * Math.PI * 1.4 + idleRot(i, tTime) + hl * 0.25 + (hov ? mouse.x * 0.6 : 0),
-        -0.61 * (1 - eb) - hl * 0.1                                         // about -35 degrees while arriving, -6 when highlighted
-      );
-    });
 
     L.renderer.render(L.scene, L.cam);
   }

@@ -324,7 +324,7 @@ function renderProductDetails(productId) {
     crumbEl.innerHTML = `
       <a href="index.html">Home</a>
       <i>/</i>
-      <a href="products.html">Products</a>
+      <a href="index.html#products">Products</a>
       <i>/</i>
       <span>${prod.name}</span>
     `;
