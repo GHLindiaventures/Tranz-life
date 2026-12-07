@@ -34,8 +34,6 @@ writeFileSync(`${OUTPUT_DIR}config.json`, JSON.stringify({
     { handle: 'filesystem' },
     { src: '^/admin/assets/(.*)$', dest: '/assets/$1' },
     { src: '^/admin(?:/.*)?$', dest: '/admin.html' },
-    { src: '^/products(?:/.*)?$', dest: '/products.html' },
-    { src: '^/product-details(?:/.*)?$', dest: '/product-details.html' },
     { src: '^/account(?:/.*)?$', dest: '/account.html' }
   ]
 }, null, 2) + '\n');

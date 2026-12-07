@@ -2,10 +2,9 @@
 // on one: confirm or reject payment, pack, ship with a courier and tracking number, deliver, cancel, record a
 // refund, and notes. Each step goes into the order's history with the name of whoever took it.
 import { toCsv } from '../../lib/csv.js';
-import { orderConfirmedEmail, orderDeliveryEmail, orderRefundedEmail, orderUtrRejectedEmail } from '../../lib/email-templates.js';
+import { orderDeliveryEmail, orderRefundedEmail } from '../../lib/email-templates.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { DELIVERY_STEPS, REF_PATTERN } from '../../lib/shared.js';
-import { shortText, takeStockForOrder } from '../products/stock.repo.js';
 import { istText } from '../reports/periods.js';
 import { cancelOrder } from './cancel-order.js';
 import * as repo from './orders.repo.js';
@@ -118,44 +117,6 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
     ], orders);
   }
 
-  // ---------- payments ----------
-  // Manually marks an order as paid via one of the two payment types ('upi' | 'card') with an optional reference.
-  async function confirmPayment(ref, input, admin){
-    const order = await find(ref);
-    if (order.status === 'paid') return adminView(order);
-    if (order.status === 'cancelled') throw conflict('state', 'This order is cancelled.');
-    const raw = typeof input === 'string' ? { reference:input } : (input || {});
-    const method = String(raw.method || 'upi').toLowerCase() === 'card' ? 'card' : 'upi';
-    const reference = tidy(raw.reference ?? raw.utr ?? '', 80);
-    log.info(`[orders] ${ref} marked paid as ${method.toUpperCase()} by ${admin.name} (₹${order.total}${reference ? `, ref ${reference}` : ''})`);
-    const view = await change(ref, async t => {
-      const taken = await takeStockForOrder(t, ref);
-      if (!taken.ok) throw conflict('out_of_stock', `Not enough stock to fill this order: ${shortText(taken.short)}. Restock first, or cancel the order.`);
-      await repo.markPaid(t, ref, { reviewed:true });
-      await repo.addEvent(t, ref, 'paid', {
-        via:'manual',
-        method,
-        ...(reference ? { reference } : {}),
-        by:admin.name
-      }, admin.id);
-    });
-    await mail(ref, o => orderConfirmedEmail({ order:o, siteUrl:mailer.siteUrl }));
-    return view;
-  }
-
-  async function rejectPayment(ref, reasonInput, admin){
-    const order = await find(ref);
-    if (order.status !== 'verifying') throw conflict('state', 'Only orders waiting for a check can be rejected.');
-    const reason = tidy(reasonInput, 200) || 'We could not confirm this payment.';
-    log.info(`[orders] ${ref} payment rejected by ${admin.name}: ${reason}`);
-    const view = await change(ref, async t => {
-      await repo.markRejected(t, ref, reason);
-      await repo.addEvent(t, ref, 'utr_rejected', { utr:order.utr, reason, by:admin.name }, admin.id);
-    });
-    await mail(ref, o => orderUtrRejectedEmail({ order:o, reason, siteUrl:mailer.siteUrl }));
-    return view;
-  }
-
   // ---------- delivery ----------
   // moves a paid order along its delivery steps (forward only; a step may be skipped)
   async function moveDelivery(ref, step, admin){
@@ -224,7 +185,7 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
     return change(ref, t => repo.addEvent(t, ref, 'note', { text, by:admin.name }, admin.id));
   }
 
-  return { list, detail, pulse, exportCsv, confirmPayment, rejectPayment, moveDelivery, ship, cancel, recordRefund, addNote };
+  return { list, detail, pulse, exportCsv, moveDelivery, ship, cancel, recordRefund, addNote };
 }
 
 export { createOrderAdminService };

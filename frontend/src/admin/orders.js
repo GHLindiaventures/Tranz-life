@@ -11,7 +11,6 @@ const TABS = [
   ['to_ship', 'To ship'], ['shipped', 'Shipped'], ['delivered', 'Delivered'],
   ['cancelled', 'Cancelled'], ['refund_due', 'Refund due']
 ];
-const LEGACY_TABS = [['verifying', 'Pending review'], ['rejected', 'Payment rejected']];
 const BRAND = { visa:'Visa', mastercard:'Mastercard', rupay:'RuPay', amex:'Amex', maestro:'Maestro', diners:'Diners Club' };
 const COURIERS = ['Delhivery', 'Blue Dart', 'DTDC', 'India Post', 'Ekart', 'Xpressbees', 'Shadowfax', 'Ecom Express'];
 const NEW_FOR_MS = 2 * 3600e3; // an order placed in the last two hours shows a "New" badge
@@ -62,7 +61,7 @@ export async function renderList(view, { params, admin, go, refreshCounts }){
     let data;
     try { data = await api(`/orders?${query(state)}`); } catch(err){ if (seq === reqSeq) fill(results, problem(err)); return; }
     if (seq !== reqSeq) return;
-    const visibleTabs = [...TABS, ...LEGACY_TABS.filter(([key]) => (data.counts[key] || 0) > 0 || state.status === key)];
+    const visibleTabs = TABS;
     fill(tabs, visibleTabs.map(([key, label]) => h('a', {
       href:`#/orders?${query({ ...state, status:key, page:1 })}`,
       'aria-current':key === state.status ? 'page' : null,
@@ -174,14 +173,6 @@ function nextStep(o, { admin, done }){
     fields:[{ name:'reason', label:'Reason (the customer sees it)', value:'Cancelled at your request.' }],
     submit:'Cancel order', danger:true, onSubmit:v => post('cancel', v)
   }), done, { tone:'danger' });
-  const markPaid = (label, tone) => stepButton(label, () => formDialog({
-    title:'Mark order as paid', text:`Choose how the customer paid ${inr(o.total)} (UPI or Card).`,
-    fields:[
-      { name:'method', label:'Payment type', type:'select', value:o.payment?.method === 'card' ? 'card' : 'upi', options:[['upi', 'UPI'], ['card', 'Card']], required:true },
-      { name:'reference', label:'Payment reference (optional)', value:o.utr || '', placeholder:'e.g. pay_… or bank reference' }
-    ],
-    submit:'Mark as paid', onSubmit:v => post('confirm', v)
-  }), done, { tone });
   const move = (step, tone = 'primary') => stepButton(`Mark ${STEP[step].toLowerCase()}`, () => post('delivery', { step }), done, { tone });
   const ship = (label, tone = 'primary') => stepButton(label, () => formDialog({
     title:`Ship ${o.ref}`, text:'The customer sees the courier and tracking number in My Orders.',
@@ -195,20 +186,8 @@ function nextStep(o, { admin, done }){
   const card = (tone, text, ...buttons) => h('section', { class:`card next-step ${tone}` },
     h('h2', {}, 'Next step'), h('p', {}, text), buttons.length ? h('div', { class:'actions' }, buttons) : null);
 
-  if (o.status === 'verifying') return card('wait',
-    `Pending payment review (${inr(o.total)}${o.utr ? ` · ref ${o.utr}` : ''}).`,
-    markPaid('Confirm payment', 'primary'),
-    stepButton('Reject', () => formDialog({
-      title:'Reject this payment', text:'The customer sees the reason on the order.',
-      fields:[{ name:'reason', label:'Reason', value:'We could not confirm this payment.' }],
-      submit:'Reject', danger:true, onSubmit:v => post('reject', v)
-    }), done),
-    cancel);
   if (o.status === 'awaiting_payment') return card('wait',
-    `Waiting for payment of ${inr(o.total)} via UPI or Card. Online payments confirm automatically; if payment was received directly, mark it paid.`,
-    markPaid('Mark as paid', ''), cancel);
-  if (o.status === 'rejected') return card('bad', `Payment rejected${o.rejectedReason ? `: “${o.rejectedReason}”` : ''}.`,
-    markPaid('Mark as paid', ''), cancel);
+    `Waiting for payment of ${inr(o.total)}. Online payments (Razorpay) confirm by themselves.`, cancel);
   if (o.status === 'cancelled'){
     if (o.refund) return card('', `Cancelled ${dateTime(o.cancelledAt)}: “${o.cancelReason}”. Refunded ${dateTime(o.refund.at)}${o.refund.note ? ` (${o.refund.note})` : ''}.`);
     if (!o.refundDue) return card('', `Cancelled ${dateTime(o.cancelledAt)}: “${o.cancelReason}”.`);

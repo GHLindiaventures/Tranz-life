@@ -135,7 +135,7 @@ const FORMAT_HELP = [
   ['- item', 'a bullet point (one per line)'],
   ['1. step', 'a numbered step'],
   ['> text', 'a highlighted note'],
-  ['=> Button text | product-details.html?id=liver', 'a button (inside the note above it)'],
+  ['=> Button text | index.html#products', 'a button (inside the note above it)'],
   ['![what it shows](photo:12)', 'a photo (use the button to add one)'],
   ['^ caption', 'a caption under the photo above it'],
   ['| Week | Focus |', 'a table row (the first row is the heading)'],

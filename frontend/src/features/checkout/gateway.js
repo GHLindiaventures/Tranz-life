@@ -21,7 +21,6 @@
 //   payCard(order, { card, ask })    -> { done, cancel }  card { number, name, month, year, cvv }: the card details go
 //                                       straight from the browser to Razorpay (never to our server); the bank's OTP / 3-D
 //                                       Secure page opens in Razorpay's window
-//   submitUtr(order, utr)            -> { status:'verifying', utr }   company QR only
 //   status(order)                    -> { status:'awaiting_payment'|'verifying'|'paid'|'rejected', utr, reason, paymentId }
 // Failures reject with a PaymentError (code: invalid | cancelled | failed | network | unavailable | loading | qr_unavailable | ...).
 import { orderRef, priceOrder } from '../../utils/order.js';
@@ -213,7 +212,6 @@ function liveGateway(api){
       return rzp;
     }),
 
-    submitUtr:(order, utr) => call(`/orders/${order.ref}/utr`, { utr }),
     status:order => call(`/orders/${order.ref}`)
   };
 }

@@ -11,6 +11,9 @@ const COUNTED = ['orders', 'customers', 'products', 'admins', 'enquiries', 'cert
 const started = Date.now();
 const words = q => String(q ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
 
+// ₹1,234 (whole rupees, Indian grouping)
+const rupees = n => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+
 function createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, razorpay, loginMode, mailer = null }){
   async function search(q){
     const text = words(q);
@@ -34,16 +37,16 @@ function createWorkspaceService({ db, products, enquiries, certificates, returns
       countOrdersByView(db),
       db.one("SELECT count(*) AS n FROM orders WHERE status = 'cancelled' AND paid_at IS NOT NULL AND refunded_at IS NULL"),
       products.adminList(), enquiries.counts(), certificates.expiring(),
-      returns ? returns.counts() : Promise.resolve({ requested:0, refund_due:0 }),
+      returns ? returns.counts() : Promise.resolve({ requested:0, refund_due:0, refund_due_amount:0, incoming:0, incoming_amount:0 }),
       support ? support.counts() : Promise.resolve({ open:0 })]);
     const lowStock = catalogue.filter(p => p.status === 'active' && NEEDS_STOCK.includes(p.stockStatus));
     const items = [
-      ['verify', orders.verifying, 'Payments to verify', 'Pending payment confirmation', '#/orders?status=verifying', 'wait'],
       ['pack', orders.to_pack, 'Orders to pack', 'Paid, not packed yet', '#/orders?status=to_pack', 'wait'],
       ['ship', orders.to_ship, 'Ready to ship', 'Packed, waiting for the courier', '#/orders?status=to_ship', 'info'],
       ['refund', Number(cancelRefundRow.n), 'Refunds due', 'Cancelled after payment', '#/orders?status=refund_due', 'bad'],
       ['returns', retCounts.requested || 0, 'Return / replacement requests', 'Waiting for review', '#/returns?status=requested', 'wait'],
-      ['return_refund', retCounts.refund_due || 0, 'Return refunds due', 'Approved or completed returns', '#/returns?status=refund_due', 'bad'],
+      ['return_refund', retCounts.refund_due || 0, 'Return refunds due', `Product received: refund ${rupees(retCounts.refund_due_amount)} now`, '#/returns?status=refund_due', 'bad'],
+      ['return_incoming', retCounts.incoming || 0, 'Returns on the way', `${rupees(retCounts.incoming_amount)} to refund once the product arrives`, '#/returns?status=approved&type=return', 'info'],
       ['support', supCounts.open || 0, 'Order support tickets', 'Waiting for reply', '#/support?status=open', 'wait'],
       ['stock', lowStock.length, 'Low on stock', lowStock.slice(0, 3).map(p => p.name).join(', '), '#/inventory', 'bad'],
       ['enquiries', inbox.new, 'New enquiries', 'From the website contact form', '#/enquiries', 'info'],

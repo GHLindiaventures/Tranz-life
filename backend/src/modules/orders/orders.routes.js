@@ -4,7 +4,6 @@
 //                                     (401 when nobody is logged in)
 //   GET  /api/orders/:ref             -> { ref, status, total, utr, reason, paymentId }
 //   POST /api/orders/:ref/razorpay    { paymentId, signature } -> status (checks the payment with Razorpay)
-//   POST /api/orders/:ref/utr         { utr } -> status "verifying"   (payments to TranzLife's own QR code)
 //   POST /api/orders/:ref/test-card   { number, cvv } -> status "paid"   (the default card only)
 // My Orders (logged in)
 //   GET  /api/me/orders               -> { orders }   newest first
@@ -18,7 +17,7 @@ import { requireCustomer } from '../auth/auth.middleware.js';
 
 function ordersRoutes({ orders, returns, support }){
   const r = Router();
-  const limitOrders = rateLimit(30, 60e3), limitUtr = rateLimit(10, 60e3), limitPay = rateLimit(30, 60e3), limitCancel = rateLimit(10, 60e3);
+  const limitOrders = rateLimit(30, 60e3), limitPay = rateLimit(30, 60e3), limitCancel = rateLimit(10, 60e3);
 
   r.post('/orders', async (req, res) => {
     limitOrders(req.ip);
@@ -27,11 +26,6 @@ function ordersRoutes({ orders, returns, support }){
 
   r.get('/orders/:ref', async (req, res) => {
     res.json(await orders.status(req.params.ref));
-  });
-
-  r.post('/orders/:ref/utr', async (req, res) => {
-    limitUtr(req.ip);
-    res.json(await orders.submitUtr(req.params.ref, req.body.utr));
   });
 
   r.post('/orders/:ref/razorpay', async (req, res) => {

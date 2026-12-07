@@ -1,4 +1,5 @@
 // Entry point: boots every feature in order. Styles load from index.html, before the page paints.
+import { initDeepLinks } from './app/arrival.js';
 import { intro } from './app/intro.js';
 import { setLoad } from './app/loader.js';
 import { LAYOUT, initPages, pageProgress } from './app/page-sections.js';
@@ -55,6 +56,7 @@ async function boot() {
   try { initInsiderZoom(); } catch (err) { console.warn('insider zoom unavailable', err); }
   try { initAboutScroll(); } catch (err) { console.warn('about panel unavailable', err); }
   intro();
+  initDeepLinks();
 }
 
 // never leave the loading screen up, even if a 3D scene fails

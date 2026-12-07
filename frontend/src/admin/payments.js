@@ -2,7 +2,12 @@
 // net 30-day totals, refunds still due, and recent refund history.
 import { api, badge, compactInr, dateTime, empty, fill, h, inr, loading, num, pageHead, pager, plural, problem, table } from './lib.js';
 
-const KINDS = [['all', 'All'], ['upi', 'UPI'], ['card', 'Card'], ['refunded', 'Refunded']];
+const KINDS = [['all', 'All'], ['upi', 'UPI'], ['card', 'Card'], ['refunded', 'Refunded'], ['failed', 'Failed'], ['disputes', 'Disputes']];
+// tabs that fill once Razorpay is connected (failed attempts and disputes come from Razorpay): for now, what they will show
+const SOON = {
+  failed:'Failed payment attempts (for example “bank declined” or “UPI timed out”), with the reason, will show here once Razorpay is connected. They help when a customer says “I paid but there is no order”.',
+  disputes:'Disputes and chargebacks (a customer complaining to their bank about a payment), with the date to respond by, will show here once Razorpay is connected.'
+};
 const BRAND = { visa:'Visa', mastercard:'Mastercard', rupay:'RuPay', amex:'Amex', maestro:'Maestro', diners:'Diners Club' };
 
 function orderCell(p){
@@ -67,7 +72,7 @@ function refundList(rows, done){
 }
 
 export async function render(view, { params }){
-  const initialKind = ['all', 'upi', 'card', 'refunded'].includes(params.get('kind')) ? params.get('kind') : 'all';
+  const initialKind = KINDS.some(([k]) => k === params.get('kind')) ? params.get('kind') : 'all';
   const state = { kind:initialKind, page:Number(params.get('page')) || 1 };
   const results = h('div', {}, loading());
   const tabs = h('nav', { class:'tabs', 'aria-label':'Transaction type' });
@@ -77,10 +82,13 @@ export async function render(view, { params }){
 
   async function load(){
     const seq = ++reqSeq;
-    const qs = new URLSearchParams({ ...(state.kind !== 'all' ? { kind:state.kind } : {}), ...(state.page > 1 ? { page:state.page } : {}) }).toString();
+    const soon = SOON[state.kind];
+    const qs = new URLSearchParams({ ...(state.kind !== 'all' ? { kind:state.kind } : {}), ...(state.page > 1 && !soon ? { page:state.page } : {}) }).toString();
     history.replaceState(null, '', `#/payments${qs ? `?${qs}` : ''}`);
     let d;
-    try { d = await api(`/payments${qs ? `?${qs}` : ''}`); } catch(err){ if (seq === reqSeq) fill(results, problem(err)); return; }
+    // Failed / Disputes: the server has nothing for them yet, so the page asks for the usual totals only
+    const apiQs = soon ? '' : qs;
+    try { d = await api(`/payments${apiQs ? `?${apiQs}` : ''}`); } catch(err){ if (seq === reqSeq) fill(results, problem(err)); return; }
     if (seq !== reqSeq) return;
     fill(tabs, KINDS.map(([k, label]) => h('a', { href:`#/payments${k === 'all' ? '' : `?kind=${k}`}`, 'aria-current':k === state.kind ? 'page' : null,
       on:{ click:e => { e.preventDefault(); setKind(k); } } }, label, h('em', {}, num(d.counts?.[k] ?? 0)))));
@@ -89,7 +97,7 @@ export async function render(view, { params }){
       : '#/orders?status=refund_due';
     const itemWord = state.kind === 'refunded' ? 'refund' : state.kind === 'all' ? 'transaction' : 'payment';
     fill(results,
-      d.razorpay ? null : h('p', { class:'note' }, 'Razorpay is not connected: customers can pay with the default test card or your fallback UPI QR code, and staff can mark awaiting-payment orders as paid manually. Add Razorpay keys on the server for live UPI & Card confirmation.'),
+      d.razorpay ? null : h('p', { class:'note' }, 'Razorpay is not connected: customers can only pay with the default test card or your fallback UPI QR code, and QR payments do not confirm by themselves. Add Razorpay keys on the server for live UPI & Card confirmation.'),
       h('div', { class:'stats' },
         h('div', { class:'stat' }, h('span', { class:'stat-label' }, 'Received, last 30 days'), h('span', { class:'stat-value', title:inr(d.last30.amount) }, compactInr(d.last30.amount)),
           h('span', { class:'stat-sub' }, `${plural(d.last30.count, 'payment')} · ${num(d.last30.upi ?? 0)} UPI · ${num(d.last30.card ?? 0)} Card`)),
@@ -99,9 +107,10 @@ export async function render(view, { params }){
         h('div', { class:`stat ${d.last30.duplicates ? 'bad' : ''}` }, h('span', { class:'stat-label' }, 'Paid twice'), h('span', { class:'stat-value' }, num(d.last30.duplicates)), h('span', { class:'stat-sub' }, 'second payments to refund')),
         h('a', { class:`stat ${d.refundsDue.length ? 'bad' : ''}`, href:dueHref }, h('span', { class:'stat-label' }, 'Refunds due'), h('span', { class:'stat-value' }, num(d.refundsDue.length)), h('span', { class:'stat-sub' }, inr(d.refundsDue.reduce((s, r) => s + r.total, 0))))),
       h('section', { class:'section' },
-        d.payments.length ? table(COLUMNS, d.payments) : empty(state.kind === 'refunded' ? 'No completed refunds yet.' : 'No transactions here yet.'),
-        h('p', { class:'pager faint' }, d.total ? plural(d.total, itemWord) : null),
-        pager(state.page, d.pages, page => { state.page = page; load(); })),
+        soon ? empty(soon) : [
+          d.payments.length ? table(COLUMNS, d.payments) : empty(state.kind === 'refunded' ? 'No completed refunds yet.' : 'No transactions here yet.'),
+          h('p', { class:'pager faint' }, d.total ? plural(d.total, itemWord) : null),
+          pager(state.page, d.pages, page => { state.page = page; load(); })]),
       h('div', { class:'grid-2 section' },
         h('section', { class:'card' }, h('h2', {}, 'Refunds due'), h('p', { class:'muted' }, 'Cancelled paid orders and accepted returns waiting for refund. Refund the customer and record it on the order or return request.'), refundList(d.refundsDue, false)),
         h('section', { class:'card' }, h('h2', {}, 'Recent refunds'), refundList(d.refunds, true))));

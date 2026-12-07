@@ -8,11 +8,10 @@ import {
 
 const METHOD = { upi:'UPI', card:'Card' };
 const PIPELINE = [
-  ['verifying', 'Pending review', 'verifying'],
   ['to_pack', 'To pack', 'to_pack'], ['to_ship', 'Ready to ship', 'to_ship'], ['shipped', 'On the way', 'shipped'],
-  ['delivered', 'Delivered', 'delivered'], ['rejected', 'Payment rejected', 'rejected'], ['cancelled', 'Cancelled', 'cancelled']
+  ['delivered', 'Delivered', 'delivered'], ['cancelled', 'Cancelled', 'cancelled']
 ];
-const QUIET = ['verifying', 'rejected', 'cancelled'];
+const QUIET = ['cancelled'];
 let metric = 'revenue';
 
 function greeting(name){

@@ -31,7 +31,7 @@ function buildGrid(){
   $('#grid').innerHTML = list.map((p, i) => {
     const left = canBuy(p.id);
     return `
-    <article class="pc${isSoldOut(p.id) ? ' is-sold-out' : ''}" data-cat="${esc(p.cat)}" style="--c:${cardColour(p, i)}">
+    <article class="pc${isSoldOut(p.id) ? ' is-sold-out' : ''}" id="product-${esc(p.id)}" data-cat="${esc(p.cat)}" style="--c:${cardColour(p, i)}">
       <div class="pc-media">${thumbImg(p, '', true)}<span class="pc-tag">${esc(p.tag)}</span>${p.added ? '' : `<button class="pc-view" type="button" data-design="${p.id}">View design <i aria-hidden="true">↗</i></button>`}</div>
       <div class="pc-body">
         <p class="pc-no">${String(i + 1).padStart(2, '0')} / ${String(list.length).padStart(2, '0')}</p>

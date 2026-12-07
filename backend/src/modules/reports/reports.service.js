@@ -42,7 +42,7 @@ function createReportService({ db, products }){
       range,
       today:await repo.totalsBetween(db, day.from, day.to),
       queue:{
-        toVerify:counts.verifying, awaitingPayment:counts.awaiting_payment, toPack:counts.to_pack,
+        toPack:counts.to_pack,
         toShip:counts.to_ship, refundDue:counts.refund_due
       },
       customers:await repo.customerCounts(db, day.from),

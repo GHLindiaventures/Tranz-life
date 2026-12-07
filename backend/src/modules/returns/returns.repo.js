@@ -131,7 +131,11 @@ async function countReturns(db){
       count(*) FILTER (WHERE status = 'completed') AS completed,
       count(*) FILTER (WHERE status = 'rejected') AS rejected,
       count(*) FILTER (WHERE status = 'cancelled') AS cancelled,
-      count(*) FILTER (WHERE type = 'return' AND status = 'completed' AND refunded_at IS NULL AND refund_amount > 0) AS refund_due
+      count(*) FILTER (WHERE type = 'return' AND status = 'completed' AND refunded_at IS NULL AND refund_amount > 0) AS refund_due,
+      coalesce(sum(refund_amount) FILTER (WHERE type = 'return' AND status = 'completed' AND refunded_at IS NULL AND refund_amount > 0), 0) AS refund_due_amount,
+      -- approved returns whose product has not come back yet: their refund becomes due once it arrives
+      count(*) FILTER (WHERE type = 'return' AND status = 'approved' AND refund_amount > 0) AS incoming,
+      coalesce(sum(refund_amount) FILTER (WHERE type = 'return' AND status = 'approved' AND refund_amount > 0), 0) AS incoming_amount
     FROM return_requests`);
   return Object.fromEntries(Object.entries(row).map(([k, v]) => [k, Number(v)]));
 }

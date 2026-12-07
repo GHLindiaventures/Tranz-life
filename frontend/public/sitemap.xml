@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Pages search engines may index: each is a real page with its own address. Stories and policies open inside
+     stories.html and policies.html (the part after # is not indexed), and account, admin and the API are private
+     (see robots.txt). -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://tranzlife.in/</loc><lastmod>2026-12-04</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
-  <url><loc>https://tranzlife.in/products.html</loc><lastmod>2026-12-04</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>https://tranzlife.in/policies.html</loc><lastmod>2026-12-04</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url>
-  <url><loc>https://tranzlife.in/stories.html</loc><lastmod>2026-12-04</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://tranzlife.in/product-details.html?id=gummies</loc><lastmod>2026-12-04</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://tranzlife.in/product-details.html?id=inhaler</loc><lastmod>2026-12-04</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://tranzlife.in/product-details.html?id=rollon</loc><lastmod>2026-12-04</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://tranzlife.in/product-details.html?id=reviva</loc><lastmod>2026-12-04</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://tranzlife.in/product-details.html?id=liver</loc><lastmod>2026-12-04</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://tranzlife.in/product-details.html?id=energy</loc><lastmod>2026-12-04</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://tranzlife.in/</loc><lastmod>2026-12-05</lastmod></url>
+  <url><loc>https://tranzlife.in/stories.html</loc><lastmod>2026-12-05</lastmod></url>
+  <url><loc>https://tranzlife.in/policies.html</loc><lastmod>2026-12-05</lastmod></url>
+  <url><loc>https://tranzlife.in/sitemap.html</loc><lastmod>2026-12-05</lastmod></url>
 </urlset>

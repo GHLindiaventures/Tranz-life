@@ -13,13 +13,12 @@ import { randomBytes } from 'node:crypto';
 import { badRequest, conflict, notFound, unauthorized, unavailable } from '../../lib/errors.js';
 import { HOLD_MINUTES } from '../products/products.repo.js';
 import { shortText, takeStockForOrder } from '../products/stock.repo.js';
-import { cardBrand, checkCustomer, isDefaultCard, normaliseUtr, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
+import { cardBrand, checkCustomer, isDefaultCard, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
 import { cancelOrder } from './cancel-order.js';
 import { upsertOrderReview } from '../products/reviews.repo.js';
 import * as repo from './orders.repo.js';
 import { customerView, notificationView, publicStatus } from './orders.views.js';
 
-const UTR_HELP = 'Enter the 12-digit UTR (UPI reference number) from your UPI app.';
 
 function createOrderService({ db, razorpay, payments, customers, products, merchant, mailer = null, log = console }){
   // an order by its number, or a 404 (order numbers are long and random, so they cannot be guessed)
@@ -129,22 +128,6 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   }
 
   // own-QR payments: the customer sends the UTR, and the admin checks it against the bank statement
-  async function submitUtr(ref, utrInput){
-    const order = await find(ref);
-    if (order.status === 'paid') throw conflict('paid', 'This order is already paid.');
-    if (order.status === 'cancelled') throw conflict('cancelled', 'This order was cancelled. Please contact us with your order number.');
-    const utr = normaliseUtr(utrInput);
-    if (!utr) throw badRequest(UTR_HELP);
-    if (await repo.utrRejectedBefore(db, ref, utr)) throw conflict('rejected_utr', 'This UTR was checked and not accepted. Check the number in your UPI app, or contact us with your order number.');
-    if (await repo.utrInUse(db, utr, ref)) throw conflict('utr_used', 'This UTR is already used for another order. Check the number in your UPI app.');
-    await db.tx(async t => {
-      await repo.saveUtr(t, ref, utr);
-      await repo.addEvent(t, ref, 'utr_submitted', { utr });
-    });
-    log.info(`[orders] ${ref}: UTR ${utr} sent for ₹${order.total}. Check it in your bank app, then confirm it on the admin panel.`);
-    return publicStatus(await find(ref));
-  }
-
   // Razorpay's checkout window says the customer paid
   async function confirmRazorpay(ref, body){
     await payments.confirmFromCheckout(await find(ref), body);
@@ -246,7 +229,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   }
 
   return {
-    placeOrder, status, submitUtr, confirmRazorpay, payTestCard, leaveCheckout, expireUnpaid, myOrders, myOrder, cancelMyOrder,
+    placeOrder, status, confirmRazorpay, payTestCard, leaveCheckout, expireUnpaid, myOrders, myOrder, cancelMyOrder,
     myNotifications, readNotifications, reviewMyOrderItem, reviewWholeOrder
   };
 }

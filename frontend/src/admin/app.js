@@ -133,9 +133,8 @@ function setCount(name, n, title) {
 // orders needing someone: paid orders waiting to be packed
 function refreshCounts(counts) {
   if (!counts) { pulse(); return; }
-  const verify = counts.verifying || 0, pack = counts.to_pack || 0;
-  const todo = verify + pack;
-  setCount('orders', todo, verify ? `${verify} pending review, ${pack} to pack` : `${pack} to pack`);
+  const todo = counts.to_pack || 0;
+  setCount('orders', todo, `${todo} to pack`);
   $('tabCount').hidden = !todo; $('tabCount').textContent = todo;
 }
 

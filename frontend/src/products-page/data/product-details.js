@@ -1,4 +1,4 @@
-// Full product write-ups: the Products page showcase and each product page (product-details.html).
+// Full product write-ups, used by the home page's benefit slides (data/benefits.js).
 // From the client's "Tranzlife Biosciences Products.pdf" (Nov 2026): product introduction, key benefits, ingredients,
 // how to use, how it works and pack details. Wellness wording only: the disease claims printed on some packs (blood
 // sugar, detox, lung function, cramp relief) are left out, and no product is said to treat, cure or prevent anything.

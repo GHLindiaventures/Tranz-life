@@ -13,13 +13,11 @@ const PLACED = "(paid_at IS NOT NULL OR status IN ('verifying', 'rejected'))";
 // The admin panel's order tabs, as SQL conditions (constants: never built from what a browser sends)
 const ADMIN_VIEWS = {
   all:PLACED,
-  verifying:"status = 'verifying'",
   paid:"status = 'paid'",
   to_pack:"status = 'paid' AND delivery_step IS NULL",
   to_ship:"status = 'paid' AND delivery_step = 'packed'",
   shipped:"status = 'paid' AND delivery_step IN ('shipped', 'out_for_delivery')",
   delivered:"status = 'paid' AND delivery_step = 'delivered'",
-  rejected:"status = 'rejected'",
   cancelled:`status = 'cancelled' AND ${PLACED}`,
   refund_due:`((status = 'cancelled' AND paid_at IS NOT NULL AND refunded_at IS NULL)
     OR EXISTS (
@@ -177,18 +175,6 @@ async function recentUnpaidRazorpayOrders(db, days, limit){
      AND created_at > now() - make_interval(days => $1) ORDER BY created_at DESC LIMIT $2`, [days, limit]));
 }
 
-// is this UTR already on another order that is being checked or is paid?
-async function utrInUse(db, utr, exceptRef){
-  return !!await db.one("SELECT 1 FROM orders WHERE utr = $1 AND order_ref <> $2 AND status IN ('verifying', 'paid')", [utr, exceptRef]);
-}
-
-// was this UTR checked and turned down for this order before?
-async function utrRejectedBefore(db, ref, utr){
-  return !!await db.one(
-    "SELECT 1 FROM order_events e JOIN orders o ON o.id = e.order_id WHERE o.order_ref = $1 AND e.type = 'utr_rejected' AND e.detail->>'utr' = $2",
-    [ref, utr]);
-}
-
 // ---------- writing ----------
 async function insertOrder(db, { ref, customerId, customer:c, priced, upiId, razorpayOrderId }){
   const { id: orderId } = await db.one(
@@ -222,10 +208,6 @@ async function lockOrderForCancel(db, ref){
   };
 }
 
-async function saveUtr(db, ref, utr){
-  await db.query("UPDATE orders SET status = 'verifying', utr = $2, utr_submitted_at = now(), rejected_reason = NULL WHERE order_ref = $1", [ref, utr]);
-}
-
 async function markPaid(db, ref, { utr = null, reviewed = false } = {}){
   await db.query(
     `UPDATE orders SET status = 'paid', paid_at = now(), rejected_reason = NULL, utr = coalesce($2, utr),
@@ -235,10 +217,6 @@ async function markPaid(db, ref, { utr = null, reviewed = false } = {}){
 // money arrived for an order that was already cancelled: it stays cancelled, and paid_at makes its refund due
 async function markPaidAfterCancel(db, ref){
   await db.query('UPDATE orders SET paid_at = coalesce(paid_at, now()) WHERE order_ref = $1', [ref]);
-}
-
-async function markRejected(db, ref, reason){
-  await db.query("UPDATE orders SET status = 'rejected', rejected_reason = $2, reviewed_at = now() WHERE order_ref = $1", [ref, reason]);
 }
 
 async function saveDeliveryStep(db, ref, step){
@@ -300,7 +278,7 @@ async function addEvent(db, ref, type, detail = {}, adminId = null){
 
 export {
   ADMIN_VIEWS, getOrder, getOrderByRazorpayId, listCustomerOrders, listCustomerNotifications, markNotificationsRead,
-  searchOrders, countOrdersByView, ordersPlacedSince, customerOrderStats, recentUnpaidRazorpayOrders, utrInUse,
-  utrRejectedBefore, insertOrder, lockOrderStatus, lockOrderForCancel, saveUtr, markPaid, markPaidAfterCancel,
-  markRejected, markExpired, staleUnpaidRefs, saveDeliveryStep, saveShipment, markCancelled, markRefunded, saveOrderFeedback, addPayment, addEvent
+  searchOrders, countOrdersByView, ordersPlacedSince, customerOrderStats, recentUnpaidRazorpayOrders,
+  insertOrder, lockOrderStatus, lockOrderForCancel, markPaid, markPaidAfterCancel,
+  markExpired, staleUnpaidRefs, saveDeliveryStep, saveShipment, markCancelled, markRefunded, saveOrderFeedback, addPayment, addEvent
 };

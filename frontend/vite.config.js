@@ -35,10 +35,9 @@ export default defineConfig(({ command, mode }) => {
         rollupOptions: {
           input: {
             main: 'index.html',
-            products: 'products.html',
-            productDetails: 'product-details.html',
             stories: 'stories.html',
             policies: 'policies.html',
+            sitemap: 'sitemap.html',
             account: 'account.html',
             admin: 'admin.html'
           }
