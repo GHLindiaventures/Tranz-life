@@ -331,7 +331,8 @@ function tracking(o){
     ? `<div class="ac-ship"><span class="ac-ship-copy">${TRUCK_SVG} Shipped with <b>${esc(o.shipment.courier)}</b> <span class="ac-ship-sep">|</span> Tracking number: <b>${esc(o.shipment.trackingNo)}</b></span><button class="ac-copy" type="button" data-copy-text="${esc(o.shipment.trackingNo)}" data-copy-msg="Tracking number copied" aria-label="Copy tracking number">${COPY_SVG} Copy</button></div>` : '';
   const timelineOl = renderStepsOl(steps, 'Order progress');
   if (o.deliveryStep !== 'delivered'){
-    return `<h2 class="ac-card-title">Order Tracking</h2>${timelineOl}${ship}`;
+    const etaNote = o.shipment ? '' : '<p class="ac-ret-meta" style="margin-top:12px">Orders are processed in 1–3 business days after payment · Indicative delivery: metro 3–7, urban 5–8, remote 7–12 business days (<a href="policies.html#shipping" target="_blank" rel="noopener">Shipping Policy</a>).</p>';
+    return `<h2 class="ac-card-title">Order Tracking</h2>${timelineOl}${ship}${etaNote}`;
   }
   const deliveredAt = o.deliveredAt || steps.find(s => s.key === 'delivered')?.at || null;
   const { nonCancelled, shownCancelled, supersededCancelled } = splitOrderReturns(o);
@@ -365,7 +366,7 @@ function cancelBox(o){
   return `<section class="ac-card ac-cancel-box" data-cancel-box hidden>
     <form class="ac-cancel-form" data-cancel-form novalidate>
       <h2 class="ac-sub">Cancel this order?</h2>
-      <p>${o.status === 'paid' ? 'Since payment was received, we will return the items to stock and process your refund after cancellation.' : 'This order will be cancelled immediately and no payment will be needed.'}</p>
+      <p>${o.status === 'paid' ? 'Cancellations are allowed before dispatch. Since payment was received, we will return the items to stock and initiate your refund within 3–5 business days after approval to your original payment method (<a href="policies.html#refunds" target="_blank" rel="noopener">Refund Policy</a>).' : 'Cancellations are allowed before dispatch. This order will be cancelled immediately and no payment will be needed.'}</p>
       <div class="ac-field">
         <label for="ac-cancel-reason">Reason <small>(optional)</small></label>
         <input id="ac-cancel-reason" name="reason" maxlength="200" placeholder="e.g. Ordered by mistake or delivery address changed">
@@ -449,9 +450,9 @@ function pricePaymentCard(o){
     : o.status === 'verifying'
       ? '<p class="ac-pay-note">Matching your UPI reference against our bank statement.</p>'
       : o.status === 'cancelled' && pay.paidAt && !o.refund
-        ? `<p class="ac-pay-note">Refund of <b>${inr(paidAmt)}</b> is being processed to your original payment method.</p>`
+        ? `<p class="ac-pay-note">Refund of <b>${inr(paidAmt)}</b> will be initiated within 3–5 business days after approval to your original payment method (bank credit depends on your payment provider).</p>`
         : o.status === 'paid' && ret.processing > 0
-          ? `<p class="ac-pay-note">Refund of <b>${inr(ret.processing)}</b> is initiated to your original payment method and usually reaches you in 5–7 business days.</p>`
+          ? `<p class="ac-pay-note">Refund of <b>${inr(ret.processing)}</b> is initiated within 3–5 business days after approval to your original payment method (bank credit depends on your payment provider).</p>`
           : '';
 
   return `<section class="ac-card ac-pay-card">
@@ -491,7 +492,7 @@ function detailItemsHtml(o){
 }
 
 const itemsFootHtml = o => o.canReturn
-  ? `<p class="ac-ret-note" style="margin-top:12px">Eligible for 7-day return or replacement until ${esc(day(o.returnDeadline))}.</p>`
+  ? `<p class="ac-ret-note" style="margin-top:12px">Eligible for return or replacement until ${esc(dayDateTime(o.returnDeadline))} (48 hours from delivery). Opened consumables do not qualify for change-of-mind returns — see <a href="policies.html#refunds" target="_blank" rel="noopener">Cancellation &amp; Refunds</a>.</p>`
   : '';
 
 async function renderOrderDetail(main, ref, opts = {}){

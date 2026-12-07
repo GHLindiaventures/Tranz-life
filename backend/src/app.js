@@ -15,6 +15,8 @@ import { adminRoutes } from './modules/admin/admin.routes.js';
 import { createAdminService } from './modules/admin/admins.service.js';
 import { createWorkspaceService } from './modules/admin/workspace.service.js';
 import { loadCustomer } from './modules/auth/auth.middleware.js';
+import { chatRoutes } from './modules/chat/chat.routes.js';
+import { createChatService } from './modules/chat/chat.service.js';
 import { certificateDocumentRoutes } from './modules/compliance/certificates.routes.js';
 import { createCertificateService } from './modules/compliance/certificates.service.js';
 import { enquiriesRoutes } from './modules/enquiries/enquiries.routes.js';
@@ -63,11 +65,12 @@ function createApp({ db, config, razorpay = null, codes = null, mailer = null, l
   const reports = createReportService({ db, products });
   const paymentAdmin = createPaymentAdminService({ db, razorpay });
   const enquiries = createEnquiryService({ db, mailer });
+  const chat = createChatService({ db, products, gemini: config.gemini, log });
   const certificates = createCertificateService({ db });
   const returns = createReturnService({ db, mailer, log });
   const support = createSupportService({ db, mailer, log });
   const loginMode = codes?.name || null;
-  const workspace = createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, razorpay, loginMode, mailer });
+  const workspace = createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, razorpay, loginMode, mailer, chat });
 
   const app = express();
   app.disable('x-powered-by');
@@ -87,7 +90,8 @@ function createApp({ db, config, razorpay = null, codes = null, mailer = null, l
   app.use('/api', productsRoutes({ products }), storiesRoutes({ stories }));
   app.use('/api', ordersRoutes({ orders, returns, support }));
   app.use('/api', enquiriesRoutes({ enquiries }));
-  app.use('/api', adminRoutes({ db, admins, orderAdmin, customerAdmin, products, stories, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, mailer, log }));
+  app.use('/api', chatRoutes({ chat, enquiries, support }));
+  app.use('/api', adminRoutes({ db, admins, orderAdmin, customerAdmin, products, stories, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, chat, mailer, log }));
   app.use('/api', (req, res) => res.status(404).json({ code: 'not_found', error: 'Not found.' }));
 
   const staticDir = config.staticDir ?? fileURLToPath(new URL('../../frontend/dist', import.meta.url));

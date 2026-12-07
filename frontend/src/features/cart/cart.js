@@ -69,25 +69,36 @@ function renderCart(addedId){
   const total = buyable.reduce((s, l) => s + l.p.price * l.qty, 0);
   const count = [...cart.values()].reduce((n, q) => n + q, 0);
   const thumb = id => thumbs[id] ? `<img src="${esc(thumbs[id])}" alt="">` : '<div></div>';
-  if (!cart.size){ list.innerHTML = '<p class="d-empty">Your bag is empty. Add a product to get started.</p>'; }
-  else list.innerHTML = buyable.map(({ id, qty, p, over }) =>
-    `<div class="d-item">${thumb(id)}<div><b>${esc(p.name)}</b><small>${inr(p.price)}</small>${over ? `<span class="d-warn">Only ${canBuy(id)} left. Reduce the quantity to check out.</span>` : ''}</div><div class="qty"><button data-id="${esc(id)}" data-d="-1" aria-label="Remove one">−</button>${qty}<button data-id="${esc(id)}" data-d="1" aria-label="Add one">+</button></div></div>`).join('')
-    + unavailable.map(({ id, qty, why }) =>
-    `<div class="d-item d-off">${thumb(id)}<div><b>${esc(nameOf(id))}</b><span class="d-warn${why === 'checking' ? ' wait' : ''}">${WHY_TEXT[why]}</span><small>Qty ${qty} · not counted in the total</small></div>${why === 'checking' ? '<span></span>' : `<button class="d-remove" type="button" data-remove="${esc(id)}" aria-label="Remove ${esc(nameOf(id))} from the bag">Remove</button>`}</div>`).join('');
-  $('#dTotal').textContent = inr(total);
-  const c = $('#bagCount'); c.textContent = count; c.classList.toggle('has', count > 0);
-  syncMiniBag(addedId);
+  if (list){
+    if (!cart.size){ list.innerHTML = '<p class="d-empty">Your bag is empty. Add a product to get started.</p>'; }
+    else list.innerHTML = buyable.map(({ id, qty, p, over }) =>
+      `<div class="d-item">${thumb(id)}<div><b>${esc(p.name)}</b><small>${inr(p.price)}</small>${over ? `<span class="d-warn">Only ${canBuy(id)} left. Reduce the quantity to check out.</span>` : ''}</div><div class="qty"><button data-id="${esc(id)}" data-d="-1" aria-label="Remove one">−</button>${qty}<button data-id="${esc(id)}" data-d="1" aria-label="Add one">+</button></div></div>`).join('')
+      + unavailable.map(({ id, qty, why }) =>
+      `<div class="d-item d-off">${thumb(id)}<div><b>${esc(nameOf(id))}</b><span class="d-warn${why === 'checking' ? ' wait' : ''}">${WHY_TEXT[why]}</span><small>Qty ${qty} · not counted in the total</small></div>${why === 'checking' ? '<span></span>' : `<button class="d-remove" type="button" data-remove="${esc(id)}" aria-label="Remove ${esc(nameOf(id))} from the bag">Remove</button>`}</div>`).join('');
+  }
+  const totalEl = $('#dTotal'); if (totalEl) totalEl.textContent = inr(total);
+  const c = $('#bagCount'); if (c){ c.textContent = count; c.classList.toggle('has', count > 0); }
+  if ($('#drawer')) syncMiniBag(addedId);
 }
 
 // adds one, bumps the bag icon and flashes the product on the mini bag bar (features/cart/mini-bag.js)
 function addToCart(id, btn){
   const p = findProduct(id);
-  if (!p) return;
-  if (isSoldOut(id)) return toast(`Sorry, ${p.name} is sold out`);
-  if ((cart.get(id) || 0) >= canBuy(id)) return toast(tooMany(p));
+  if (!p) return { ok:false, message:'Product not found.' };
+  if (isSoldOut(id)){
+    const msg = `Sorry, ${p.name} is sold out`;
+    toast(msg);
+    return { ok:false, message:msg };
+  }
+  if ((cart.get(id) || 0) >= canBuy(id)){
+    const msg = tooMany(p);
+    toast(msg);
+    return { ok:false, message:msg };
+  }
   names.set(id, p.name);
   cart.set(id, (cart.get(id) || 0) + 1); renderCart(id);
-  const bag = $('#bagBtn'); bag.classList.remove('bump'); void bag.offsetWidth; bag.classList.add('bump');
+  const bag = $('#bagBtn');
+  if (bag){ bag.classList.remove('bump'); void bag.offsetWidth; bag.classList.add('bump'); }
   if (btn && btn.classList.contains('add')){
     // keep the button's own markup (its + icon) to put back, even after quick repeat clicks
     btn.dataset.label ??= btn.innerHTML;
@@ -97,6 +108,7 @@ function addToCart(id, btn){
   }
   // a logged-out customer is asked to log in (features/account/account-menu.js)
   document.dispatchEvent(new CustomEvent('tl:added', { detail:{ id } }));
+  return { ok:true, qty:cart.get(id) };
 }
 
 // sets a product's quantity in the bag (0 or less removes it) and redraws; the one rule used by the bag drawer, the mini bag
@@ -111,7 +123,9 @@ function setQty(id, n){
 
 function openBag(open){
   if (open) refreshCatalogue();   // fresh stock: anything that sold out meanwhile shows "Out of stock"
-  $('#drawer').classList.toggle('open', open); $('#scrim').classList.toggle('open', open); $('#drawer').setAttribute('aria-hidden', !open);
+  const drawer = $('#drawer'), scrim = $('#scrim');
+  if (!drawer || !scrim) return;
+  drawer.classList.toggle('open', open); scrim.classList.toggle('open', open); drawer.setAttribute('aria-hidden', !open);
 }
 
 // Checking out needs a login: the order belongs to the customer's account and goes to their address. A logged-out
@@ -183,4 +197,4 @@ function initCart(){
   });
 }
 
-export { renderCart, initCart, openBag, beginCheckout };
+export { renderCart, initCart, openBag, beginCheckout, addToCart, loadSavedCart, bagLines };

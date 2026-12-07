@@ -6,14 +6,17 @@ const GENDERS = ['', 'female', 'male'];
 const ADDRESS_LABELS = ['home', 'work'];
 // after payment, an order is packed, shipped, out for delivery, then delivered (the admin moves it along)
 const DELIVERY_STEPS = ['packed', 'shipped', 'out_for_delivery', 'delivered'];
-const RETURN_WINDOW_DAYS = 7;
-const RETURN_WINDOW_MS = RETURN_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+// how long after delivery a return or replacement can be requested (Shipping & Delivery Policy, section 8: report
+// within 48 hours of delivery). The same for every reason for now; a longer time for defects may follow.
+const RETURN_WINDOW_HOURS = 48;
+const RETURN_WINDOW_MS = RETURN_WINDOW_HOURS * 60 * 60 * 1000;
 const RETURN_REASONS = [
   ['damaged', 'Damaged or leaked item'],
   ['wrong_item', 'Wrong item delivered'],
   ['expired', 'Expired or near-expiry product'],
   ['missing_item', 'Missing item or seal broken'],
   ['defective', 'Product not working / defective'],
+  ['not_as_described', 'Different from product description'],
   ['other', 'Other']
 ];
 const RETURN_REASON_LABELS = Object.fromEntries(RETURN_REASONS);
@@ -73,7 +76,7 @@ function checkAddress(a = {}){
 // What a return pays back: the price of the returned items only. The delivery charge is never refunded on a
 // return, even when every item of the order comes back. (Cancelling before delivery still refunds the full amount.)
 // Capped so all the order's returns together never pay back more than its items cost.
-const MAX_RETURN_ATTEMPTS = 2; // allows fixing an accidental request within 7 days without unlimited cancel/re-open spam
+const MAX_RETURN_ATTEMPTS = 2; // allows fixing an accidental request within the return window without unlimited cancel/re-open spam
 
 function calcReturnRefund({ order, requestedItems = [], existingReturns = [] }){
   const priorReturns = existingReturns.filter(r => !['rejected', 'cancelled'].includes(r.status) && r.type === 'return');
@@ -125,7 +128,7 @@ function computeReturnSummary({ status, deliveryStep, deliveredAt, items = [], r
 }
 
 export {
-  GENDERS, ADDRESS_LABELS, DELIVERY_STEPS, RETURN_WINDOW_DAYS, RETURN_REASONS, RETURN_REASON_LABELS, RETURN_STATUS_LABELS,
+  GENDERS, ADDRESS_LABELS, DELIVERY_STEPS, RETURN_WINDOW_HOURS, RETURN_REASONS, RETURN_REASON_LABELS, RETURN_STATUS_LABELS,
   SUPPORT_TOPICS, SUPPORT_TOPIC_LABELS, SUPPORT_STATUS_LABELS,
   checkProfile, checkAddress, calcReturnRefund, computeReturnSummary
 };

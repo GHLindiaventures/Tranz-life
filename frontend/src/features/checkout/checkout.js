@@ -199,7 +199,7 @@ function template(){
       </details>
       <dl class="co-totals"></dl>
       <p class="co-sum-ref">Order <b data-ref></b> · Deliver to <span data-to></span></p>
-      <p class="co-tax">Prices include all taxes.</p>
+      <p class="co-tax">Prices include all taxes. Ships in 1–3 business days · <a href="policies.html#shipping" target="_blank" rel="noopener">Shipping Policy</a> · <a href="policies.html#refunds" target="_blank" rel="noopener">Refunds</a></p>
       <p class="sr" role="status" data-sum-live></p>
     </details>
   </div>
@@ -606,8 +606,8 @@ function renderDone({ status, utr, paymentId, via, paidWith }){
       <p class="co-done-addr">${esc(c.address)}, ${esc(c.city)}, ${esc(c.state)} ${esc(c.pincode)}</p>
       <ol class="co-done-track" aria-label="Order progress">
         <li class="on"><span aria-hidden="true">${paid ? ICONS.check : '•'}</span><div><b>${paid ? 'Order Confirmed' : 'Order Placed'}</b><small>${esc(placedText)}</small></div></li>
-        <li><span aria-hidden="true">2</span><div><b>Preparing to Pack</b><small>${paid ? 'Queued for dispatch' : 'Starts once payment confirms'}</small></div></li>
-        <li><span aria-hidden="true">3</span><div><b>Delivery Updates</b><small>Track anytime in My Orders</small></div></li>
+        <li><span aria-hidden="true">2</span><div><b>Preparing to Pack</b><small>${paid ? 'Dispatched in 1–3 business days' : 'Starts once payment confirms'}</small></div></li>
+        <li><span aria-hidden="true">3</span><div><b>Delivery Updates</b><small>Metro 3–7 · urban 5–8 · remote 7–12 business days</small></div></li>
       </ol>
     </section>
 

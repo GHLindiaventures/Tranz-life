@@ -48,7 +48,7 @@ function initContactForm(){
       // no API behind this address (a static copy of the website): an HTML page or 404/405 comes back instead
       if (data === null || res.status === 404 || res.status === 405){ say(NOT_CONNECTED(name)); f.reset(); return; }
       if (!res.ok) return say(data.error || 'Sorry, the message could not be sent. Please try again in a moment.', true);
-      say(`Thanks, ${name}. The TranzLife team will reply within two working days.`);
+      say(`Thanks, ${name}. The TranzLife team endeavours to acknowledge enquiries within 48 hours.`);
       f.reset();
     } catch(err){ say('Sorry, the message could not be sent. Please try again in a moment.', true); }
     finally { if (button) button.disabled = false; }

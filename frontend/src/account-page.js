@@ -4,6 +4,7 @@
 import { thumbs } from './app/state.js';
 import { initAccountMenu } from './features/account/account-menu.js';
 import { initCart, renderCart } from './features/cart/cart.js';
+import { initChatbot } from './features/chat/chatbot.js';
 import { loadCatalogue } from './features/products/catalogue.js';
 import { SHOTS } from './features/products/product-images.js';
 import { initAdminShortcut } from './utils/admin-shortcut.js';
@@ -92,6 +93,7 @@ async function start(){
   });
   $('[data-logout]', side).addEventListener('click', async () => { await logout(); toast("You're logged out"); });
   route();
+  initChatbot();
 }
 
 start();

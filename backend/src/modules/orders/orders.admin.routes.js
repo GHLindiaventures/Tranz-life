@@ -6,7 +6,8 @@
 //   GET  /api/admin/orders/export?(same filters)        a CSV file                    (owner)
 //   GET  /api/admin/orders/:ref                         -> the order in full, with its history
 //   POST /api/admin/orders/:ref/delivery  { step }      packed | shipped | out_for_delivery | delivered
-//   POST /api/admin/orders/:ref/ship      { courier, trackingNo }
+//   POST /api/admin/orders/:ref/ship      { courier, trackingNo }   (also ships again after a failed delivery)
+//   POST /api/admin/orders/:ref/delivery-failed { reason }  the courier could not deliver and is returning it
 //   POST /api/admin/orders/:ref/cancel    { reason }    before it ships (the customer sees the reason)
 //   POST /api/admin/orders/:ref/refund    { note }      a cancelled, paid order was refunded   (owner)
 //   POST /api/admin/orders/:ref/notes     { text }      a note for the team
@@ -24,6 +25,7 @@ function ordersAdminRoutes({ orderAdmin }){
 
   r.post('/orders/:ref/delivery', async (req, res) => res.json(await orderAdmin.moveDelivery(req.params.ref, String(req.body.step ?? ''), req.admin)));
   r.post('/orders/:ref/ship', async (req, res) => res.json(await orderAdmin.ship(req.params.ref, req.body, req.admin)));
+  r.post('/orders/:ref/delivery-failed', async (req, res) => res.json(await orderAdmin.deliveryFailed(req.params.ref, req.body.reason, req.admin)));
   r.post('/orders/:ref/cancel', async (req, res) => res.json(await orderAdmin.cancel(req.params.ref, req.body.reason, req.admin)));
   r.post('/orders/:ref/refund', requireOwner, async (req, res) => res.json(await orderAdmin.recordRefund(req.params.ref, req.body.note, req.admin)));
   r.post('/orders/:ref/notes', async (req, res) => res.json(await orderAdmin.addNote(req.params.ref, req.body.text, req.admin)));

@@ -19,7 +19,7 @@ const NOT_SHIPPED = [null, 'packed'];
 const tidy = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 
 const STATUS_TEXT = { awaiting_payment:'Awaiting payment', verifying:'Verifying payment', paid:'Paid', rejected:'Payment rejected', cancelled:'Cancelled' };
-const STEP_TEXT = { packed:'Packed', shipped:'Shipped', out_for_delivery:'Out for delivery', delivered:'Delivered' };
+const STEP_TEXT = { packed:'Packed', shipped:'Shipped', out_for_delivery:'Out for delivery', delivered:'Delivered', returned:'Delivery failed' };
 
 // the list's filters from the address bar: ?status=to_pack&q=asha&from=2026-11-01&to=2026-11-30&page=2
 function checkFilters(query = {}){
@@ -124,6 +124,7 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
     if (order.status !== 'paid') throw conflict('state', 'Only paid orders can be packed and shipped.');
     if (!DELIVERY_STEPS.includes(step)) throw badRequest('Unknown delivery step.');
     if (order.deliveryStep === step) return adminView(order);
+    if (order.deliveryStep === 'returned') throw conflict('state', 'This delivery failed. Ship it again with the new tracking number, or cancel and refund it.');
     if (DELIVERY_STEPS.indexOf(step) < DELIVERY_STEPS.indexOf(order.deliveryStep)) throw conflict('state', 'This order is already further along.');
     log.info(`[orders] ${ref}: ${step.replace(/_/g, ' ')} (${admin.name})`);
     const view = await change(ref, async t => {
@@ -139,18 +140,38 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
   async function ship(ref, input, admin){
     const order = await find(ref);
     if (order.status !== 'paid') throw conflict('state', 'Only paid orders can be shipped.');
-    if (![...NOT_SHIPPED, 'shipped'].includes(order.deliveryStep)) throw conflict('state', 'This order is already out for delivery.');
+    // 'returned': shipping it again after a failed delivery
+    if (![...NOT_SHIPPED, 'shipped', 'returned'].includes(order.deliveryStep)) throw conflict('state', 'This order is already out for delivery.');
     const courier = tidy(input.courier, 40);
     const trackingNo = String(input.trackingNo ?? '').replace(/\s+/g, '').toUpperCase();
     if (courier.length < 2) throw badRequest('Enter the courier (for example Delhivery or India Post).');
     if (!TRACKING.test(trackingNo)) throw badRequest('Enter the tracking number (AWB) from the courier slip.');
     log.info(`[orders] ${ref}: shipped with ${courier}, ${trackingNo} (${admin.name})`);
     const firstShipment = order.deliveryStep !== 'shipped';
+    const reshipped = order.deliveryStep === 'returned';
     const view = await change(ref, async t => {
       await repo.saveShipment(t, ref, { courier, trackingNo });
-      await repo.addEvent(t, ref, 'shipped', { courier, trackingNo, by:admin.name }, admin.id);
+      await repo.addEvent(t, ref, 'shipped', { courier, trackingNo, ...(reshipped ? { reshipped:true } : {}), by:admin.name }, admin.id);
     });
     if (firstShipment) await mail(ref, o => orderDeliveryEmail({ order:o, step:'shipped', courier, trackingNo, siteUrl:mailer.siteUrl }));
+    return view;
+  }
+
+  // the courier could not deliver and is returning the parcel (Shipping & Delivery Policy, section 10). The customer is
+  // told we will contact them; the team then ships it again (ship) or cancels it, which refunds a paid order (cancel).
+  async function deliveryFailed(ref, reasonInput, admin){
+    const order = await find(ref);
+    if (order.status !== 'paid' || !['shipped', 'out_for_delivery'].includes(order.deliveryStep)){
+      throw conflict('state', 'Only an order that has shipped and is not delivered yet can be marked as a failed delivery.');
+    }
+    const reason = tidy(reasonInput, 200);
+    if (reason.length < 3) throw badRequest('Say why the delivery failed (for example: customer not reachable, address not found).');
+    log.info(`[orders] ${ref}: delivery failed, returned to us: ${reason} (${admin.name})`);
+    const view = await change(ref, async t => {
+      await repo.markDeliveryFailed(t, ref, reason);
+      await repo.addEvent(t, ref, 'delivery_failed', { reason, by:admin.name }, admin.id);
+    });
+    await mail(ref, o => orderDeliveryEmail({ order:o, step:'returned', reason, siteUrl:mailer.siteUrl }));
     return view;
   }
 
@@ -185,7 +206,7 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
     return change(ref, t => repo.addEvent(t, ref, 'note', { text, by:admin.name }, admin.id));
   }
 
-  return { list, detail, pulse, exportCsv, moveDelivery, ship, cancel, recordRefund, addNote };
+  return { list, detail, pulse, exportCsv, moveDelivery, ship, deliveryFailed, cancel, recordRefund, addNote };
 }
 
 export { createOrderAdminService };

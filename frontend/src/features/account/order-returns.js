@@ -96,10 +96,10 @@ function returnDetailBodyHtml(r){
     : r.refundedAt
       ? `<p class="ac-ret-note ok">Refund of ${amt} credited to your original payment method on ${esc(dayDateTime(r.refundedAt))}.${ref ? ` Refund reference: ${esc(ref)}.` : ''}</p>`
       : r.status === 'completed'
-        ? `<p class="ac-ret-note">We received the item. Refund of ${amt} is initiated to your original payment method and usually reaches you in 5–7 business days.</p>`
+        ? `<p class="ac-ret-note">We received the item. Refund of ${amt} is initiated within 3–5 business days after approval to your original payment method (bank credit depends on your payment provider).</p>`
         : r.status === 'approved'
-          ? `<p class="ac-ret-note">Your return is approved. The refund of ${amt} starts as soon as we receive the item.</p>`
-          : `<p class="ac-ret-note">Refund amount: ${amt}, paid once your return is approved and the item reaches us.</p>`;
+          ? `<p class="ac-ret-note">Your return is approved. Refund of ${amt} is initiated within 3–5 business days after we receive and verify the item.</p>`
+          : `<p class="ac-ret-note">Refund amount: ${amt}, initiated within 3–5 business days after return approval and item verification.</p>`;
   const trackInfo = r.type === 'replacement' && r.trackingNo
     ? `<div class="ac-ship"><span class="ac-ship-copy">Replacement shipped via <b>${esc(r.courier)}</b> · <b>${esc(r.trackingNo)}</b></span><button class="ac-copy" type="button" data-copy-text="${esc(r.trackingNo)}" data-copy-msg="Tracking copied" aria-label="Copy replacement tracking">${COPY_SVG} Copy</button></div>`
     : '';
@@ -169,6 +169,7 @@ function requestFormHtml(o, thumbFn){
         <label for="ret-note">Details <small>(optional)</small></label>
         <textarea id="ret-note" name="note" maxlength="500" rows="3" placeholder="Tell us what went wrong with the item(s)"></textarea>
       </div>
+      <p class="ac-ret-meta">Return and replacement requests must be made within <b>48 hours</b> of delivery. Opened, used, or tampered consumables do not qualify for change-of-mind returns. Please email photos/supporting evidence to <a href="mailto:info@tranzlife.in">info@tranzlife.in</a> with your order ID. See <a href="policies.html#shipping" target="_blank" rel="noopener">Shipping</a> &amp; <a href="policies.html#refunds" target="_blank" rel="noopener">Cancellation &amp; Refunds</a>.</p>
       <p class="ac-ret-est" data-ret-refund${autoCheck ? '' : ' hidden'}></p>
       <p class="ac-form-err" data-ret-err role="alert" hidden></p>
       <div class="ac-cancel-actions">
@@ -210,7 +211,7 @@ function renderReturnSection(o, thumbFn){
     activeOrderRef = o.ref;
     panelOpen = false;
   }
-  const dlgSub = o.canReturn ? `Eligible until ${day(o.returnDeadline)} (7 days from delivery).` : '';
+  const dlgSub = o.canReturn ? `Eligible until ${dayDateTime(o.returnDeadline)} (48 hours from delivery).` : '';
   return `
     <div data-returns-box>
       <dialog class="ac-dialog" data-ret-dialog aria-labelledby="ac-ret-dlg-title-${esc(o.ref)}">
@@ -235,7 +236,7 @@ function updateReturnSection(main, o, thumbFn){
   if (!box) return;
   const dlgIntro = $('[data-ret-dialog-intro]', box);
   const dlgBody = $('[data-ret-dialog-body]', box);
-  if (dlgIntro) dlgIntro.textContent = o.canReturn ? `Eligible until ${day(o.returnDeadline)} (7 days from delivery).` : '';
+  if (dlgIntro) dlgIntro.textContent = o.canReturn ? `Eligible until ${dayDateTime(o.returnDeadline)} (48 hours from delivery).` : '';
   if (dlgBody) dlgBody.innerHTML = requestFormHtml(o, thumbFn);
 }
 

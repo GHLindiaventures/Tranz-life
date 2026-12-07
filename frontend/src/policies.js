@@ -2,6 +2,8 @@
 // #terms, #privacy, #shipping, #refunds, #disclaimer, #grievance (the footer links on every page are the way in).
 // The policies are marked with data-key, not id, so the address never makes the browser jump down to one: each opens
 // at the top of the page. Without JavaScript all six are shown one after another.
+import { initChatbot } from './features/chat/chatbot.js';
+
 const docs = [...document.querySelectorAll('.pol-doc')];
 const title = document.getElementById('polTitle');
 const crumb = document.getElementById('polCrumb');
@@ -48,3 +50,4 @@ window.addEventListener('hashchange', show);
 show();
 // the browser may scroll again once everything has loaded
 window.addEventListener('load', () => window.scrollTo(0, 0), { once:true });
+initChatbot();

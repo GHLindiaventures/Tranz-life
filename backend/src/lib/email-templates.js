@@ -3,7 +3,10 @@ const ESC = { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ESC[ch]);
 const inr = n => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
-function layout({ preheader, title, subtitle = '', bodyHtml, footerNote = 'TranzLife Biosciences · Bengaluru, India' }){
+const COMPANY_FOOTER = 'TRANZ LIFE BIO SCIENCES PVT LTD (TranzLife Biosciences) · Egmore, Chennai - 600 008 · CIN: U26600TN2026PTC190497';
+const FOOTER_NOTE = `${COMPANY_FOOTER} · TranzLife products are wellness products and are not intended to diagnose, treat, cure or prevent any disease.`;
+
+function layout({ preheader, title, subtitle = '', bodyHtml, footerNote = COMPANY_FOOTER }){
   return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&display=swap" rel="stylesheet"></head>
@@ -128,7 +131,7 @@ function orderConfirmedEmail({ order, siteUrl = '' }){
       <div style="${lbl}margin-bottom:6px;">Delivery address</div>
       <div style="font-size:14px;line-height:1.55;">${addrLines.map(esc).join('<br>')}</div>
     </div>
-    <p style="margin:20px 0 0;"><b>What happens next</b><br>We will email you again with the courier name and tracking number as soon as your order is shipped. You can also follow its progress at any time in My Orders.</p>
+    <p style="margin:20px 0 0;"><b>What happens next</b><br>Orders are processed within 1–3 business days after payment confirmation (weekends and public holidays on the next business day). Indicative delivery timelines: metro cities 3–7 business days, other urban locations 5–8 business days, remote locations 7–12 business days. We will email your courier name and tracking number once shipped; you can also follow your order or cancel before dispatch in My Orders.</p>
     ${trackButtonHtml(trackUrl)}
     <p style="margin:22px 0 0;font-size:13px;color:#4c6648;">Questions about your order? Simply reply to this email and our team will be happy to help. Please quote order #${esc(order.ref)}.</p>
     <p style="margin:18px 0 0;">Warm regards,<br><b>TranzLife Biosciences</b></p>`;
@@ -139,7 +142,7 @@ function orderConfirmedEmail({ order, siteUrl = '' }){
     'Items:', itemsText(order.items), '',
     `Subtotal: ${inr(order.subtotal)}`, `Shipping: ${order.shipping ? inr(order.shipping) : 'Free'}`, `Total paid: ${inr(order.total)}`, '',
     'Delivery address:', addrLines.join('\n'), '',
-    'What happens next: we will email you the courier name and tracking number as soon as your order is shipped.', '',
+    'What happens next: orders are processed within 1–3 business days after payment confirmation (indicative delivery: 3–7 business days metro, 5–8 urban, 7–12 remote). We will email your courier and tracking number once shipped; you can cancel before dispatch in My Orders.', '',
     `Track your order: ${trackUrl || 'open My Orders on our website'}`, '',
     `Questions? Reply to this email and quote order #${order.ref}.`, '',
     'Warm regards,', 'TranzLife Biosciences'
@@ -147,7 +150,7 @@ function orderConfirmedEmail({ order, siteUrl = '' }){
   return {
     to, subject, text,
     html:layout({ preheader:`Thank you, ${name}. Order #${order.ref} (${inr(order.total)}) is confirmed.`, title:'Order Confirmed', subtitle:`Order #${order.ref}`, bodyHtml,
-      footerNote:'TranzLife Biosciences · Bengaluru, India · TranzLife products are wellness products and are not intended to diagnose, treat, cure or prevent any disease.' })
+      footerNote:FOOTER_NOTE })
   };
 }
 
@@ -176,7 +179,6 @@ function orderAdminAlertEmail({ order, to }){
 
 // ---------- shared builder for order / return status emails ----------
 const LBL = 'font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#4c6648;font-weight:700;';
-const FOOTER_NOTE = 'TranzLife Biosciences · Bengaluru, India · TranzLife products are wellness products and are not intended to diagnose, treat, cure or prevent any disease.';
 
 // facts: [[label, value], ...] shown in a summary row at the top
 function summaryRowHtml(facts){
@@ -233,10 +235,11 @@ const STEP_COPY = {
   packed: { title:'Order Packed', lead:'Your order has been carefully packed and is ready to be handed over to our courier partner. We will notify you again as soon as it is shipped.' },
   shipped: { title:'Order Shipped', lead:'We are pleased to let you know that your order has been shipped and is on its way to you. You can use the courier details below to follow its journey.' },
   out_for_delivery: { title:'Out for Delivery', lead:'Your order is out for delivery and should reach you today. Please keep your phone handy so the delivery partner can contact you if needed.' },
-  delivered: { title:'Order Delivered', lead:'Your order has been delivered. We hope you enjoy your TranzLife products, and thank you for choosing us.' }
+  delivered: { title:'Order Delivered', lead:'Your order has been delivered. We hope you enjoy your TranzLife products, and thank you for choosing us.' },
+  returned: { title:'Delivery Unsuccessful', lead:'Our courier partner could not deliver your order, and it is being returned to us. Our team will contact you to arrange redelivery or process an eligible refund. Any additional shipping charges will be communicated before redelivery. You can also cancel the order in My Orders for a refund.' }
 };
 
-function orderDeliveryEmail({ order, step, courier, trackingNo, siteUrl = '' }){
+function orderDeliveryEmail({ order, step, courier, trackingNo, reason = '', siteUrl = '' }){
   const to = order?.customer?.email;
   const name = order.customer?.name || 'Customer';
   const copy = STEP_COPY[step] || { title:'Order Update', lead:`The status of your order #${order.ref} has been updated.` };
@@ -249,16 +252,20 @@ function orderDeliveryEmail({ order, step, courier, trackingNo, siteUrl = '' }){
       tNum ? `<b>Tracking number (AWB):</b> <span style="font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:700;">${esc(tNum)}</span>` : ''
     ].filter(Boolean).join('<br>') });
   }
+  if (step === 'returned' && reason) boxes.unshift({ label:'Reason from the courier', html:esc(reason), tone:'warn' });
   const addr = addressBlock(order.customer);
   if (step === 'shipped' || step === 'out_for_delivery') boxes.push({ label:'Delivering to', html:addr.map(esc).join('<br>') });
+  const deliveredNote = step === 'delivered'
+    ? 'Damaged packaging, missing items, incorrect products or tampered shipments should be reported within 48 hours of delivery with your order number and photographs (email info@tranzlife.in), without restricting your statutory consumer rights. Return or replacement requests can be made in My Orders within 48 hours of delivery; opened, used or tampered consumables do not qualify for change-of-mind returns.'
+    : '';
   const { html, text } = statusEmail({
     title:copy.title, subtitle:`Order #${order.ref}`, preheader:`${copy.title}: order #${order.ref}`, name,
     paragraphs:[copy.lead],
     facts:[['Order number', `#${order.ref}`], ['Order total', inr(order.total)]],
     boxes, items:order.items,
-    closing:step === 'delivered' ? 'If anything is not as expected with your delivery, please reply to this email within 7 days and we will make it right.' : '',
+    closing:deliveredNote,
     trackUrl:trackOrderUrl(siteUrl, order.ref), ref:`order #${order.ref}`,
-    textLines:[copy.lead, '', `Order number: #${order.ref}`, cName ? `Courier: ${cName}` : '', tNum ? `Tracking number (AWB): ${tNum}` : '', '', 'Items:', itemsText(order.items)]
+    textLines:[copy.lead, '', `Order number: #${order.ref}`, cName ? `Courier: ${cName}` : '', tNum ? `Tracking number (AWB): ${tNum}` : '', '', 'Items:', itemsText(order.items), ...(deliveredNote ? ['', deliveredNote] : [])]
   });
   return { to, subject:`${copy.title} · #${order.ref}`, text, html };
 }
@@ -267,7 +274,7 @@ function orderDeliveryEmail({ order, step, courier, trackingNo, siteUrl = '' }){
 function orderCancelledEmail({ order, reason, refundDue, siteUrl = '' }){
   const to = order?.customer?.email;
   const name = order.customer?.name || 'Customer';
-  const refundNote = refundDue ? `As this order was paid, a refund of ${inr(order.total)} will be returned to your original payment method. We will email you once it has been processed; depending on your bank this can take 5 to 7 working days to appear.` : '';
+  const refundNote = refundDue ? `As this order was paid, a refund of ${inr(order.total)} will be initiated to your original payment method within 3 to 5 business days after approval. Bank or payment provider credit depends on your provider's timelines.` : '';
   const { html, text } = statusEmail({
     title:'Order Cancelled', subtitle:`Order #${order.ref}`, preheader:`Order #${order.ref} has been cancelled`, name,
     paragraphs:[`This is to confirm that your order #${order.ref} has been cancelled.`],
@@ -286,12 +293,12 @@ function orderRefundedEmail({ order, note, siteUrl = '' }){
   const name = order.customer?.name || 'Customer';
   const { html, text } = statusEmail({
     title:'Refund Processed', subtitle:`Order #${order.ref}`, preheader:`Refund of ${inr(order.total)} processed for order #${order.ref}`, name,
-    paragraphs:[`We have processed a refund of ${inr(order.total)} for your order #${order.ref}. It will be credited to your original payment method; depending on your bank this can take 5 to 7 working days to reflect.`],
+    paragraphs:[`We have processed a refund of ${inr(order.total)} for your order #${order.ref} to your original payment method (refund initiation within 3 to 5 business days after approval; actual credit depends on your bank or payment provider).`],
     facts:[['Order number', `#${order.ref}`], ['Refund amount', inr(order.total)]],
     boxes:note ? [{ label:'Reference', html:esc(note) }] : [],
     closing:'Thank you for your patience and for giving TranzLife a try.',
     trackUrl:trackOrderUrl(siteUrl, order.ref), ref:`order #${order.ref}`,
-    textLines:[`We have processed a refund of ${inr(order.total)} for your order #${order.ref}. It will be credited to your original payment method within 5 to 7 working days.`, note ? `Reference: ${note}` : '']
+    textLines:[`We have processed a refund of ${inr(order.total)} for your order #${order.ref}. Refunds are initiated within 3 to 5 business days after approval to your original payment method (bank/payment provider credit timelines may vary).`, note ? `Reference: ${note}` : '']
   });
   return { to, subject:`Refund processed · #${order.ref}`, text, html };
 }
@@ -299,12 +306,13 @@ function orderRefundedEmail({ order, note, siteUrl = '' }){
 // ---------- 6. Return / Replacement Updates ----------
 const kind = r => (r.type === 'replacement' ? 'Replacement' : 'Return');
 const RETURN_ACTION_COPY = {
-  requested: r => ({ title:`${kind(r)} Request Received`, lead:`We have received your ${r.type} request ${r.reqRef} for order #${r.orderRef}. Our team will review it and update you within 1 to 2 working days.` }),
-  approved: r => ({ title:`${kind(r)} Request Approved`, lead:r.type === 'replacement' ? `Your replacement request ${r.reqRef} has been approved. We will dispatch the replacement shortly and send you the tracking details.` : `Your return request ${r.reqRef} has been approved. Please follow the instructions below to send the item back; your refund will be issued once we receive and check it.` }),
+  requested: r => ({ title:`${kind(r)} Request Received`, lead:`We have received your ${r.type} request ${r.reqRef} for order #${r.orderRef}. Our team will acknowledge and review it within 48 hours. If applicable, please reply or email photographs/supporting evidence to info@tranzlife.in quoting ${r.reqRef}.` }),
+  approved: r => ({ title:`${kind(r)} Request Approved`, lead:r.type === 'replacement' ? `Your replacement request ${r.reqRef} has been approved. We will dispatch the replacement subject to availability and send you the tracking details.` : `Your return request ${r.reqRef} has been approved. Please follow the instructions below to send the item back; your refund will be initiated within 3 to 5 business days after we receive and verify the item.` }),
   rejected: r => ({ title:`${kind(r)} Request Declined`, lead:`After reviewing your ${r.type} request ${r.reqRef}, we are unable to approve it. The reason is given below, and we are happy to help further if you reply to this email.` }),
+  cancelled: r => ({ title:`${kind(r)} Request Cancelled`, lead:`Your ${r.type} request ${r.reqRef} for order #${r.orderRef} has been cancelled as requested.` }),
   replacement_shipped: r => ({ title:'Replacement Shipped', lead:`Your replacement for request ${r.reqRef} has been shipped. You can use the courier details below to follow it.` }),
   completed: r => ({ title:`${kind(r)} Completed`, lead:`Your ${r.type} request ${r.reqRef} has now been completed. Thank you for your patience.` }),
-  refunded: r => ({ title:'Return Refund Issued', lead:`We have issued a refund of ${inr(r.refundAmount)} for your return request ${r.reqRef}. Depending on your bank it can take 5 to 7 working days to reflect in your account.` })
+  refunded: r => ({ title:'Return Refund Issued', lead:`We have initiated a refund of ${inr(r.refundAmount)} for your return request ${r.reqRef} to your original payment method (refund initiation within 3 to 5 business days after approval; credit depends on your bank or payment provider).` })
 };
 
 function returnUpdateEmail({ request, action, siteUrl = '' }){
@@ -312,7 +320,7 @@ function returnUpdateEmail({ request, action, siteUrl = '' }){
   const name = request.customer?.name || 'Customer';
   const copy = (RETURN_ACTION_COPY[action] || RETURN_ACTION_COPY.requested)(request);
   const boxes = [];
-  if (request.adminNote) boxes.push({ label:action === 'rejected' ? 'Reason' : 'Note from our team', html:esc(request.adminNote), tone:action === 'rejected' ? 'warn' : 'neutral' });
+  if (action === 'rejected' && request.adminNote) boxes.push({ label:'Reason', html:esc(request.adminNote), tone:'warn' });
   if (request.courier || request.trackingNo){
     boxes.push({ label:'Shipment details', html:[
       request.courier ? `<b>Courier:</b> ${esc(request.courier)}` : '',
@@ -327,7 +335,7 @@ function returnUpdateEmail({ request, action, siteUrl = '' }){
     boxes,
     trackUrl:trackOrderUrl(siteUrl, request.orderRef), ref:`request ${request.reqRef}`,
     textLines:[copy.lead, '', `Request: ${request.reqRef}`, `Order number: #${request.orderRef}`,
-      request.adminNote ? `${action === 'rejected' ? 'Reason' : 'Note'}: ${request.adminNote}` : '',
+      action === 'rejected' && request.adminNote ? `Reason: ${request.adminNote}` : '',
       request.courier ? `Courier: ${request.courier}` : '', request.trackingNo ? `Tracking number: ${request.trackingNo}` : '', request.refundRef ? `Refund reference: ${request.refundRef}` : '']
   });
   return { to, subject:`${copy.title} · ${request.reqRef}`, text, html };
@@ -369,14 +377,14 @@ function supportAdminAlertEmail({ ticket, to }){
 function enquiryReceiptEmail({ enquiry }){
   const to = enquiry.email;
   const subject = 'We received your message · TranzLife Biosciences';
-  const text = `Hi ${enquiry.name},\n\nThank you for reaching out to TranzLife Biosciences. We received your message${enquiry.topic ? ` (${enquiry.topic})` : ''} and our team will reply soon.\n\nYour message:\n${enquiry.message}`;
+  const text = `Hi ${enquiry.name},\n\nThank you for reaching out to TranzLife Biosciences. We received your message${enquiry.topic ? ` (${enquiry.topic})` : ''} and our team endeavours to acknowledge enquiries within 48 hours.\n\nYour message:\n${enquiry.message}`;
   const html = layout({
     preheader:'Thank you for contacting TranzLife Biosciences',
     title:'Message Received',
     subtitle:'TranzLife Biosciences Care',
     bodyHtml:`
       <p style="margin:0 0 12px;">Hi ${esc(enquiry.name)},</p>
-      <p style="margin:0 0 12px;">Thank you for contacting us. We received your enquiry${enquiry.topic ? ` about <b>${esc(enquiry.topic)}</b>` : ''} and our team will get back to you shortly.</p>
+      <p style="margin:0 0 12px;">Thank you for contacting us. We received your enquiry${enquiry.topic ? ` about <b>${esc(enquiry.topic)}</b>` : ''} and our team endeavours to acknowledge enquiries within 48 hours.</p>
       <div style="padding:12px 16px;background:#f4f8ef;border:1px solid #d9e4d0;border-radius:10px;white-space:pre-line;font-size:14px;color:#4c6648;">${esc(enquiry.message)}</div>`
   });
   return { to, subject, text, html };

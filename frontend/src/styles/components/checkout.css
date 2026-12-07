@@ -202,7 +202,8 @@ html.co-open{overflow:hidden}
 .co-totals .co-grand dt{color:var(--ink);font-weight:800}
 .co-totals .co-grand dd{font-weight:800}
 .co-free{font-size:13px;color:var(--sage);font-weight:700}
-.co-tax{margin-top:8px;font-size:13px;color:var(--faint)}
+.co-tax{margin-top:8px;font-size:13px;color:var(--faint);line-height:1.45}
+.co-tax a{color:var(--forest);font-weight:650;text-decoration:underline;text-underline-offset:2px}
 
 /* receipt (Flipkart-style post-payment confirmation) */
 .co.co-is-done .co-panel{background:#f3f6f2}

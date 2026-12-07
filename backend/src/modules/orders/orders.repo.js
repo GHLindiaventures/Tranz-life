@@ -17,6 +17,8 @@ const ADMIN_VIEWS = {
   to_pack:"status = 'paid' AND delivery_step IS NULL",
   to_ship:"status = 'paid' AND delivery_step = 'packed'",
   shipped:"status = 'paid' AND delivery_step IN ('shipped', 'out_for_delivery')",
+  // the courier could not deliver and is returning the parcel: re-ship it or cancel and refund
+  delivery_failed:"status = 'paid' AND delivery_step = 'returned'",
   delivered:"status = 'paid' AND delivery_step = 'delivered'",
   cancelled:`status = 'cancelled' AND ${PLACED}`,
   refund_due:`((status = 'cancelled' AND paid_at IS NOT NULL AND refunded_at IS NULL)
@@ -38,7 +40,8 @@ function toOrder(row, items = [], payments = [], events = [], reviews = [], retu
     upiId:row.upi_id, razorpayOrderId:row.razorpay_order_id,
     utr:row.utr, utrSubmittedAt:row.utr_submitted_at, rejectedReason:row.rejected_reason, reviewedAt:row.reviewed_at,
     paidAt:row.paid_at, deliveredAt:row.delivered_at, createdAt:row.created_at,
-    courier:row.courier, trackingNo:row.tracking_no, cancelledAt:row.cancelled_at, cancelReason:row.cancel_reason, expiredAt:row.expired_at || null,
+    courier:row.courier, trackingNo:row.tracking_no, deliveryFailedAt:row.delivery_failed_at || null, deliveryFailedReason:row.delivery_failed_reason || null,
+    cancelledAt:row.cancelled_at, cancelReason:row.cancel_reason, expiredAt:row.expired_at || null,
     refundedAt:row.refunded_at, refundNote:row.refund_note, stockTaken:row.stock_taken,
     payments:payments.map(p => ({ id:p.razorpay_payment_id, method:p.method, vpa:p.vpa, rrn:p.rrn, amount:p.amount, source:p.source, at:p.created_at })),
     events:events.map(e => ({ type:e.type, detail:e.detail, at:e.created_at })),
@@ -229,6 +232,11 @@ async function saveShipment(db, ref, { courier, trackingNo }){
   await db.query("UPDATE orders SET delivery_step = 'shipped', courier = $2, tracking_no = $3 WHERE order_ref = $1", [ref, courier, trackingNo]);
 }
 
+// the courier could not deliver: the parcel is coming back (delivery_step 'returned')
+async function markDeliveryFailed(db, ref, reason){
+  await db.query("UPDATE orders SET delivery_step = 'returned', delivery_failed_reason = $2, delivery_failed_at = now() WHERE order_ref = $1", [ref, reason]);
+}
+
 async function markCancelled(db, ref, reason){
   await db.query("UPDATE orders SET status = 'cancelled', cancel_reason = $2, cancelled_at = now() WHERE order_ref = $1", [ref, reason]);
 }
@@ -280,5 +288,5 @@ export {
   ADMIN_VIEWS, getOrder, getOrderByRazorpayId, listCustomerOrders, listCustomerNotifications, markNotificationsRead,
   searchOrders, countOrdersByView, ordersPlacedSince, customerOrderStats, recentUnpaidRazorpayOrders,
   insertOrder, lockOrderStatus, lockOrderForCancel, markPaid, markPaidAfterCancel,
-  markExpired, staleUnpaidRefs, saveDeliveryStep, saveShipment, markCancelled, markRefunded, saveOrderFeedback, addPayment, addEvent
+  markExpired, staleUnpaidRefs, saveDeliveryStep, saveShipment, markDeliveryFailed, markCancelled, markRefunded, saveOrderFeedback, addPayment, addEvent
 };

@@ -280,7 +280,7 @@ export const PAYMENT = {
   cancelled: { label: 'Cancelled', tone: 'muted' }
 };
 export const STEPS = ['packed', 'shipped', 'out_for_delivery', 'delivered'];
-export const STEP = { packed: 'Packed', shipped: 'Shipped', out_for_delivery: 'Out for delivery', delivered: 'Delivered' };
+export const STEP = { packed: 'Packed', shipped: 'Shipped', out_for_delivery: 'Out for delivery', delivered: 'Delivered', returned: 'Delivery failed' };
 
 export function badge(text, tone = '') { return h('span', { class: `badge ${tone}` }, text); }
 export const paymentBadge = o => badge(PAYMENT[o.status]?.label || o.status, PAYMENT[o.status]?.tone);
@@ -288,7 +288,7 @@ export function deliveryBadge(o) {
   if (o.status === 'cancelled') return o.refundDue ? badge('Refund due', 'bad') : null;
   if (o.status !== 'paid') return null;
   const step = !o.deliveryStep ? badge('To pack', 'info')
-    : badge(STEP[o.deliveryStep], o.deliveryStep === 'delivered' ? 'ok' : 'info');
+    : badge(STEP[o.deliveryStep], o.deliveryStep === 'delivered' ? 'ok' : o.deliveryStep === 'returned' ? 'bad' : 'info');
   return o.returnRefundDue > 0 ? [step, ' ', badge(`Refund due · ${inr(o.returnRefundDue)}`, 'bad')] : step;
 }
 

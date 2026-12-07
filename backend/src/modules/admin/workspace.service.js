@@ -14,7 +14,7 @@ const words = q => String(q ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
 // ₹1,234 (whole rupees, Indian grouping)
 const rupees = n => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
-function createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, razorpay, loginMode, mailer = null }){
+function createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, razorpay, loginMode, mailer = null, chat = null }){
   async function search(q){
     const text = words(q);
     if (text.length < 2) return { orders:[], customers:[], products:[] };
@@ -43,6 +43,7 @@ function createWorkspaceService({ db, products, enquiries, certificates, returns
     const items = [
       ['pack', orders.to_pack, 'Orders to pack', 'Paid, not packed yet', '#/orders?status=to_pack', 'wait'],
       ['ship', orders.to_ship, 'Ready to ship', 'Packed, waiting for the courier', '#/orders?status=to_ship', 'info'],
+      ['delivery_failed', orders.delivery_failed, 'Failed deliveries', 'Returned to us: contact the customer to re-ship or refund', '#/orders?status=delivery_failed', 'bad'],
       ['refund', Number(cancelRefundRow.n), 'Refunds due', 'Cancelled after payment', '#/orders?status=refund_due', 'bad'],
       ['returns', retCounts.requested || 0, 'Return / replacement requests', 'Waiting for review', '#/returns?status=requested', 'wait'],
       ['return_refund', retCounts.refund_due || 0, 'Return refunds due', `Product received: refund ${rupees(retCounts.refund_due_amount)} now`, '#/returns?status=refund_due', 'bad'],
@@ -69,7 +70,8 @@ function createWorkspaceService({ db, products, enquiries, certificates, returns
       ['webhook', !!config.razorpay?.webhookSecret, 'Razorpay webhook', config.razorpay?.webhookSecret ? 'Signed webhooks on' : 'No RAZORPAY_WEBHOOK_SECRET: payments are still checked when the customer or this panel looks', config.razorpay?.webhookSecret ? 'ok' : 'wait'],
       ['upi', !!config.merchant.upiId, 'Fallback UPI QR code', config.merchant.upiId ? `Shown when Razorpay is off (${config.merchant.upiId})` : 'No MERCHANT_UPI_ID', config.merchant.upiId ? 'ok' : 'wait'],
       ['smtp', !!mailer?.isReady, 'Email delivery (SMTP)', mailer?.isReady ? `${mailer.host}:${mailer.port} · from ${mailer.from}${mailer.notifyTo ? ` · alerts to ${mailer.notifyTo}` : ''}` : 'Not set up: set SMTP_HOST, SMTP_USER and SMTP_PASS in backend/.env (order, shipping, refund and support emails are off)', mailer?.isReady ? 'ok' : 'wait'],
-      ['login', loginMode === 'twilio', 'Customer login codes', loginMode === 'twilio' ? 'Sent by SMS (Twilio Verify)' : loginMode === 'test' ? 'Test mode: the code is shown on screen. Turn off before launch.' : 'Off', loginMode === 'twilio' ? 'ok' : 'bad']
+      ['login', loginMode === 'twilio', 'Customer login codes', loginMode === 'twilio' ? 'Sent by SMS (Twilio Verify)' : loginMode === 'test' ? 'Test mode: the code is shown on screen. Turn off before launch.' : 'Off', loginMode === 'twilio' ? 'ok' : 'bad'],
+      ...(() => { const c = chat?.status(); return [['chat', !!c?.on, 'Website chat assistant (Gemini)', !c?.on ? 'Off: set GEMINI_API_KEY (or GEMINI_API_KEYS) in the server settings' : c.mock ? `Mock mode (${c.model}): replies are not from Gemini` : `${c.model}, ${c.keys} key${c.keys === 1 ? '' : 's'} · limits: ${c.dailyLimit || 'no'} messages a day, ${c.perVisitorLimit || 'no limit'} per visitor`, c?.on && !c.mock ? 'ok' : 'wait']]; })()
     ].map(([key, on, label, detail, tone]) => ({ key, on, label, detail, tone }));
     const mem = process.memoryUsage();
     return {

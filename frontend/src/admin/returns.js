@@ -56,7 +56,7 @@ export function returnActions(r, { admin, onDone }){
       fields:[
         ...(r.type === 'return' ? [{
           name:'restoreStock', type:'checkbox', value:r.restoreStock,
-          label:'Restore returned units back into sellable stock when completed (uncheck for damaged/expired items)'
+          label:'Restore returned units back into sellable stock when completed (uncheck for damaged/defective/expired items)'
         }] : []),
         { name:'adminNote', label:'Internal note (optional)', placeholder:'e.g. Pickup arranged within 2 days (staff only)' }
       ],
@@ -249,7 +249,7 @@ export async function render(view, { admin, params, onChange }){
   }
 
   fill(view,
-    pageHead('Returns & Replacements', 'Customer requests submitted within 7 days of delivery.'),
+    pageHead('Returns & Replacements', 'Customer requests, made within 48 hours of delivery (opened consumables do not qualify for change-of-mind returns).'),
     tabs,
     h('div', { class:'inbox-bar' },
       h('div', { class:'segmented', role:'group', 'aria-label':'Type' },

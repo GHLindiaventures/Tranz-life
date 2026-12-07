@@ -66,8 +66,11 @@ function printSummary({ config, db, razorpay, codes, mailer }) {
   else say('Payments: Razorpay off. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
   if (mailer?.isReady) say(`Email (SMTP): ${mailer.from} via ${mailer.host}:${mailer.port}${mailer.notifyTo ? ` (team alerts -> ${mailer.notifyTo})` : ''}`);
   else say('Email: off. Set SMTP_HOST, SMTP_USER, SMTP_PASS (and SMTP_FROM) in backend/.env for order and shipping emails.');
+  if (config.gemini?.mock) say(`Chat assistant: mock mode (${config.gemini.model})`);
+  else if (config.gemini?.keys?.length) say(`Chat assistant: Gemini (${config.gemini.model}, ${config.gemini.keys.length} key${config.gemini.keys.length === 1 ? '' : 's'})`);
+  else say('Chat assistant: off. Set GEMINI_API_KEY (or GEMINI_API_KEYS) in backend/.env.');
   say('Default card: 4111 1111 1111 1111, any future expiry, CVV 123 always pays (no money moves). Remove before going live.');
-  if (config.merchant.upiId) say(`Fallback QR code pays ${config.merchant.upiId}; customers send the UTR, you confirm it on the admin page`);
+  if (config.merchant.upiId) say(`Fallback QR code pays ${config.merchant.upiId}, but those payments do not confirm by themselves. Connect Razorpay before going live.`);
   if (!config.merchant.upiId && !razorpay) say('NOT TAKING ORDERS: set the Razorpay keys and/or MERCHANT_UPI_ID.');
   const adminUrl = hasWeb ? `http://localhost:${config.port}/admin (origin: http://localhost:${config.port}/api/admin)` : `http://localhost:${config.port}/api/admin`;
   if (!config.adminPassword) say(`Admin panel: ${adminUrl} (staff sign in with their own accounts; to create the first owner, set ADMIN_PASSWORD)`);

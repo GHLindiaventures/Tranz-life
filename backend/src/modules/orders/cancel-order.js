@@ -6,7 +6,8 @@ import { REF_PATTERN } from '../../lib/shared.js';
 import { returnStockForOrder } from '../products/stock.repo.js';
 import * as repo from './orders.repo.js';
 
-const NOT_SHIPPED = new Set([null, 'packed']);
+// not on its way to the customer: not shipped yet, or returned to us after a failed delivery
+const NOT_SHIPPED = new Set([null, 'packed', 'returned']);
 const tidy = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 
 async function cancelOrder(db, { ref, customerId = null, reasonInput = '', defaultReason, by, mailer = null, log = console }){

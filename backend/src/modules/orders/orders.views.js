@@ -72,6 +72,8 @@ function customerView(o){
     cancelReason:o.status === 'cancelled' ? o.cancelReason : null,
     refund:o.refundedAt ? { at:o.refundedAt, note:o.refundNote } : null,
     shipment:shipment(o),
+    // the courier could not deliver and is returning the parcel: we will contact them (re-ship or refund)
+    deliveryFailed:o.status === 'paid' && o.deliveryStep === 'returned' ? { at:o.deliveryFailedAt, reason:o.deliveryFailedReason } : null,
     timeline:timeline(o),
     reviews:o.reviews || [],
     returns:o.returns || [],
@@ -119,6 +121,7 @@ function adminView(o){
     payment:adminPayment,
     extraPayments:extra.map(p => ({ id:p.id, at:p.at })),
     courier:o.courier, trackingNo:o.trackingNo,
+    deliveryFailedAt:o.deliveryFailedAt, deliveryFailedReason:o.deliveryFailedReason,
     cancelledAt:o.cancelledAt, cancelReason:o.cancelReason,
     refund:o.refundedAt ? { at:o.refundedAt, note:o.refundNote } : null,
     returnRefundDue:(o.returns || []).reduce((s, r) => s + (r.refundDue ? Number(r.refundAmount || 0) : 0), 0),
@@ -169,13 +172,17 @@ const NOTIFICATION_COPY = {
     title: 'Out for delivery', tone: 'ok',
     message: `Your order ${r.orderRef} is out for delivery today.`
   }),
+  delivery_failed: r => ({
+    title: 'Delivery unsuccessful', tone: 'bad',
+    message: `We could not deliver order ${r.orderRef}${r.detail.reason ? ` (${r.detail.reason})` : ''}. It is being returned to us, and we will contact you to arrange redelivery or a refund.`
+  }),
   delivered: r => ({
     title: 'Order delivered', tone: 'done',
     message: `Your order ${r.orderRef} has been delivered.`
   }),
   cancelled: r => ({
     title: 'Order cancelled', tone: 'bad',
-    message: `Order ${r.orderRef} was cancelled${r.detail.reason ? `: ${r.detail.reason}` : '.'}${r.detail.refundDue ? ' Your refund will be processed shortly.' : ''}`
+    message: `Order ${r.orderRef} was cancelled${r.detail.reason ? `: ${r.detail.reason}` : '.'}${r.detail.refundDue ? ' Your refund will be initiated within 3–5 business days to your original payment method.' : ''}`
   }),
   refunded: r => ({
     title: 'Refund completed', tone: 'done',

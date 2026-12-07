@@ -13,8 +13,13 @@ function uptime(s){
 
 export async function render(view, { admin } = {}){
   fill(view, pageHead('System health'), loading());
-  let s;
-  try { s = await api('/system'); } catch(err){ fill(view, pageHead('System health'), problem(err)); return; }
+  let s, chatStats = null;
+  try {
+    [s, chatStats] = await Promise.all([
+      api('/system'),
+      admin?.role === 'owner' ? api('/chat-analytics?days=1').catch(() => null) : Promise.resolve(null)
+    ]);
+  } catch(err){ fill(view, pageHead('System health'), problem(err)); return; }
   const problems = s.checks.filter(c => c.tone !== 'ok').length;
 
   // owners can check the SMTP settings (backend/.env) by sending themselves a sample email
@@ -57,5 +62,13 @@ export async function render(view, { admin } = {}){
           h('dt', {}, 'Node.js'), h('dd', {}, s.server.node),
           h('dt', {}, 'Running for'), h('dd', {}, uptime(s.server.uptimeSeconds)),
           h('dt', {}, 'Memory'), h('dd', {}, `${num(s.server.memoryMb)} MB`),
-          h('dt', {}, 'Server time'), h('dd', {}, dateTime(s.server.now))))));
+          h('dt', {}, 'Server time'), h('dd', {}, dateTime(s.server.now))))),
+    chatStats ? h('section', { class:'card section' },
+      h('h2', {}, 'Chat assistant quota & errors (today)'),
+      h('dl', { class:'kv' },
+        h('dt', {}, 'Gemini calls used today'), h('dd', { class:'num' }, `${num(chatStats.today?.used || 0)} / ${num(chatStats.today?.dailyLimit || 0)}`),
+        h('dt', {}, 'Per-visitor daily cap'), h('dd', { class:'num' }, num(chatStats.today?.perVisitorLimit || 0)),
+        h('dt', {}, 'Instant FAQ saves (today)'), h('dd', { class:'num' }, num(chatStats.totals?.fastPathTurns || 0)),
+        h('dt', {}, 'Key rotations / quota hits (today)'), h('dd', { class:'num' }, `${num(chatStats.totals?.keyRotations || 0)} rotated · ${num((chatStats.totals?.rateLimits || 0) + (chatStats.totals?.unavailableErrors || 0))} blocked`),
+        h('dt', {}, 'Full topic breakdown'), h('dd', {}, h('a', { class:'link', href:'#/analytics' }, 'View in Sales analytics →')))) : null);
 }

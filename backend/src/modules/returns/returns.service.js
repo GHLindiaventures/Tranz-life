@@ -1,4 +1,4 @@
-// Post-delivery Return & Replacement service: 7-day eligibility check, item-level selection,
+// Post-delivery Return & Replacement service: 48-hour eligibility check, item-level selection,
 // admin approval/rejection, replacement shipment tracking, stock adjustments, and refund recording.
 import { randomBytes } from 'node:crypto';
 import { returnUpdateEmail } from '../../lib/email-templates.js';
@@ -72,7 +72,7 @@ function createReturnService({ db, mailer = null, log = console }){
         status: full.status, deliveryStep: full.deliveryStep, deliveredAt, items: full.items, returns: full.returns || []
       });
       if (summary.returnWindowExpired || !summary.deliveredAt){
-        throw conflict('window_expired', 'The 7-day return and replacement window for this order has closed.');
+        throw conflict('window_expired', 'Returns and replacements must be requested within 48 hours of delivery, and that time has passed for this order.');
       }
 
       const byItem = new Map(summary.returnableItems.map(i => [i.id, i]));
@@ -88,7 +88,7 @@ function createReturnService({ db, mailer = null, log = console }){
       const refundAmount = type === 'return'
         ? calcReturnRefund({ order: full, requestedItems: items, existingReturns: full.returns || [] })
         : 0;
-      const restoreStock = type === 'return' && !['damaged', 'expired'].includes(reason);
+      const restoreStock = type === 'return' && !['damaged', 'expired', 'defective'].includes(reason);
       const prefix = type === 'return' ? 'RET' : 'REP';
       const generatedRef = makeRef(new Date(), randomBytes(8), prefix);
 
@@ -131,8 +131,9 @@ function createReturnService({ db, mailer = null, log = console }){
     });
     if (!outcome) throw notFound('That return request was not found.');
     if (!outcome.alreadyCancelled) log.info(`[returns] ${reqRef} (${outcome.type}) cancelled by customer on ${orderRef}`);
+    const request = !outcome.alreadyCancelled ? await notifyReturn(reqRef, 'cancelled') : await findAdminReturn(reqRef);
     const updatedOrder = await ordersRepo.getOrder(db, orderRef);
-    return { request: await findAdminReturn(reqRef), order: customerView(updatedOrder) };
+    return { request, order: customerView(updatedOrder) };
   }
 
   // ---------- admin ----------

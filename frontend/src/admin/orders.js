@@ -8,7 +8,7 @@ import { supportActions, supportStatusBadge } from './support.js';
 
 const TABS = [
   ['all', 'All'], ['to_pack', 'To pack'],
-  ['to_ship', 'To ship'], ['shipped', 'Shipped'], ['delivered', 'Delivered'],
+  ['to_ship', 'To ship'], ['shipped', 'Shipped'], ['delivery_failed', 'Delivery failed'], ['delivered', 'Delivered'],
   ['cancelled', 'Cancelled'], ['refund_due', 'Refund due']
 ];
 const BRAND = { visa:'Visa', mastercard:'Mastercard', rupay:'RuPay', amex:'Amex', maestro:'Maestro', diners:'Diners Club' };
@@ -104,7 +104,7 @@ export async function renderList(view, { params, admin, go, refreshCounts }){
 const EVENT = {
   placed:'Order placed', utr_submitted:'Payment proof submitted', utr_confirmed:'Payment confirmed', utr_rejected:'Payment rejected',
   paid:'Payment confirmed', paid_twice:'Paid a second time', paid_after_cancel:'Paid after it was cancelled',
-  packed:'Packed', shipped:'Shipped', out_for_delivery:'Out for delivery', delivered:'Delivered', cancelled:'Cancelled',
+  packed:'Packed', shipped:'Shipped', out_for_delivery:'Out for delivery', delivered:'Delivered', delivery_failed:'Delivery failed, returned to us', cancelled:'Cancelled',
   refunded:'Refund recorded', return_requested:'Return / replacement requested', return_approved:'Return / replacement approved',
   return_rejected:'Return / replacement rejected', return_cancelled:'Return / replacement cancelled', replacement_shipped:'Replacement shipped',
   return_completed:'Return / replacement completed', return_refunded:'Return refund recorded',
@@ -208,9 +208,18 @@ function nextStep(o, { admin, done }){
   // paid
   if (!o.deliveryStep) return card('', 'Paid. Pack the order next.', move('packed'), ship('Ship…', ''), cancel);
   if (o.deliveryStep === 'packed') return card('', 'Packed. Ship it next and add the tracking number.', ship('Ship…'), cancel);
+  // the courier could not deliver: the parcel is coming back (Shipping & Delivery Policy, section 10)
+  const failed = stepButton('Delivery failed…', () => formDialog({
+    title:`Delivery failed for ${o.ref}?`, text:'The courier could not deliver and is returning the parcel. The customer is told we will contact them to arrange redelivery or a refund.',
+    fields:[{ name:'reason', label:'Reason (the customer sees it)', value:'', placeholder:'e.g. customer not reachable, address not found', required:true }],
+    submit:'Mark delivery failed', danger:true, onSubmit:v => post('delivery-failed', v)
+  }), done, { tone:'danger' });
   if (o.deliveryStep === 'shipped') return card('', `Shipped${o.trackingNo ? ` with ${o.courier}, tracking number ${o.trackingNo}` : ''}.`,
-    move('out_for_delivery'), move('delivered', ''), ship(o.trackingNo ? 'Edit tracking' : 'Add tracking', 'ghost'));
-  if (o.deliveryStep === 'out_for_delivery') return card('', 'Out for delivery.', move('delivered'));
+    move('out_for_delivery'), move('delivered', ''), ship(o.trackingNo ? 'Edit tracking' : 'Add tracking', 'ghost'), failed);
+  if (o.deliveryStep === 'out_for_delivery') return card('', 'Out for delivery.', move('delivered'), failed);
+  if (o.deliveryStep === 'returned') return card('bad',
+    `Delivery failed${o.deliveryFailedReason ? `: “${o.deliveryFailedReason}”` : ''}. The parcel is being returned to us. Contact the customer, then ship it again with the new tracking number, or cancel it${o.status === 'paid' ? ` and refund ${inr(o.total)}` : ''}.`,
+    ship('Ship again…'), cancel);
   if (o.returnRefundDue > 0){
     const dueReturns = (o.returns || []).filter(r => r.refundDue);
     const refs = dueReturns.map(r => r.reqRef).join(', ');

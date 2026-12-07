@@ -8,6 +8,7 @@ import { esc } from './utils/html.js';
 import { thumbs } from './app/state.js';
 import { SHOTS } from './features/products/product-images.js';
 import { initCart, renderCart } from './features/cart/cart.js';
+import { initChatbot } from './features/chat/chatbot.js';
 import { findProduct, loadCatalogue } from './features/products/catalogue.js';
 import { PRODUCTS } from './data/products.js';
 
@@ -213,3 +214,4 @@ try {
   renderCart();
   loadCatalogue().then(changed => { if (changed) renderCart(); });
 } catch (e) { console.warn('Bag unavailable:', e); }
+initChatbot();

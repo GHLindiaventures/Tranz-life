@@ -196,6 +196,7 @@ dialog.ac-dialog::backdrop{background:rgba(20,38,22,.46);backdrop-filter:blur(3p
 .ac-ret-items{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14.5px}
 .ac-ret-items li{display:flex;justify-content:space-between;gap:12px;color:var(--ink)}
 .ac-ret-meta,.ac-ret-note,.ac-ret-est{margin:0;font-size:14px;color:var(--muted);line-height:1.45}
+.ac-ret-meta a,.ac-ret-note a,.ac-pay-note a,.ac-cancel-form p a{color:var(--forest);font-weight:650;text-decoration:underline;text-underline-offset:2px}
 .ac-ret-note.ok{color:var(--forest);font-weight:650}
 .ac-ret-note.bad{color:#b23c0a;font-weight:650}
 .ac-ret-est{padding:10px 12px;border-radius:12px;background:#fff;border:1px solid var(--line);color:var(--ink)}

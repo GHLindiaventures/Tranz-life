@@ -252,7 +252,7 @@ function demoAccount(){
         if (o.status !== 'paid' || o.deliveryStep !== 'delivered') fail('not_delivered', 'Returns and replacements are available after delivery.');
         const deliveredAt = o.deliveredAt || o.createdAt;
         const summary = computeReturnSummary({ status:o.status, deliveryStep:o.deliveryStep, deliveredAt, items:o.items, returns:o.returns || [] });
-        if (summary.returnWindowExpired) fail('window_expired', 'The 7-day return and replacement window for this order has closed.');
+        if (summary.returnWindowExpired) fail('window_expired', 'Returns and replacements must be requested within 48 hours of delivery, and that time has passed for this order.');
         const type = body.type === 'replacement' ? 'replacement' : body.type === 'return' ? 'return' : fail('invalid', 'Choose Return or Replacement.', 'type');
         const reason = RETURN_REASON_LABELS[body.reason] ? body.reason : fail('invalid', 'Choose a reason for your request.', 'reason');
         const byItem = new Map(summary.returnableItems.map(i => [i.id, i]));
