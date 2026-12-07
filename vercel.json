@@ -1,4 +1,7 @@
 {
+  "git": {
+    "deploymentEnabled": false
+  },
   "cleanUrls": true,
   "installCommand": "npm --prefix frontend install && npm --prefix backend install",
   "buildCommand": "npm --prefix frontend run build",
