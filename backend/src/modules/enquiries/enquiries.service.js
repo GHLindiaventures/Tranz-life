@@ -2,7 +2,8 @@
 // panel lists them so the team can answer each one and mark it handled, or mark it spam.
 import { badRequest, notFound } from '../../lib/errors.js';
 import { enquiryAdminAlertEmail, enquiryReceiptEmail } from '../../lib/email-templates.js';
-import { validEmail } from '../../lib/shared.js';
+import { createDomainChecker } from '../../lib/email-domain.js';
+import { cleanEmail, emailProblem } from '../../lib/shared.js';
 import * as repo from './enquiries.repo.js';
 
 const PAGE_SIZE = 30;
@@ -16,19 +17,24 @@ function fieldError(field, message){
   return err;
 }
 
-function createEnquiryService({ db, mailer = null }){
+// acceptsMail: does the email's domain take email (DNS); swappable so tests need no network
+function createEnquiryService({ db, mailer = null, acceptsMail = createDomainChecker() }){
   // from the website contact form (`msg` is what the form field is named)
   async function submit(body = {}){
-    const name = line(body.name, 80), email = line(body.email, 120).toLowerCase();
+    const name = line(body.name, 80), email = cleanEmail(line(body.email, 254));
     const topic = line(body.topic, 60), message = text(body.message ?? body.msg, 2000);
     if (!name) throw fieldError('name', 'Please add your name.');
-    if (!validEmail(email)) throw fieldError('email', 'Please enter a valid email address, like you@company.com.');
+    const problem = emailProblem(email);
+    if (problem) throw fieldError('email', problem);
+    if (!await acceptsMail(email.split('@')[1])) throw fieldError('email', `We cannot send email to ${email}. Please check the address for typos.`);
     const enquiry = { name, email, topic, message };
     await repo.insertEnquiry(db, enquiry);
-    // a receipt to the sender, and an alert to the team inbox (ADMIN_NOTIFY_EMAIL)
+    // a receipt to the sender (their reply goes to the contact inbox), and an alert to the contact inbox
+    // (CONTACT_EMAIL, info@tranzlife.in by default), which can reply to the sender straight from it
     if (mailer?.isReady){
-      await mailer.notify(enquiryReceiptEmail({ enquiry }));
-      if (mailer.notifyTo) await mailer.notify(enquiryAdminAlertEmail({ enquiry, to:mailer.notifyTo }));
+      const inbox = mailer.contactTo || mailer.notifyTo;
+      await mailer.notify(enquiryReceiptEmail({ enquiry, replyTo:inbox }));
+      if (inbox) await mailer.notify(enquiryAdminAlertEmail({ enquiry, to:inbox }));
     }
     return { ok:true };
   }

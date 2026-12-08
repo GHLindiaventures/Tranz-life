@@ -9,7 +9,9 @@
 //   requestCode(login)          -> { kind, to, resendIn, testCode? }   login: { phone } or { email }
 //   verifyCode(login, code)     -> { user, isNew }
 //   logout()
-//   saveProfile(profile)        -> user
+//   saveProfile(profile)        -> user           profile.email: unchanged or '' (a new email is verified first:)
+//   sendEmailCode(email)        -> { to, resendIn, testCode? }   emails a 6-digit code to the address
+//   verifyEmail(email, code)    -> user           the address saved on the account as verified
 //   addAddress(a) / editAddress(id, a) / deleteAddress(id) / makeDefault(id) -> user
 //   orders()                    -> [order]          newest first
 //   order(ref)                  -> order            with the tracking timeline
@@ -18,6 +20,7 @@
 import {
   calcReturnRefund, checkAddress, checkProfile, computeReturnSummary, RETURN_REASON_LABELS, SUPPORT_TOPIC_LABELS
 } from '../../utils/account.js';
+import { emailProblem } from '../../utils/email-check.js';
 import { normalisePhone, validEmail } from '../../utils/payment.js';
 
 class AccountError extends Error {
@@ -44,6 +47,8 @@ function liveAccount(api){
     verifyCode:(login, code) => call('/auth/verify', { ...login, code }),
     logout:() => call('/auth/logout', {}),
     saveProfile:p => user(call('/me', p)),
+    sendEmailCode:email => call('/me/email/code', { email }),
+    verifyEmail:(email, code) => user(call('/me/email/verify', { email, code })),
     addAddress:a => user(call('/me/addresses', a)),
     editAddress:(id, a) => user(call(`/me/addresses/${encodeURIComponent(id)}`, a)),
     deleteAddress:id => user(call(`/me/addresses/${encodeURIComponent(id)}/delete`, {})),
@@ -120,7 +125,7 @@ function demoAccount(){
       const isNew = !s.customers[key];
       if (isNew){
         s.customers[key] = { id:`demo-${key}`, phone:kind === 'phone' ? key : null, loginEmail:kind === 'email' ? key : null,
-          name:'', email:kind === 'email' ? key : '', gender:'', memberSince:new Date().toISOString(), addresses:[] };
+          name:'', email:kind === 'email' ? key : '', emailVerified:kind === 'email', gender:'', memberSince:new Date().toISOString(), addresses:[] };
       }
       s.session = key;
       save(s);
@@ -132,7 +137,39 @@ function demoAccount(){
     saveProfile(input){
       const { profile, errors } = checkProfile(input);
       if (errors) firstError(errors);
-      return withCustomer(c => Object.assign(c, profile));
+      return withCustomer(c => {
+        if (profile.email && profile.email !== c.email) fail('verify_email', 'Verify this email first: we will send a 6-digit code to it.', 'email');
+        if (!profile.email) c.emailVerified = false;
+        return Object.assign(c, profile);
+      });
+    },
+
+    // like the backend: a code for this address (shown on screen here), then the address is saved as verified
+    sendEmailCode(input){
+      const email = String(input ?? '').trim().toLowerCase();
+      const problem = emailProblem(email);
+      if (problem) fail('invalid', problem, 'email');
+      return withCustomer((c, s) => {
+        if (email === c.email && c.emailVerified) fail('verified', 'This email is already verified on your account.');
+        s.codes ||= {};
+        const key = `email-verify:${email}`, last = s.codes[key];
+        const wait = last ? Math.ceil(RESEND_SECONDS - (Date.now() - last.sentAt) / 1000) : 0;
+        if (wait > 0) fail('busy', `Please wait ${wait} seconds before asking for another code.`);
+        const code = String(Math.floor(Math.random() * 1e6)).padStart(6, '0');
+        s.codes[key] = { code, sentAt:Date.now(), expiresAt:Date.now() + CODE_MINUTES * 60e3, tries:0 };
+        return { to:email, resendIn:RESEND_SECONDS, testCode:code };
+      });
+    },
+    verifyEmail(input, codeInput){
+      const email = String(input ?? '').trim().toLowerCase(), code = String(codeInput ?? '').replace(/\D/g, '');
+      return withCustomer((c, s) => {
+        const key = `email-verify:${email}`, sent = s.codes?.[key];
+        if (!sent || sent.expiresAt < Date.now()) fail('expired', 'This code has expired. Ask for a new one.');
+        if (++sent.tries > MAX_TRIES) fail('too_many', 'Too many wrong codes. Ask for a new code.');
+        if (sent.code !== code) fail('wrong_code', 'That code is not right. Check the email and try again.', 'code');
+        delete s.codes[key];
+        return Object.assign(c, { email, emailVerified:true });
+      });
     },
 
     addAddress(input){

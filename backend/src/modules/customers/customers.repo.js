@@ -4,7 +4,8 @@ import { likeText } from '../../lib/sql.js';
 
 // phone and loginEmail are how the customer logs in (either can be null, not both); email is their contact email
 const toCustomer = r => r && ({
-  id:String(r.id), phone:r.phone, loginEmail:r.login_email, name:r.name, email:r.email, gender:r.gender, memberSince:r.created_at
+  id:String(r.id), phone:r.phone, loginEmail:r.login_email, name:r.name, email:r.email, gender:r.gender, memberSince:r.created_at,
+  emailVerified:!!(r.email && r.email_verified_at)
 });
 const toAddress = r => r && ({
   id:String(r.id), name:r.name, phone:r.phone, address:r.address, landmark:r.landmark, city:r.city, state:r.state,
@@ -30,7 +31,7 @@ async function findCustomerByLoginEmail(db, email){
 async function findOrCreateCustomer(db, { kind, value }){
   const created = kind === 'email'
     // a new email customer: the address is their contact email too
-    ? await db.one('INSERT INTO customers (login_email, email) VALUES ($1, $1) ON CONFLICT (login_email) DO NOTHING RETURNING *', [value])
+    ? await db.one('INSERT INTO customers (login_email, email, email_verified_at) VALUES ($1, $1, now()) ON CONFLICT (login_email) DO NOTHING RETURNING *', [value])
     : await db.one('INSERT INTO customers (phone) VALUES ($1) ON CONFLICT (phone) DO NOTHING RETURNING *', [value]);
   if (created) return { customer:toCustomer(created), isNew:true };
   const customer = kind === 'email' ? await findCustomerByLoginEmail(db, value) : await findCustomerByPhone(db, value);
@@ -41,8 +42,17 @@ async function recordLogin(db, id){
   await db.query('UPDATE customers SET last_login_at = now() WHERE id = $1', [id]);
 }
 
+// name and gender; the email only stays as it is or is cleared (a new one is saved by setVerifiedEmail, after its code)
 async function updateProfile(db, id, { name, email, gender }){
-  return toCustomer(await db.one('UPDATE customers SET name = $2, email = $3, gender = $4 WHERE id = $1 RETURNING *', [id, name, email, gender]));
+  return toCustomer(await db.one(
+    `UPDATE customers SET name = $2, gender = $4, email = $3,
+       email_verified_at = CASE WHEN email = $3 AND $3 <> '' THEN email_verified_at END
+     WHERE id = $1 RETURNING *`, [id, name, email, gender]));
+}
+
+// the customer proved this address with the code sent to it
+async function setVerifiedEmail(db, id, email){
+  return toCustomer(await db.one('UPDATE customers SET email = $2, email_verified_at = now() WHERE id = $1 RETURNING *', [id, email]));
 }
 
 // ---------- addresses ----------
@@ -118,7 +128,7 @@ async function getCustomerForAdmin(db, id){
 }
 
 export {
-  findCustomerById, findCustomerByPhone, findCustomerByLoginEmail, findOrCreateCustomer, recordLogin, updateProfile,
+  findCustomerById, findCustomerByPhone, findCustomerByLoginEmail, findOrCreateCustomer, recordLogin, updateProfile, setVerifiedEmail,
   listAddresses, countAddresses, insertAddress, updateAddress, deleteAddress, setDefaultAddress, findSameAddress,
   searchCustomers, getCustomerForAdmin
 };

@@ -72,6 +72,33 @@ function otpCodeEmail({ to, code, expiresMinutes = 10 }){
   return { to, subject, text, html };
 }
 
+// ---------- 1b. Verifying a customer's email address ----------
+function emailVerifyCodeEmail({ to, code, name = '', expiresMinutes = 10 }){
+  const subject = `Your TranzLife email verification code: ${code}`;
+  const hi = name ? `Hi ${name.split(' ')[0]},` : 'Hi,';
+  const text = `${hi}
+
+Your code to verify this email address on your TranzLife account is ${code}.
+
+It expires in ${expiresMinutes} minutes. If you did not ask for it, you can ignore this email: nothing changes on any account.
+
+— TranzLife Biosciences`;
+  const html = layout({
+    preheader:`Your email verification code is ${code}`,
+    title:'Verify your email',
+    subtitle:'One-time verification code',
+    bodyHtml:`
+      <p style="margin:0 0 12px;">${esc(hi)}</p>
+      <p style="margin:0 0 14px;">Enter this 6-digit code on the TranzLife website to verify this email address. We will send your order updates here.</p>
+      <div style="margin:18px 0;padding:16px 20px;background:#e6eddf;border:1px solid #cfdcc4;border-radius:12px;text-align:center;font-size:32px;font-weight:800;letter-spacing:0.24em;color:#24502a;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;">
+        ${esc(code)}
+      </div>
+      <p style="margin:14px 0 0;font-size:13px;color:#5d695e;">This code is valid for <b>${expiresMinutes} minutes</b>. Never share it with anyone. If you did not ask for it, you can ignore this email.</p>
+    `
+  });
+  return { to, subject, text, html };
+}
+
 // "Track your order": this order in My Orders (the customer signs in first, if they are not already)
 const trackOrderUrl = (siteUrl, ref) => (siteUrl ? `${String(siteUrl).replace(/\/+$/, '')}/account.html#orders/${encodeURIComponent(ref)}` : '');
 const trackButtonHtml = url => (url
@@ -366,7 +393,7 @@ function supportAdminAlertEmail({ ticket, to }){
 }
 
 // ---------- 8. Contact Form Enquiries ----------
-function enquiryReceiptEmail({ enquiry }){
+function enquiryReceiptEmail({ enquiry, replyTo = '' }){
   const to = enquiry.email;
   const subject = 'We received your message · TranzLife Biosciences';
   const text = `Hi ${enquiry.name},\n\nThank you for reaching out to TranzLife Biosciences. We received your message${enquiry.topic ? ` (${enquiry.topic})` : ''} and our team will reply soon.\n\nYour message:\n${enquiry.message}`;
@@ -379,7 +406,7 @@ function enquiryReceiptEmail({ enquiry }){
       <p style="margin:0 0 12px;">Thank you for contacting us. We received your enquiry${enquiry.topic ? ` about <b>${esc(enquiry.topic)}</b>` : ''} and our team will get back to you shortly.</p>
       <div style="padding:12px 16px;background:#f4f8ef;border:1px solid #d9e4d0;border-radius:10px;white-space:pre-line;font-size:14px;color:#4c6648;">${esc(enquiry.message)}</div>`
   });
-  return { to, subject, text, html };
+  return { to, subject, text, html, ...(replyTo ? { replyTo } : {}) };
 }
 
 function enquiryAdminAlertEmail({ enquiry, to }){
@@ -412,6 +439,7 @@ function testSmtpEmail({ to, from, host }){
 
 export {
   otpCodeEmail,
+  emailVerifyCodeEmail,
   orderConfirmedEmail,
   orderAdminAlertEmail,
   orderUtrRejectedEmail,

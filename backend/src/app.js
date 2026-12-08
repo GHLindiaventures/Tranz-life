@@ -25,6 +25,7 @@ import { createAuthService } from './modules/auth/auth.service.js';
 import { createCustomerAdminService } from './modules/customers/customers.admin.service.js';
 import { customersRoutes } from './modules/customers/customers.routes.js';
 import { createCustomerService } from './modules/customers/customers.service.js';
+import { createEmailVerification } from './modules/customers/email-verification.js';
 import { createOrderAdminService } from './modules/orders/orders.admin.service.js';
 import { ordersRoutes } from './modules/orders/orders.routes.js';
 import { createOrderService } from './modules/orders/orders.service.js';
@@ -50,6 +51,7 @@ function createApp({ db, config, razorpay = null, codes = null, mailer = null, l
   // the business rules, each given only what it needs
   const customers = createCustomerService({ db });
   const auth = createAuthService({ db, codes, log });
+  const emailVerification = createEmailVerification({ db, mailer, testMode: !!config.otpTestMode, log });
   const payments = createPaymentService({ db, razorpay, mailer, log });
   const products = createProductService({ db, log });
   const orders = createOrderService({ db, razorpay, payments, customers, products, merchant: config.merchant, mailer, log });
@@ -80,7 +82,7 @@ function createApp({ db, config, razorpay = null, codes = null, mailer = null, l
   app.use('/api', express.json({ limit: '64kb' }), jsonOnly);
   app.use('/api', loadCustomer(db));
   app.use('/api', authRoutes({ auth, customers, crossSite: !!config.allowedOrigin }));
-  app.use('/api', customersRoutes({ customers, loginMode, emailLogin: !!codes?.email }));
+  app.use('/api', customersRoutes({ customers, emailVerification, loginMode, emailLogin: !!codes?.email }));
   app.use('/api', productsRoutes({ products }));
   app.use('/api', ordersRoutes({ orders, returns, support }));
   app.use('/api', enquiriesRoutes({ enquiries }));

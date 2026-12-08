@@ -85,6 +85,7 @@ async function start(){
     showCustomer(user);
     if (!!user !== wasIn){ wasIn = !!user; route(); } // logged in or out: draw the page again
   });
+  document.addEventListener('tl:login-done', route);
   window.addEventListener('hashchange', route);
   document.addEventListener('click', e => {
     if (e.target.closest('[data-login]')) openLogin({ reason:'Log in to see your orders and saved addresses.' });
