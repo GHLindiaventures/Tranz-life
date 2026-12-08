@@ -74,7 +74,7 @@ async function sendAsset(req, res){
   res.send(await readFile(new URL(name, SCRIPTS)));
 }
 
-function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, stories, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, chat = null, mailer = null, log = console }){
+function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, stories, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, mailer = null, log = console }){
   const r = Router();
   const limitLogin = rateLimit(10, 15 * 60e3, 'Too many sign-in attempts. Wait 15 minutes and try again.');
 
@@ -106,9 +106,6 @@ function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, stories,
   panel.get('/search', async (req, res) => res.json(await workspace.search(req.query.q)));
   panel.get('/alerts', async (req, res) => res.json(await workspace.alerts()));
   panel.get('/system', async (req, res) => res.json(await workspace.system()));
-  panel.get('/chat-analytics', requireOwner, async (req, res) => {
-    res.json(await (chat?.analytics ? chat.analytics(req.query.days) : { days:7, totals:{}, topics:[], byDay:[], today:{ used:0, dailyLimit:0, perVisitorLimit:0, keys:0 } }));
-  });
   // sends a test email, to check the SMTP settings (owners only): to the address given, else the owner's own, else the team inbox
   panel.post('/system/test-email', requireOwner, async (req, res) => {
     if (!mailer?.isReady) throw unavailable('Email delivery (SMTP) is not set up in backend/.env.');

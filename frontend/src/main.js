@@ -21,7 +21,6 @@ import { SHOTS } from './features/products/product-images.js';
 import { initLightbox } from './components/lightbox.js';
 import { initBenefits } from './features/benefits/benefit-slides.js';
 import { initAboutScroll } from './features/insider/about-scroll.js';
-import { initChatbot } from './features/chat/chatbot.js';
 import { initInsiderZoom } from './features/insider/insider-zoom.js';
 import { initStory } from './features/product-story/product-story.js';
 import { buildHerbs } from './features/science/herb-picker.js';
@@ -58,7 +57,6 @@ async function boot() {
   try { initAboutScroll(); } catch (err) { console.warn('about panel unavailable', err); }
   intro();
   initDeepLinks();
-  initChatbot();
 }
 
 // never leave the loading screen up, even if a 3D scene fails

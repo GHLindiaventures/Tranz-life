@@ -5,7 +5,6 @@
 //   Wellness Articles   each story category (stories.html#cat-<category>) and each published story (stories.html#<slug>)
 //   Health & Wellness   each need in the product finder (index.html#finder-<product id>)
 import { esc } from './utils/html.js';
-import { initChatbot } from './features/chat/chatbot.js';
 import { loadCatalogue, shopProducts } from './features/products/catalogue.js';
 import { NEEDS } from './data/needs.js';
 import { PRODUCTS } from './data/products.js';
@@ -66,4 +65,3 @@ document.addEventListener('click', e => {
 fillHealth();
 fillShop();
 fillStories();
-initChatbot();

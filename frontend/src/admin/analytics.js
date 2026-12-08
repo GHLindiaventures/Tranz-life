@@ -9,32 +9,6 @@ import {
 
 const METHOD = { upi:'UPI', card:'Card' };
 const UNIT = { hour:'hour', day:'day', month:'month' };
-const CHAT_DAYS = { today:1, '24h':1, '7d':7, '30d':30, '90d':90, month:30, all:90 };
-
-function chatAnalyticsCard(c){
-  const t = c?.totals || {};
-  const today = c?.today || {};
-  const total = Number(t.totalTurns || 0);
-  const fastShare = total ? (Number(t.fastPathTurns || 0) / total) : 0;
-  const issueCount = Number(t.rateLimits || 0) + Number(t.unavailableErrors || 0);
-  const topics = Array.isArray(c?.topics) ? c.topics : [];
-  return h('section', { class:'card section' },
-    h('div', { class:'card-head' }, h('div', {},
-      h('h2', {}, 'Website assistant (privacy-safe)'),
-      h('p', { class:'muted' }, `Last ${num(c.days || 7)} days · anonymous topic counts, speed & quota hits only (no chat text stored)`))),
-    h('div', { class:'kpis six' },
-      kpi({ label:'Questions', value:num(total), foot:`${num(t.fastPathTurns || 0)} fast · ${num(t.geminiTurns || 0)} Gemini` }),
-      kpi({ label:'Zero-API rate', value:pct(fastShare), foot:'Starter/FAQ answered locally' }),
-      kpi({ label:'Avg latency', value:`${num(t.avgLatencyMs || 0)} ms`, foot:`AI ${num(t.geminiAvgMs || 0)} ms · FAQ ${num(t.fastPathAvgMs || 0)} ms` }),
-      kpi({ label:'Key rotations', value:num(t.keyRotations || 0), foot:`${num(issueCount)} limit/error hits` }),
-      kpi({ label:'Support sent', value:num(t.escalations || 0), foot:'From inline chat callbacks' }),
-      kpi({ label:'Today quota', value:`${num(today.used || 0)}/${num(today.dailyLimit || 0)}`, foot:`${num(today.keys || 0)} key(s) · ${today.model || 'gemini'}` })),
-    h('div', { class:'section' },
-      h('h3', { style:'margin:0 0 8px;font-size:14px' }, 'Most asked topics'),
-      topics.some(x => x.count > 0)
-        ? barRows(topics.filter(x => x.count > 0).map(x => ({ key:x.key, label:x.label, value:x.count, text:num(x.count) })))
-        : h('p', { class:'muted' }, 'No assistant questions recorded in this period yet.')));
-}
 
 function kpis(a, range){
   const c = a.current, p = a.previous;
@@ -85,7 +59,7 @@ function downloads(range){
 export async function render(view, { admin }){
   const range = readRange();
   const body = h('div', {}, loading());
-  let a = null, chatStats = null;
+  let a = null;
 
   const draw = () => {
     if (!a) return;
@@ -119,21 +93,12 @@ export async function render(view, { admin }){
         a.topCustomers.length ? h('ol', { class:'rows ranked' }, a.topCustomers.map(c => h('li', {},
           h('span', {}, c.id ? h('a', { class:'link', href:`#/customers/${c.id}` }, c.name) : h('b', {}, c.name), h('small', {}, `+91 ${c.phone} · ${plural(c.orders, 'order')}`)),
           h('b', { class:'num' }, inr(c.spent)))))
-          : h('p', { class:'muted' }, 'No paid orders in this period.')),
-      admin?.role === 'owner' && chatStats ? chatAnalyticsCard(chatStats) : null);
+          : h('p', { class:'muted' }, 'No paid orders in this period.')));
   };
 
   const load = async () => {
     body.classList.add('refreshing');
-    try {
-      const chatDays = CHAT_DAYS[range.range] || 7;
-      const [sales, chat] = await Promise.all([
-        api(`/analytics?${rangeQuery(range)}`),
-        admin?.role === 'owner' ? api(`/chat-analytics?days=${chatDays}`).catch(() => null) : Promise.resolve(null)
-      ]);
-      a = sales; chatStats = chat;
-      draw();
-    }
+    try { a = await api(`/analytics?${rangeQuery(range)}`); draw(); }
     catch(err){ fill(body, problem(err)); }
     finally { body.classList.remove('refreshing'); }
   };

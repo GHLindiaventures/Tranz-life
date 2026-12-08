@@ -42,9 +42,7 @@ function loadConfig(env = process.env){
     razorpay,
     twilio,
     smtp,
-    otpTestMode:get('OTP_TEST_MODE') === 'true',
-    gemini:readGemini(get),
-    // the first owner of the admin panel, created at the first sign-in while there are no staff accounts yet
+    otpTestMode:get('OTP_TEST_MODE') === 'true',    // the first owner of the admin panel, created at the first sign-in while there are no staff accounts yet
     // (ADMIN_EMAIL empty: they sign in with the password alone, as "owner")
     adminEmail:adminEmail || 'owner',
     adminPassword:get('ADMIN_PASSWORD')
@@ -99,18 +97,6 @@ function readSmtp(get, problems){
     problems.push('Set SMTP_FROM (for example TranzLife Biosciences <care@tranzlife.in>).');
   }
   return { host, port, secure, user, pass, from };
-}
-
-function readGemini(get){
-  const raw = get('GEMINI_API_KEYS') || get('GEMINI_API_KEY');
-  const keys = raw.split(',').map(k => k.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
-  const model = get('GEMINI_MODEL') || get('MODEL') || 'gemini-2.5-flash';
-  const mock = ['1', 'true'].includes(get('GEMINI_MOCK').toLowerCase());
-  // daily limits (0 = none): messages for the whole site (caps the Gemini bill), and per visitor
-  const whole = n => { const v = Number.parseInt(n, 10); return Number.isFinite(v) && v >= 0 ? v : null; };
-  const dailyLimit = whole(get('CHAT_DAILY_LIMIT')) ?? 2000;
-  const perVisitorLimit = whole(get('CHAT_VISITOR_DAILY_LIMIT')) ?? 60;
-  return { keys, model, mock, dailyLimit, perVisitorLimit };
 }
 
 export { loadConfig, loadSettings, ConfigError };
