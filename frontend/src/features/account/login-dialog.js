@@ -1,5 +1,6 @@
 // The login window, like a big shop's: (1) mobile number, or email address ("Use email instead"), (2) the 6-digit
-// code sent by SMS or email, which verifies by itself once all six digits are in, (3) for a new customer, their name.
+// code sent by SMS or email, which verifies by itself once all six digits are in, (3) for a new customer, their name
+// and optionally their email, (4) when they gave an email, the 6-digit code emailed to it (email-verify.js).
 // No passwords.
 //   openLogin({ reason }) -> Promise of the logged-in customer, or null when the window is closed
 //   requireLogin(reason)  -> the logged-in customer, opening the window first when nobody is logged in
@@ -7,7 +8,9 @@ import { state } from '../../app/state.js';
 import { toast } from '../../components/toast.js';
 import { $, $$ } from '../../utils/dom.js';
 import { esc } from '../../utils/html.js';
+import { emailProblem } from '../../utils/email-check.js';
 import { account, currentUser, emailLogin, loginMode, ready, setUser } from './account-state.js';
+import { verifyEmailIn } from './email-verify.js';
 
 const REASON = 'Get to your orders, saved addresses and a faster checkout.';
 const HELP = {
@@ -17,6 +20,7 @@ const HELP = {
 const spaced = phone => `+91 ${phone.slice(0, 5)} ${phone.slice(5)}`;
 
 let box = null, method = 'phone', login = null, user = null, busy = false, countdown = 0, resolveOpen = null, lastFocus = null;
+let verifying = null; // the email code box, while it is open
 
 function template(){
   return `
@@ -62,11 +66,14 @@ function template(){
         <input id="lg-name" class="lg-input" autocomplete="name" maxlength="80" placeholder="Your full name">
         <div class="lg-by" data-lg-contact>
           <label class="lg-label" for="lg-email">Email <small>(optional, for order updates)</small></label>
-          <input id="lg-email" class="lg-input" type="email" autocomplete="email" maxlength="120" placeholder="you@example.com">
+          <input id="lg-email" class="lg-input" type="email" autocomplete="email" maxlength="120" placeholder="you@example.com" aria-describedby="lg-email-help">
+          <p class="lg-fine" id="lg-email-help">We'll email you a code to verify it.</p>
         </div>
         <button class="lg-cta" type="submit">Continue</button>
         <button class="lg-link lg-skip" type="button" data-lg-skip>Skip for now</button>
       </form>
+
+      <div class="lg-step" data-step="mail" hidden></div>
 
       <p class="lg-err" role="alert" hidden></p>
     </div>
@@ -146,11 +153,22 @@ async function verifyCode(e){
 
 async function saveName(e){
   e.preventDefault(); if (busy) return;
+  const email = user.loginEmail ? '' : $('#lg-email', box).value.trim().toLowerCase();
+  const problem = email && emailProblem(email);
+  if (problem){ showError(problem); return $('#lg-email', box).focus(); }
   setBusy(true); showError('');
   try {
-    const email = user.loginEmail ? user.email : $('#lg-email', box).value;
-    user = setUser(await account.saveProfile({ name:$('#lg-name', box).value, email, gender:user.gender }));
-    finish(`Welcome, ${user.name.split(' ')[0]}`);
+    // the name first; an email they typed is saved only once they enter the code we send to it
+    user = setUser(await account.saveProfile({ name:$('#lg-name', box).value, email:user.email, gender:user.gender }));
+    const welcome = `Welcome, ${user.name.split(' ')[0]}`;
+    if (!email || (email === user.email && user.emailVerified)) return finish(welcome);
+    verifying = await verifyEmailIn($('[data-step="mail"]', box), email, {
+      onVerified:u => { verifying = null; user = u; finish(`${welcome}. Your email is verified.`); },
+      onChange:() => { verifying = null; showStep('name'); },
+      changeLabel:'Change',
+      extra:['Skip for now', () => { verifying = null; finish(welcome); }]
+    });
+    showStep('mail');
   } catch(err){ showError(err.message); }
   finally { setBusy(false); }
 }
@@ -164,12 +182,15 @@ function finish(message){
 function close(result = null){
   if (!box || box.hidden) return;
   clearInterval(countdown);
+  verifying?.destroy(); verifying = null;
   box.classList.remove('open');
   document.documentElement.classList.remove('lg-open');
   setTimeout(() => { if (!box.classList.contains('open')) box.hidden = true; }, 300);
   state.lenis?.start();
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
   resolveOpen?.(result); resolveOpen = null;
+  // the account page draws itself again: the name and email given after the login code are in by now
+  if (result) document.dispatchEvent(new CustomEvent('tl:login-done'));
 }
 
 // keeps Tab inside the window while it is open

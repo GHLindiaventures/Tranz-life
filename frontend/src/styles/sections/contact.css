@@ -13,3 +13,8 @@ textarea{min-height:110px;resize:vertical}
 .c-points strong{display:block;font-weight:800;font-stretch:80%;font-size:17px}
 .c-points span{color:var(--muted);font-size:14.5px}
 .send{justify-self:start}
+.field-hint{font-size:13.5px;color:var(--gold);margin:0}
+.field-hint button{font:inherit;font-weight:700;color:var(--ink);background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+input.is-invalid{border-color:var(--gold)}
+.c-mail{margin-top:14px;font-size:15px;color:var(--muted)}
+.c-mail a{color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:3px}

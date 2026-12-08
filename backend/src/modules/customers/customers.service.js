@@ -19,9 +19,16 @@ function createCustomerService({ db }){
     return { ...customer, addresses:await repo.listAddresses(db, customer.id) };
   }
 
+  // name and gender. The email can stay as it is or be removed here; a new email is saved only after the customer
+  // enters the code sent to it (email-verification.js), so a mistyped or someone else's address never gets in.
   async function updateProfile(customer, input){
     const { profile, errors } = checkProfile(input);
     if (errors) throw invalid(errors);
+    if (profile.email && profile.email !== customer.email){
+      const err = conflict('verify_email', 'Verify this email first: we will send a 6-digit code to it.');
+      err.field = 'email';
+      throw err;
+    }
     return account(await repo.updateProfile(db, customer.id, profile));
   }
 

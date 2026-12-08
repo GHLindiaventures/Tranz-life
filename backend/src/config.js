@@ -6,6 +6,7 @@ import { validEmail, validUpiId } from './lib/shared.js';
 const RAZORPAY_KEY = /^rzp_(test|live)_[A-Za-z0-9]+$/;
 const TWILIO_ACCOUNT = /^AC[0-9a-fA-F]{32}$/;
 const TWILIO_SERVICE = /^VA[0-9a-fA-F]{32}$/;
+const DEFAULT_CONTACT_EMAIL = 'info@tranzlife.in';
 
 class ConfigError extends Error {
   constructor(problems){ super(`Please fix backend/.env:\n  - ${problems.join('\n  - ')}`); this.name = 'ConfigError'; }
@@ -26,10 +27,14 @@ function loadConfig(env = process.env){
   if (adminEmail && !validEmail(adminEmail)) problems.push(`ADMIN_EMAIL "${adminEmail}" does not look like an email address.`);
   const adminNotifyEmail = get('ADMIN_NOTIFY_EMAIL').toLowerCase();
   if (adminNotifyEmail && !validEmail(adminNotifyEmail)) problems.push(`ADMIN_NOTIFY_EMAIL "${adminNotifyEmail}" does not look like an email address.`);
+  // the address the website's contact form reaches: new enquiries are emailed here, and customers' replies come here
+  const contactEmail = (get('CONTACT_EMAIL') || DEFAULT_CONTACT_EMAIL).toLowerCase();
+  if (!validEmail(contactEmail)) problems.push(`CONTACT_EMAIL "${contactEmail}" does not look like an email address.`);
 
   if (problems.length) throw new ConfigError(problems);
-  // the team inbox for new order / support / enquiry alerts: ADMIN_NOTIFY_EMAIL, else ADMIN_EMAIL
+  // the team inbox for new order / support alerts: ADMIN_NOTIFY_EMAIL, else ADMIN_EMAIL (enquiries: CONTACT_EMAIL)
   if (smtp) smtp.notifyTo = adminNotifyEmail || adminEmail || '';
+  if (smtp) smtp.contactTo = contactEmail;
   // the website address used for links in emails ("Track your order"): SITE_URL, else ALLOWED_ORIGIN, else this server
   if (smtp) smtp.siteUrl = (get('SITE_URL') || allowedOrigin || `http://localhost:${Number(get('PORT')) || 8787}`).replace(/\/+$/, '');
   return {

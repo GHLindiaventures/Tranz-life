@@ -377,6 +377,12 @@ button.ac-line-badge:hover{filter:brightness(.96)}
 .ac-ferr{min-height:0;color:#b23c0a;font-size:13px;font-weight:600}
 .ac-ferr:empty{display:none}
 .ac-hint{color:var(--faint);font-size:13px}
+.ac-verified{display:inline-flex;align-items:center;gap:6px;color:var(--forest);font-size:13.5px;font-weight:750}
+.ac-verified i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--forest);color:#f4f8ef;font-size:11px;font-style:normal}
+.ac-unverified{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;color:#9a5b06;font-size:13.5px;font-weight:700}
+.ac-linkbtn{color:var(--forest);font-weight:750;text-decoration:underline;text-underline-offset:3px;padding:2px}
+.ac-verified[hidden],.ac-unverified[hidden],.ac-verify[hidden],.ac-form .ac-btn[hidden]{display:none}
+.ac-verify{grid-column:1/-1;padding:18px 20px;border-radius:16px;background:var(--ground);border:1px solid var(--line)}
 .ac-form-err{margin:0;color:#b23c0a;font-weight:600}
 .ac-form .ac-btn{justify-self:start}
 .ac-radios{display:flex;flex-wrap:wrap;gap:10px 22px}
