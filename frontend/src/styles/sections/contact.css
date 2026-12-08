@@ -17,4 +17,6 @@ textarea{min-height:110px;resize:vertical}
 .field-hint button{font:inherit;font-weight:700;color:var(--ink);background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 input.is-invalid{border-color:var(--gold)}
 .c-mail{margin-top:14px;font-size:15px;color:var(--muted)}
+.c-gst{grid-column:1/-1;justify-self:end;margin:calc(-1 * clamp(30px,5vw,80px) + 12px) 0 0;font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.c-gst span{color:var(--ink);letter-spacing:.06em}
 .c-mail a{color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:3px}
