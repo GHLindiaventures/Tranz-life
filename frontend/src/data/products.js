@@ -62,7 +62,7 @@ export const PRODUCTS = [
     // blood-sugar claims are not used on the site.
     name: 'TranzLife Reviva Roll-On',
     cat: 'rollon',
-    tag: 'Daily Self-Care',
+    tag: 'Diabetic Daily Wellness',
     price: 699,
     size: '50 ml Massage Roll-On',
     desc: 'A botanical-inspired massage roll-on with Dill and Eucalyptus essential oils, for external application as part of a daily personal-care and wellness routine. Refreshing, portable and easy to use.',
