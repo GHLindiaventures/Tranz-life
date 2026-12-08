@@ -25,8 +25,9 @@ async function build({ settings, connect, log }){
   const razorpay = config.razorpay ? createRazorpay(config.razorpay) : null;
   const codes = chooseCodeSender({ config, db, log });
   const mailer = createMailer({ smtp:config.smtp, log });
+  const contactMailer = config.contactSmtp ? createMailer({ smtp:config.contactSmtp, log }) : null;
   // trustProxy: the host's proxy sits in front and sets the client's address; staticDir: the host serves the website
-  return createApp({ db, config:{ ...config, trustProxy:true, staticDir:'' }, razorpay, codes, mailer, log });
+  return createApp({ db, config:{ ...config, trustProxy:true, staticDir:'' }, razorpay, codes, mailer, contactMailer, log });
 }
 
 function unavailable(res){

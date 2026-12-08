@@ -22,14 +22,15 @@ async function start() {
   const razorpay = config.razorpay ? createRazorpay(config.razorpay) : null;
   const codes = chooseCodeSender({ config, db, log: console });
   const mailer = createMailer({ smtp: config.smtp, log: console });
-  const app = createApp({ db, config, razorpay, codes, mailer });
+  const contactMailer = config.contactSmtp ? createMailer({ smtp: config.contactSmtp, log: console }) : null;
+  const app = createApp({ db, config, razorpay, codes, mailer, contactMailer });
 
-  const server = app.listen(config.port, () => printSummary({ config, db, razorpay, codes, mailer }));
+  const server = app.listen(config.port, () => printSummary({ config, db, razorpay, codes, mailer, contactMailer }));
   server.on('error', async err => {
     console.error(err.code === 'EADDRINUSE'
       ? `Port ${config.port} is already in use. Stop the existing server before starting a new one.`
       : err);
-    mailer.close();
+    mailer.close(); contactMailer?.close();
     await db.close().catch(() => {});
     process.exit(1);
   });
@@ -43,13 +44,13 @@ async function start() {
     finally { expiring = false; }
   }, 60e3);
   expireTimer.unref();
-  const stop = () => { clearInterval(expireTimer); server.close(async () => { mailer.close(); await db.close(); process.exit(0); }); };
+  const stop = () => { clearInterval(expireTimer); server.close(async () => { mailer.close(); contactMailer?.close(); await db.close(); process.exit(0); }); };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }
 
 // one line per part, saying what is on and what to set to turn the rest on
-function printSummary({ config, db, razorpay, codes, mailer }) {
+function printSummary({ config, db, razorpay, codes, mailer, contactMailer = null }) {
   const say = line => console.log(`  ${line}`);
   const hasWeb = existsSync(fileURLToPath(new URL('../../frontend/dist/index.html', import.meta.url)));
   if (hasWeb) {
@@ -66,6 +67,7 @@ function printSummary({ config, db, razorpay, codes, mailer }) {
   else say('Payments: Razorpay off. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
   if (mailer?.isReady) say(`Email (SMTP): ${mailer.from} via ${mailer.host}:${mailer.port}${mailer.notifyTo ? ` (team alerts -> ${mailer.notifyTo})` : ''}`);
   else say('Email: off. Set SMTP_HOST, SMTP_USER, SMTP_PASS (and SMTP_FROM) in backend/.env for order and shipping emails.');
+  if (contactMailer?.isReady) say(`Contact form & email codes: ${contactMailer.from} via ${contactMailer.host}:${contactMailer.port}`);
   say('Default card: 4111 1111 1111 1111, any future expiry, CVV 123 always pays (no money moves). Remove before going live.');
   if (config.merchant.upiId) say(`Fallback QR code pays ${config.merchant.upiId}, but those payments do not confirm by themselves. Connect Razorpay before going live.`);
   if (!config.merchant.upiId && !razorpay) say('NOT TAKING ORDERS: set the Razorpay keys and/or MERCHANT_UPI_ID.');

@@ -49,11 +49,13 @@ function jsonOnly(req, res, next) {
   next();
 }
 
-function createApp({ db, config, razorpay = null, codes = null, mailer = null, log = console }) {
+function createApp({ db, config, razorpay = null, codes = null, mailer = null, contactMailer = null, log = console }) {
+  // info@tranzlife.in sends the email-verification codes and the contact form emails; every other email uses mailer
+  const infoMailer = contactMailer?.isReady ? contactMailer : mailer;
   // the business rules, each given only what it needs
   const customers = createCustomerService({ db });
   const auth = createAuthService({ db, codes, log });
-  const emailVerification = createEmailVerification({ db, mailer, testMode: !!config.otpTestMode, log });
+  const emailVerification = createEmailVerification({ db, mailer: infoMailer, testMode: !!config.otpTestMode, log });
   const payments = createPaymentService({ db, razorpay, mailer, log });
   const products = createProductService({ db, log });
   const stories = createStoryService({ db, log });
@@ -64,7 +66,7 @@ function createApp({ db, config, razorpay = null, codes = null, mailer = null, l
   const customerAdmin = createCustomerAdminService({ db });
   const reports = createReportService({ db, products });
   const paymentAdmin = createPaymentAdminService({ db, razorpay });
-  const enquiries = createEnquiryService({ db, mailer });
+  const enquiries = createEnquiryService({ db, mailer: infoMailer });
   const certificates = createCertificateService({ db });
   const returns = createReturnService({ db, mailer, log });
   const support = createSupportService({ db, mailer, log });
