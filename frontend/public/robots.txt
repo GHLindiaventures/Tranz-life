@@ -5,4 +5,4 @@ Disallow: /admin.html
 Disallow: /account.html
 Disallow: /api/
 
-Sitemap: https://tranzlife.in/sitemap.xml
+Sitemap: https://tranzlife.com/sitemap.xml

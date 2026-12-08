@@ -24,7 +24,7 @@ function loadConfig(env = process.env){
   const upiId = get('MERCHANT_UPI_ID');
   if (upiId && !validUpiId(upiId)) problems.push(`MERCHANT_UPI_ID "${upiId}" does not look like a UPI ID (for example tranzlife@okhdfcbank).`);
   const allowedOrigin = get('ALLOWED_ORIGIN').replace(/\/+$/, '');
-  if (allowedOrigin && !/^https?:\/\/[^/]+$/.test(allowedOrigin)) problems.push('ALLOWED_ORIGIN should be just the website address, like https://tranzlife.in');
+  if (allowedOrigin && !/^https?:\/\/[^/]+$/.test(allowedOrigin)) problems.push('ALLOWED_ORIGIN should be just the website address, like https://tranzlife.com');
   const adminEmail = get('ADMIN_EMAIL').toLowerCase();
   if (adminEmail && !validEmail(adminEmail)) problems.push(`ADMIN_EMAIL "${adminEmail}" does not look like an email address.`);
   const adminNotifyEmail = get('ADMIN_NOTIFY_EMAIL').toLowerCase();
