@@ -1,0 +1,37 @@
+/* ---------- policies page (policies.html): same header band as the Stories page ---------- */
+.pol-main{min-height:70vh;background:var(--ground)}
+.pol-hero{padding:clamp(110px,12vw,140px) 0 clamp(26px,3vw,38px);background:linear-gradient(180deg,var(--panel-2),var(--ground));border-bottom:1px solid var(--line)}
+.pol-hero h1{margin:12px 0 10px;font-family:var(--f-display);font-stretch:70%;font-weight:850;font-size:clamp(2.2rem,5.4vw,4rem);line-height:1;color:var(--ink)}
+.pol-hero p{margin:0;font-size:16px;color:var(--muted)}
+.pol-crumbs{display:flex;flex-wrap:wrap;gap:6px;font-size:14px;color:var(--faint)}
+.pol-crumbs a:hover{color:var(--forest)}.pol-crumbs i{font-style:normal;opacity:.7}.pol-crumbs [aria-current]{color:var(--muted)}
+
+.pol-sec{padding-top:clamp(26px,3vw,40px);padding-bottom:clamp(70px,9vw,120px)}
+
+/* the policy itself: a readable column */
+.pol-doc{padding:clamp(24px,4vw,44px);border-radius:28px;background:var(--panel);border:1px solid var(--line);color:var(--ink);font-size:17px;line-height:1.7}
+.pol-doc + .pol-doc{margin-top:28px}
+.pol-doc[hidden]{display:none}
+.pol-name{margin:0 0 8px;font-family:var(--f-display);font-stretch:75%;font-weight:850;font-size:clamp(1.6rem,3vw,2.2rem);line-height:1.1}
+.pol-js .pol-name{display:none}   /* the page heading names the policy when one is shown at a time */
+.pol-doc h3{margin:30px 0 8px;font-family:var(--f-body);font-stretch:100%;letter-spacing:0;font-size:19px;font-weight:800;color:var(--forest)}
+.pol-name + h3{margin-top:0}   /* a policy that opens with a section heading, not with an opening paragraph */
+.pol-doc p{margin:0 0 12px;color:var(--muted)}
+.pol-doc ul{margin:0 0 14px;padding-left:22px;color:var(--muted)}
+.pol-doc ol{margin:0 0 14px;padding-left:24px;color:var(--muted)}
+.pol-doc li{margin:4px 0}
+.pol-doc h4{margin:18px 0 6px;font-family:var(--f-body);font-stretch:100%;letter-spacing:0;font-size:16px;font-weight:800;color:var(--ink)}
+.pol-meta{font-size:15px}
+.pol-doc a{color:var(--forest);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.pol-contact{font-style:normal;color:var(--muted);line-height:1.75}
+.pol-sign{margin-top:26px !important;font-weight:800;color:var(--forest) !important}
+
+
+@media (max-width:640px){
+  .pol-doc{font-size:16px;border-radius:22px}
+}
+
+/* Back: to the page the visitor came from */
+.pol-back{display:inline-flex;align-items:center;gap:8px;margin-bottom:14px;padding:8px 16px 8px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);font-size:14px;font-weight:700;color:var(--forest);transition:border-color .2s,background .2s}
+.pol-back:hover{border-color:var(--forest);background:#fff}
+.pol-back span{font-size:16px;line-height:1}

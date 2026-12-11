@@ -1,0 +1,35 @@
+# dependencies
+node_modules/
+frontend/node_modules/
+backend/node_modules/
+
+# build output
+dist/
+dist-single/
+frontend/dist/
+frontend/dist-single/
+
+# local database of the backend (holds customer details and orders)
+backend/.data/
+
+# local environment (copy .env.example to .env)
+.env
+.env.local
+.env.*.local
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+
+# tooling and OS noise
+.vite/
+frontend/.vite/
+coverage/
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+__pycache__/
+
+.vercel
+deployments/**/.vercel

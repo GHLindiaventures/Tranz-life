@@ -1,0 +1,36 @@
+/* ---------- footer ---------- */
+footer{background:var(--forest);color:#e9efe3;padding:clamp(60px,8vw,100px) 0 36px;overflow:hidden}
+.f-brand{display:flex;align-items:center;flex-wrap:wrap;gap:18px;margin-bottom:46px}
+.f-brand .logo-em{height:96px}.f-brand .logo-word{height:50px}
+.f-brand .hand{color:#e9efe3;font-size:28px;margin-left:auto}
+.f-big{font-family:var(--f-display);font-stretch:62%;font-weight:850;text-transform:uppercase;font-size:clamp(4.4rem,16vw,15rem);line-height:.8;letter-spacing:-.01em;color:#e9efe3}
+.f-big span{color:var(--moss);display:block}
+.f-row{display:grid;grid-template-columns:minmax(0,1.1fr) repeat(4,minmax(0,1fr)) auto;gap:30px;margin-top:56px}
+/* smaller laptops: the "Shop all products" pill gets its own row so the five link columns keep room, then three across */
+@media (max-width:1280px){.f-row{grid-template-columns:repeat(4,minmax(0,1fr)) auto}.f-row>div:first-child{grid-column:1/-1}}
+@media (max-width:1100px){.f-row{grid-template-columns:repeat(3,minmax(0,1fr))}.f-row>.f-col:last-child{grid-column:span 2}}   /* "Follow us" takes the free cell beside it, so its icons stay on one line */
+.f-row .pill{color:var(--forest)}.f-row .pill i,.f-row .pill b{background:#e9efe3}
+.f-col h4{margin:0 0 12px;font-family:var(--f-body);font-stretch:85%;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--moss);font-weight:700}
+.f-col a{display:block;padding-block:4px;color:#d3dfcb}
+.f-col a:hover{color:#fff}
+/* "Follow us": round social icons, each opening the page in a new tab */
+.f-social{display:flex;flex-wrap:wrap;gap:10px;margin:2px 0 0;padding:0;list-style:none}
+.f-col .f-social a{display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;color:#e9efe3;background:rgba(233,239,227,.08);border:1px solid rgba(233,239,227,.24);transition:background-color .25s var(--ease),border-color .25s var(--ease),color .25s var(--ease),transform .25s var(--ease)}
+.f-col .f-social a:hover,.f-col .f-social a:focus-visible{background:#e9efe3;border-color:#e9efe3;color:var(--forest);transform:translateY(-2px)}
+.f-col .f-social a:focus-visible{outline:2px solid var(--moss);outline-offset:3px}
+.f-social svg{display:block;width:20px;height:20px;fill:currentColor}
+.f-social svg[fill="none"]{fill:none}
+@media (max-width:620px){.f-row>.f-col:last-child{grid-column:1/-1}}   /* phones: "Follow us" is left alone on the last row, so it takes the whole row */
+@media (prefers-reduced-motion:reduce){.f-col .f-social a{transition:none}.f-col .f-social a:hover,.f-col .f-social a:focus-visible{transform:none}}
+.f-bot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;margin-top:46px;padding-top:22px;border-top:1px solid rgba(233,239,227,.18);font-size:13px;color:#a9bda1}
+.f-bot p{max-width:72ch}
+/* registration / recognition logos, each on a small white tile (the logos are made for white) */
+.f-bot{align-items:flex-start}
+.f-badges{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0;padding:0;list-style:none}
+.f-badges li{display:flex;align-items:center;justify-content:center;height:58px;padding:8px 12px;border-radius:12px;background:#fff;box-shadow:0 10px 24px -16px rgba(0,0,0,.5)}
+.f-badges li:has(> [data-cert]){padding:0;transition:transform .25s var(--ease),box-shadow .25s var(--ease)}
+.f-badges li:has(> [data-cert]):hover{transform:translateY(-2px);box-shadow:0 14px 28px -14px rgba(0,0,0,.6)}
+.f-badges [data-cert]{display:flex;align-items:center;justify-content:center;height:100%;padding:8px 12px;border-radius:12px;cursor:pointer}
+.f-badges img{display:block;height:100%;width:auto;max-width:120px;object-fit:contain}
+@media (max-width:1100px){.f-bot{flex-direction:column}.f-badges{order:-1}}
+@media (max-width:560px){.f-badges{gap:8px}.f-badges li{height:48px;padding:6px 9px}.f-badges li:has(> [data-cert]){padding:0}.f-badges [data-cert]{padding:6px 9px}.f-badges img{max-width:96px}}

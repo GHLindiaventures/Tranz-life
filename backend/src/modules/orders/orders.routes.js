@@ -1,0 +1,107 @@
+// Orders.
+// Checkout (logged in: every order belongs to the customer's account)
+//   POST /api/orders                  { items:[{ id, qty }], customer } -> 201 order number, totals, Razorpay and/or UPI details
+//                                     (401 when nobody is logged in)
+//   GET  /api/orders/:ref             -> { ref, status, total, utr, reason, paymentId }
+//   POST /api/orders/:ref/qr          -> { upi | image, framed, expiresAt }   the order's UPI QR code (computer checkout),
+//                                     from whichever payment gateway is working
+//   POST /api/orders/:ref/upi-links   { device } -> { links:{ gpay, phonepe, paytm, bhim, any } }   links that open a UPI
+//                                     app with the payment filled in (phone checkout)
+//   POST /api/orders/:ref/razorpay    { paymentId, signature } -> status (checks the payment with Razorpay)
+//   POST /api/orders/:ref/test-card   { number, cvv } -> status "paid"   (the default card only)
+// My Orders (logged in)
+//   GET  /api/me/orders               -> { orders }   newest first
+//   GET  /api/me/orders/:ref          -> { order }    with the delivery address and the tracking timeline
+//   POST /api/me/orders/:ref/cancel   { reason? } -> { order }   cancels before the order ships
+//   GET  /api/me/notifications        -> { notifications, unreadCount }
+//   POST /api/me/notifications/read   -> { notifications, unreadCount }
+import { Router } from 'express';
+import { rateLimit } from '../../lib/http.js';
+import { requireCustomer } from '../auth/auth.middleware.js';
+
+function ordersRoutes({ orders, returns, support }){
+  const r = Router();
+  const limitOrders = rateLimit(30, 60e3), limitPay = rateLimit(30, 60e3), limitCancel = rateLimit(10, 60e3);
+
+  r.post('/orders', async (req, res) => {
+    limitOrders(req.ip);
+    res.status(201).json(await orders.placeOrder(req.body, req.customer?.id || null));
+  });
+
+  r.get('/orders/:ref', async (req, res) => {
+    res.json(await orders.status(req.params.ref));
+  });
+
+  r.post('/orders/:ref/qr', async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.qr(req.params.ref));
+  });
+
+  r.post('/orders/:ref/upi-links', async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.upiLinks(req.params.ref, req.body));
+  });
+
+  r.post('/orders/:ref/razorpay', async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.confirmRazorpay(req.params.ref, req.body));
+  });
+
+  // the customer left the payment page (Back, closed the checkout, left the site): their unpaid checkout ends now
+  r.post('/orders/:ref/leave', requireCustomer, async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.leaveCheckout(req.customer.id, req.params.ref));
+  });
+
+  // { number, cvv } of the default card -> status "paid"
+  r.post('/orders/:ref/test-card', async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.payTestCard(req.params.ref, req.body));
+  });
+
+  r.get('/me/orders', requireCustomer, async (req, res) => {
+    res.json({ orders:await orders.myOrders(req.customer.id) });
+  });
+
+  r.get('/me/orders/:ref', requireCustomer, async (req, res) => {
+    res.json({ order:await orders.myOrder(req.customer.id, req.params.ref) });
+  });
+
+  r.post('/me/orders/:ref/cancel', requireCustomer, async (req, res) => {
+    limitCancel(req.ip);
+    res.json({ order:await orders.cancelMyOrder(req.customer.id, req.params.ref, req.body?.reason) });
+  });
+
+  r.get('/me/notifications', requireCustomer, async (req, res) => {
+    res.json(await orders.myNotifications(req.customer.id));
+  });
+
+  r.post('/me/notifications/read', requireCustomer, async (req, res) => {
+    res.json(await orders.readNotifications(req.customer.id));
+  });
+
+  r.post('/me/orders/:ref/reviews', requireCustomer, async (req, res) => {
+    res.json(await orders.reviewMyOrderItem(req.customer.id, req.params.ref, req.body));
+  });
+
+  r.post('/me/orders/:ref/feedback', requireCustomer, async (req, res) => {
+    res.json(await orders.reviewWholeOrder(req.customer.id, req.params.ref, req.body));
+  });
+
+  r.post('/me/orders/:ref/returns', requireCustomer, async (req, res) => {
+    res.status(201).json(await returns.requestReturn(req.customer.id, req.params.ref, req.body));
+  });
+
+  r.post('/me/orders/:ref/returns/:reqRef/cancel', requireCustomer, async (req, res) => {
+    limitCancel(req.ip);
+    res.json(await returns.cancelReturn(req.customer.id, req.params.ref, req.params.reqRef));
+  });
+
+  r.post('/me/orders/:ref/support', requireCustomer, async (req, res) => {
+    res.status(201).json(await support.requestSupport(req.customer.id, req.params.ref, req.body));
+  });
+
+  return r;
+}
+
+export { ordersRoutes };

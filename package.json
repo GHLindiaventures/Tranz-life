@@ -1,0 +1,23 @@
+{
+  "name": "tranzlife",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TranzLife Biosciences monorepo organized into frontend/, backend/, and deployments/.",
+  "type": "module",
+  "scripts": {
+    "dev": "node deployments/scripts/dev.mjs",
+    "start": "node deployments/scripts/start.mjs",
+    "start:fast": "node deployments/scripts/start.mjs --skip-build",
+    "dev:web": "npm --prefix frontend run dev:web",
+    "build": "npm --prefix frontend run build",
+    "build:single": "npm --prefix frontend run build:single",
+    "preview": "npm --prefix frontend run preview",
+    "deploy": "node deployments/scripts/deploy-vercel.mjs",
+    "deploy:preview": "node deployments/scripts/deploy-vercel.mjs --preview",
+    "test": "npm --prefix frontend test",
+    "frontend:install": "npm --prefix frontend install",
+    "backend": "npm --prefix backend run dev",
+    "backend:install": "npm --prefix backend install",
+    "backend:test": "npm --prefix backend test"
+  }
+}

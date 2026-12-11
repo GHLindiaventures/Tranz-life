@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Pages search engines may index: each is a real page with its own address. Stories and policies open inside
+     stories.html and policies.html (the part after # is not indexed), and account, admin and the API are private
+     (see robots.txt). -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://tranzlife.in/</loc><lastmod>2026-12-05</lastmod></url>
+  <url><loc>https://tranzlife.in/stories.html</loc><lastmod>2026-12-05</lastmod></url>
+  <url><loc>https://tranzlife.in/policies.html</loc><lastmod>2026-12-05</lastmod></url>
+  <url><loc>https://tranzlife.in/sitemap.html</loc><lastmod>2026-12-05</lastmod></url>
+</urlset>

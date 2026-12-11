@@ -1,0 +1,256 @@
+// Orders, for customers: placing one, paying by UTR (TranzLife's own QR code), and My Orders. The admin panel's steps
+// are in orders.admin.service.js; online payments (Razorpay, Cashfree: whichever is working) are in payments.service.js.
+// Prices come from the products table (the admin panel sets them), never from the browser, and the stock is checked
+// before an order is saved. Only a logged-in customer can place an order: every order belongs to an account, so it
+// shows in their My Orders and its delivery address is saved to their address book.
+//
+// Order status:   awaiting_payment -> paid                                     (a payment gateway: confirmed by itself)
+//                 awaiting_payment -> verifying (UTR sent) -> paid             (own QR code: confirmed by the admin)
+//                                                          -> rejected         (the customer sees why and can send a new UTR)
+//                 any of these, before it ships -> cancelled                   (by the admin; a paid one is then refunded)
+// Delivery, once paid (the admin moves it along): packed -> shipped -> out_for_delivery -> delivered
+import { randomBytes } from 'node:crypto';
+import { badRequest, conflict, notFound, unauthorized, unavailable } from '../../lib/errors.js';
+import { HOLD_MINUTES } from '../products/products.repo.js';
+import { shortText, takeStockForOrder } from '../products/stock.repo.js';
+import { cardBrand, checkCustomer, isDefaultCard, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
+import { cancelOrder } from './cancel-order.js';
+import { upsertOrderReview } from '../products/reviews.repo.js';
+import * as repo from './orders.repo.js';
+import { customerView, notificationView, publicStatus } from './orders.views.js';
+
+
+function createOrderService({ db, razorpay, payments, customers, products, merchant, mailer = null, log = console }){
+  // an order by its number, or a 404 (order numbers are long and random, so they cannot be guessed)
+  async function find(ref){
+    const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
+    if (!order) throw notFound('We could not find that order.');
+    return order;
+  }
+
+  // the bag priced from the products table, after checking there are enough units (conn: the database or a transaction)
+  async function priceBag(conn, lines){
+    const catalogue = await products.forPricing(conn, lines.map(l => String(l?.id ?? '')));
+    const priced = priceOrder(lines, catalogue);
+    products.checkAvailable(priced.items, catalogue);
+    return priced;
+  }
+
+  // ---------- checkout ----------
+  // { items:[{ id, qty }], customer:{ name, phone, … } } for the logged-in customer -> what the checkout needs to take
+  // the payment
+  async function placeOrder(body, customerId){
+    if (!customerId) throw unauthorized('Please log in to place your order.');
+    const lines = Array.isArray(body.items) ? body.items : [];
+    // the same checkout made a new order (quantity or address changed): its earlier unpaid one ends first
+    if (body.replaces) await expire(String(body.replaces), 'Replaced by a newer checkout', { customerId });
+    const priced = await priceBag(db, lines);
+    const { customer, errors } = checkCustomer(body.customer || {});
+    if (errors) throw badRequest(Object.values(errors)[0]);
+    const ref = orderRef(new Date(), randomBytes(8));
+    const razorpayOrderId = await createRazorpayOrder(ref, priced.total);
+    const upiId = merchant.upiId || null;
+
+    // the products stay locked from the final stock check until the order is saved, so two customers cannot both
+    // check out the last unit with a stale price or a stock that just ran out
+    await db.tx(async t => {
+      await products.lockForCheckout(t, priced.items.map(i => i.id));
+      const final = await priceBag(t, lines);
+      if (final.total !== priced.total) throw conflict('price_changed', 'Our prices just changed. Please check your bag and try again.');
+      await repo.insertOrder(t, { ref, customerId, customer, priced, upiId, razorpayOrderId });
+      await repo.addEvent(t, ref, 'placed');
+    });
+    await customers.rememberAddress(customerId, customer);
+    log.info(`[orders] ${ref} placed: ₹${priced.total} for ${customer.name}`);
+
+    // how the checkout page can take the payment. It never names a gateway to the customer: razorpay is what its payment
+    // script needs for cards and, on a phone, UPI apps
+    return {
+      ref, items:priced.items, subtotal:priced.subtotal, shipping:priced.shipping, total:priced.total, currency:priced.currency,
+      ...payments.checkoutOptions({ razorpayOrderId }),
+      ...(upiId ? { upi:{ id:upiId, name:merchant.name, uri:upiUri({ vpa:upiId, name:merchant.name, amount:priced.total, note:ref }) } } : {}),
+      ...(razorpayOrderId ? { razorpay:{ keyId:razorpay.keyId, orderId:razorpayOrderId, amount:toPaise(priced.total), currency:'INR', name:merchant.name } } : {})
+    };
+  }
+
+  // ---------- unpaid checkouts ----------
+  // Ends one unpaid order (cancelled + expired: it holds no stock and customers no longer see it). customerId: only when
+  // it is that customer's. Does nothing when the order is paid, or no longer waiting for payment. Returns true if ended.
+  async function expire(ref, reason, { customerId = null } = {}){
+    if (!REF_PATTERN.test(ref)) return false;
+    const order = await repo.getOrder(db, ref);
+    if (!order || order.status !== 'awaiting_payment') return false;
+    if (customerId && String(order.customerId) !== String(customerId)) return false;
+    // a payment may have arrived without its webhook: ask the gateways once more before giving up on the order
+    await payments.check(order, 0);
+    const ended = await db.tx(async t => {
+      if (!await repo.markExpired(t, ref, reason)) return false;
+      await repo.addEvent(t, ref, 'expired', { reason });
+      return true;
+    });
+    // its QR codes close and its orders at the gateways end now, so nobody pays a checkout that has ended
+    if (ended) await payments.endCheckout(order);
+    return ended;
+  }
+
+  // the customer pressed Back on the payment page or closed the checkout: that checkout ends now (its products are
+  // still in their bag). A payment that was already on its way still counts: expire() asks the gateways first, and a late
+  // payment on an ended checkout is applied anyway (payments.service.js applyPayment).
+  async function leaveCheckout(customerId, ref){
+    await expire(String(ref || ''), 'Checkout closed by the customer', { customerId });
+    return { ok:true };
+  }
+
+  // safety net for a checkout nobody closed (the phone switched off, the browser was killed): it ends HOLD_MINUTES after
+  // it was made. Customers never see unpaid checkouts, and they hold no stock. The server runs this every minute.
+  // Returns how many ended.
+  async function expireUnpaid(){
+    let n = 0;
+    for (const ref of await repo.staleUnpaidRefs(db, HOLD_MINUTES)){
+      try { if (await expire(ref, `Payment not completed within ${HOLD_MINUTES} minutes`)) n++; }
+      catch(err){ log.error(`[orders] could not expire ${ref}: ${err.message}`); }
+    }
+    if (n) log.info(`[orders] ${n} unpaid checkout${n === 1 ? '' : 's'} expired after ${HOLD_MINUTES} minutes`);
+    return n;
+  }
+
+  // a Razorpay order for the exact amount: Razorpay's script on the checkout page pays it (cards, and UPI apps on a
+  // phone), and Razorpay tells us when it is paid. Null when Razorpay is off or down: the order is then paid through the
+  // other gateway (UPI), or the own-UPI QR code if there is one.
+  async function createRazorpayOrder(ref, total){
+    if (!razorpay || !payments.gateways.some(g => g.name === 'razorpay')) return null;
+    try { return (await razorpay.createOrder({ amount:toPaise(total), receipt:ref, notes:{ ref } })).id; }
+    catch(err){
+      log.error(`[razorpay] could not create a Razorpay order for ${ref}: ${err.message}`);
+      // nothing else can take the payment
+      if (!merchant.upiId && !payments.gateways.some(g => g.name !== 'razorpay')) throw unavailable('Payments are not available right now. Please try again in a few minutes.');
+      return null;
+    }
+  }
+
+  // the checkout page asking how the payment is going
+  async function status(ref){
+    const order = await find(ref);
+    if (order.status === 'awaiting_payment') await payments.check(order);
+    return publicStatus(await find(ref));
+  }
+
+  // the computer checkout's UPI QR code for this order, from whichever gateway is working -> { upi | image, framed, expiresAt }
+  async function qr(ref){
+    return payments.orderQr(await find(ref));
+  }
+
+  // a phone's UPI app links for this order -> { links:{ gpay, phonepe, paytm, bhim, any } }
+  async function upiLinks(ref, body = {}){
+    return payments.appLinks(await find(ref), String(body.device || ''));
+  }
+
+  // Razorpay's script on the checkout page says the customer paid
+  async function confirmRazorpay(ref, body){
+    await payments.confirmRazorpay(await find(ref), body);
+    return publicStatus(await find(ref));
+  }
+
+  // ---------- My Orders ----------
+  // the default card (frontend/src/utils/payment.js) pays the order straight away, with or without a gateway. No money
+  // moves. Refused once any gateway has live keys: on the real shop it would give orders away for free.
+  async function payTestCard(ref, body = {}){
+    if (payments.live) throw conflict('test_card_off', 'This card is for testing only. Please pay with UPI or another card.');
+    const order = await find(ref);
+    if (order.status === 'paid') throw conflict('paid', 'This order is already paid.');
+    if (order.status === 'cancelled' && order.expiredAt) throw conflict('expired', 'This checkout has ended. Close it and check out again from your bag. No payment was taken.');
+    if (order.status === 'cancelled') throw conflict('cancelled', 'This order was cancelled. Please contact us with your order number.');
+    if (!isDefaultCard({ number:body.number, cvv:body.cvv })) throw badRequest('Please check your card details.', 'invalid');
+    const paymentId = `pay_TEST${randomBytes(7).toString('hex')}`;
+    const paidNow = await db.tx(async t => {
+      const status = await repo.lockOrderStatus(t, ref);
+      if (status === 'paid') return false;
+      const last4 = String(body.number ?? '').replace(/\D/g, '').slice(-4);
+      const brand = cardBrand(body.number);
+      // no money moves with the default card, so when the stock has run out the payment is simply refused
+      const taken = await takeStockForOrder(t, ref);
+      if (!taken.ok) throw conflict('out_of_stock', `Sorry, not enough stock left: ${shortText(taken.short)}. No payment was taken. Please update your bag.`);
+      await repo.addPayment(t, ref, { id:paymentId, gateway:'test', method:'card', amount:toPaise(order.total) }, 'checkout');
+      await repo.markPaid(t, ref);
+      await repo.addEvent(t, ref, 'paid', { via:'test_card', paymentId, last4, ...(brand ? { brand } : {}) });
+      return true;
+    });
+    log.info(`[orders] ${ref} paid: ₹${order.total}, default card ${paymentId} (no money moved)`);
+    // the same order-confirmed email and team alert as a real payment; its QR codes can no longer be paid
+    if (paidNow){ await payments.endCheckout(order); await payments.sendPaymentMail(ref, 'paid'); }
+    return publicStatus(await find(ref));
+  }
+
+  async function myOrders(customerId){
+    return (await repo.listCustomerOrders(db, customerId)).map(customerView);
+  }
+
+  async function myOrder(customerId, ref){
+    const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
+    if (!order || String(order.customerId) !== String(customerId)) throw notFound('We could not find that order in your account.');
+    if (order.status === 'awaiting_payment') await payments.check(order);
+    return customerView(await repo.getOrder(db, ref));
+  }
+
+  async function cancelMyOrder(customerId, ref, reasonInput){
+    const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
+    if (!order || String(order.customerId) !== String(customerId)) throw notFound('We could not find that order in your account.');
+    if (order.status === 'awaiting_payment') await payments.check(order);
+    return customerView(await cancelOrder(db, {
+      ref, customerId, reasonInput, defaultReason:'Cancelled by customer.', by:'Customer', mailer, log
+    }));
+  }
+
+  async function myNotifications(customerId){
+    const notifications = (await repo.listCustomerNotifications(db, customerId)).map(notificationView);
+    return { notifications, unreadCount:notifications.filter(n => n.unread).length };
+  }
+
+  async function readNotifications(customerId){
+    await repo.markNotificationsRead(db, customerId);
+    return myNotifications(customerId);
+  }
+
+  async function requireDeliveredOrder(customerId, ref){
+    const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
+    if (!order || String(order.customerId) !== String(customerId)) throw notFound('We could not find that order in your account.');
+    if (order.status !== 'paid' || order.deliveryStep !== 'delivered'){
+      throw conflict('not_delivered', 'You can rate and review items once your order is delivered.');
+    }
+    return order;
+  }
+
+  async function reviewMyOrderItem(customerId, ref, body = {}){
+    const order = await requireDeliveredOrder(customerId, ref);
+    const productId = String(body.productId ?? '').trim();
+    if (!order.items.some(i => i.id === productId)) throw notFound('That product is not in this order.');
+    const rating = Number(body.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5){
+      const err = badRequest('Pick a rating from 1 to 5 stars.'); err.field = 'rating';
+      throw err;
+    }
+    const title = String(body.title ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    const comment = String(body.comment ?? '').trim().slice(0, 500);
+    const review = await upsertOrderReview(db, { orderRef:ref, productId, customerId, rating, title, comment });
+    return { review, order:customerView(await repo.getOrder(db, ref)) };
+  }
+
+  async function reviewWholeOrder(customerId, ref, body = {}){
+    await requireDeliveredOrder(customerId, ref);
+    const rating = Number(body.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5){
+      const err = badRequest('Pick a rating from 1 to 5 stars.'); err.field = 'rating';
+      throw err;
+    }
+    const comment = String(body.comment ?? '').trim().slice(0, 500);
+    const orderReview = await repo.saveOrderFeedback(db, ref, { rating, comment });
+    return { orderReview, order:customerView(await repo.getOrder(db, ref)) };
+  }
+
+  return {
+    placeOrder, status, qr, upiLinks, confirmRazorpay, payTestCard, leaveCheckout, expireUnpaid, myOrders, myOrder, cancelMyOrder,
+    myNotifications, readNotifications, reviewMyOrderItem, reviewWholeOrder
+  };
+}
+
+export { createOrderService };
