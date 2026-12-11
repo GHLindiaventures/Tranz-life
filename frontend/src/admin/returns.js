@@ -1,7 +1,7 @@
 // Returns & Replacements: approve/reject customer requests, ship replacements with courier tracking,
 // restore/deduct stock accurately, and record refunds (owners). Shares action dialogs with orders.js.
 import {
-  ago, api, badge, copyButton, dateTime, empty, fill, formDialog, h, inr, loading, num, pageHead, pager, plural,
+  ago, api, badge, copyButton, dateTime, empty, fill, formDialog, gatewayLabel, h, inr, loading, num, pageHead, pager, plural,
   problem, toast
 } from './lib.js';
 import { whatsappLink } from './support.js';
@@ -109,7 +109,7 @@ export function returnActions(r, { admin, onDone }){
       const payHint = isTestCard
         ? `Order paid via test card (${r.paymentId}). Record the refund reference below.`
         : r.paymentId
-          ? `Refund ${inr(r.refundAmount)} in Razorpay for payment ${r.paymentId}, then record it here.`
+          ? `Refund ${inr(r.refundAmount)} in ${gatewayLabel(r.paymentGateway)} for payment ${r.paymentId}, then record it here.`
           : `Refund ${inr(r.refundAmount)} to the customer (${r.paymentMethod === 'card' ? 'Card' : 'UPI / bank'}) and record the reference here.`;
       btns.push(actionBtn(`Record refund (${inr(r.refundAmount)})`, () => formDialog({
         title:`Record refund · ${r.reqRef || r.id}`,

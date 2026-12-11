@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { validEmail, validUpiId } from './lib/shared.js';
 
 const RAZORPAY_KEY = /^rzp_(test|live)_[A-Za-z0-9]+$/;
+const GATEWAYS = ['razorpay', 'cashfree'];
+const CASHFREE_ENVS = ['sandbox', 'production'];
 const TWILIO_ACCOUNT = /^AC[0-9a-fA-F]{32}$/;
 const TWILIO_SERVICE = /^VA[0-9a-fA-F]{32}$/;
 const DEFAULT_CONTACT_EMAIL = 'info@tranzlife.in';
@@ -17,6 +19,8 @@ function loadConfig(env = process.env){
   const problems = [];
 
   const razorpay = readRazorpay(get, problems);
+  const cashfree = readCashfree(get, problems);
+  const gateways = readGatewayOrder(get, problems, { razorpay, cashfree });
   const twilio = readTwilio(get, problems);
   const smtp = readSmtp(get, problems);
   // info@tranzlife.in: sends only the contact form emails and the email-verification codes (empty: the main sender does)
@@ -34,12 +38,15 @@ function loadConfig(env = process.env){
   if (!validEmail(contactEmail)) problems.push(`CONTACT_EMAIL "${contactEmail}" does not look like an email address.`);
 
   if (problems.length) throw new ConfigError(problems);
+  // the website's public address: links in emails, and where Cashfree sends its webhooks (SITE_URL, else ALLOWED_ORIGIN)
+  const siteUrl = (get('SITE_URL') || allowedOrigin).replace(/\/+$/, '');
   // the team inbox for new order / support alerts: ADMIN_NOTIFY_EMAIL, else ADMIN_EMAIL (enquiries: CONTACT_EMAIL)
   if (smtp) smtp.notifyTo = adminNotifyEmail || adminEmail || '';
   if (smtp) smtp.contactTo = contactEmail;
   // the website address used for links in emails ("Track your order"): SITE_URL, else ALLOWED_ORIGIN, else this server
-  if (smtp) smtp.siteUrl = (get('SITE_URL') || allowedOrigin || `http://localhost:${Number(get('PORT')) || 8787}`).replace(/\/+$/, '');
-  if (contactSmtp) Object.assign(contactSmtp, { notifyTo:contactEmail, contactTo:contactEmail, siteUrl:(get('SITE_URL') || allowedOrigin || `http://localhost:${Number(get('PORT')) || 8787}`).replace(/\/+$/, '') });
+  const linkUrl = siteUrl || `http://localhost:${Number(get('PORT')) || 8787}`;
+  if (smtp) smtp.siteUrl = linkUrl;
+  if (contactSmtp) Object.assign(contactSmtp, { notifyTo:contactEmail, contactTo:contactEmail, siteUrl:linkUrl });
   return {
     port:Number(get('PORT')) || 8787,
     trustProxy:get('TRUST_PROXY') === 'true',
@@ -47,7 +54,11 @@ function loadConfig(env = process.env){
     databaseUrl:get('DATABASE_URL'),
     localDbDir:get('LOCAL_DB_DIR') || fileURLToPath(new URL('../.data/db', import.meta.url)),
     merchant:{ upiId, name:get('MERCHANT_NAME') || 'TranzLife Biosciences' },
+    siteUrl,
     razorpay,
+    cashfree,
+    // the payment gateways that are set up, in the order the checkout tries them
+    gateways,
     twilio,
     smtp,
     contactSmtp,
@@ -71,6 +82,28 @@ function readRazorpay(get, problems){
   if (!keyId || !keySecret) problems.push('Set both RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET, or neither.');
   else if (!RAZORPAY_KEY.test(keyId)) problems.push(`RAZORPAY_KEY_ID "${keyId}" does not look like a Razorpay key (rzp_test_… or rzp_live_…).`);
   return { keyId, keySecret, webhookSecret:get('RAZORPAY_WEBHOOK_SECRET') };
+}
+
+// Cashfree Payments: Dashboard -> Developers -> API Keys. CASHFREE_ENV is sandbox (test keys, no real money, the
+// default) or production.
+function readCashfree(get, problems){
+  const clientId = get('CASHFREE_CLIENT_ID'), clientSecret = get('CASHFREE_CLIENT_SECRET');
+  const env = (get('CASHFREE_ENV') || 'sandbox').toLowerCase();
+  if (!clientId && !clientSecret) return null;
+  if (!clientId || !clientSecret) problems.push('Set both CASHFREE_CLIENT_ID and CASHFREE_CLIENT_SECRET, or neither.');
+  if (!CASHFREE_ENVS.includes(env)) problems.push(`CASHFREE_ENV must be sandbox or production (got "${env}").`);
+  return { clientId, clientSecret, env };
+}
+
+// PAYMENT_GATEWAYS: the order the checkout tries the gateways in, for example "razorpay,cashfree" (the default) or
+// "cashfree,razorpay". When the first one cannot take the payment (down, or refused), the next one does. Only the
+// gateways whose keys are set are used.
+function readGatewayOrder(get, problems, keys){
+  const raw = get('PAYMENT_GATEWAYS').toLowerCase();
+  const listed = raw ? raw.split(',').map(s => s.trim()).filter(Boolean) : GATEWAYS;
+  const unknown = listed.filter(g => !GATEWAYS.includes(g));
+  if (unknown.length) problems.push(`PAYMENT_GATEWAYS can list only ${GATEWAYS.join(' and ')} (got "${unknown.join(', ')}").`);
+  return [...new Set(listed)].filter(g => GATEWAYS.includes(g) && keys[g]);
 }
 
 function readTwilio(get, problems){

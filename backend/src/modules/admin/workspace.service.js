@@ -14,7 +14,7 @@ const words = q => String(q ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
 // ₹1,234 (whole rupees, Indian grouping)
 const rupees = n => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
-function createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, razorpay, loginMode, mailer = null }){
+function createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, payments = null, loginMode, mailer = null }){
   async function search(q){
     const text = words(q);
     if (text.length < 2) return { orders:[], customers:[], products:[] };
@@ -63,12 +63,15 @@ function createWorkspaceService({ db, products, enquiries, certificates, returns
       db.one(`SELECT ${COUNTED.map(t => `(SELECT count(*) FROM ${t}) AS ${t}`).join(', ')}`),
       db.one('SELECT pg_database_size(current_database()) AS bytes').catch(() => null)
     ]);
-    const razorpayMode = razorpay ? (/^rzp_live_/.test(config.razorpay?.keyId || '') ? 'live' : 'test') : null;
+    const gw = name => payments?.gateways.find(g => g.name === name) || null;
+    const razorpay = gw('razorpay'), cashfree = gw('cashfree');
+    const order = payments?.gateways.map(g => g.name) || [];
     const checks = [
       ['database', true, 'Database', db.kind === 'postgres' ? 'PostgreSQL server' : db.kind === 'local' ? 'Built-in database on this computer (backend/.data). Use DATABASE_URL in production.' : 'In memory (tests)', db.kind === 'postgres' ? 'ok' : 'wait'],
-      ['razorpay', !!razorpay, 'Online payments (Razorpay)', razorpay ? `Connected, ${razorpayMode} mode` : 'Not set up: checkout uses fallback UPI QR and test card mode; add Razorpay keys for live UPI & Card confirmation.', razorpay ? (razorpayMode === 'live' ? 'ok' : 'wait') : 'wait'],
+      ['razorpay', !!razorpay, 'Online payments: Razorpay', razorpay ? `Connected, ${razorpay.mode} mode${order.length > 1 ? ` · tried ${order.indexOf('razorpay') === 0 ? 'first' : 'second'}` : ''}` : 'Not set up (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET).', razorpay ? (razorpay.mode === 'live' ? 'ok' : 'wait') : 'wait'],
       ['webhook', !!config.razorpay?.webhookSecret, 'Razorpay webhook', config.razorpay?.webhookSecret ? 'Signed webhooks on' : 'No RAZORPAY_WEBHOOK_SECRET: payments are still checked when the customer or this panel looks', config.razorpay?.webhookSecret ? 'ok' : 'wait'],
-      ['upi', !!config.merchant.upiId, 'Fallback UPI QR code', config.merchant.upiId ? `Shown when Razorpay is off (${config.merchant.upiId})` : 'No MERCHANT_UPI_ID', config.merchant.upiId ? 'ok' : 'wait'],
+      ['cashfree', !!cashfree, 'Online payments: Cashfree', cashfree ? `Connected, ${cashfree.mode === 'live' ? 'live' : 'sandbox'} mode${order.length > 1 ? ` · tried ${order.indexOf('cashfree') === 0 ? 'first' : 'second'}` : ''}${/^https:/.test(config.siteUrl || '') ? '' : ' · no https SITE_URL, so no webhooks: payments are checked when the customer or this panel looks'}` : 'Not set up (CASHFREE_CLIENT_ID, CASHFREE_CLIENT_SECRET). Optional: a second gateway the checkout uses when the first cannot take a payment.', cashfree ? (cashfree.mode === 'live' ? 'ok' : 'wait') : 'wait'],
+      ['upi', !!config.merchant.upiId, 'Fallback UPI QR code', config.merchant.upiId ? `Shown when no payment gateway is set up (${config.merchant.upiId})` : 'No MERCHANT_UPI_ID', config.merchant.upiId ? 'ok' : 'wait'],
       ['smtp', !!mailer?.isReady, 'Email delivery (SMTP)', mailer?.isReady ? `${mailer.host}:${mailer.port} · from ${mailer.from}${mailer.notifyTo ? ` · alerts to ${mailer.notifyTo}` : ''}` : 'Not set up: set SMTP_HOST, SMTP_USER and SMTP_PASS in backend/.env (order, shipping, refund and support emails are off)', mailer?.isReady ? 'ok' : 'wait'],
       ['login', loginMode === 'twilio', 'Customer login codes', loginMode === 'twilio' ? 'Sent by SMS (Twilio Verify)' : loginMode === 'test' ? 'Test mode: the code is shown on screen. Turn off before launch.' : 'Off', loginMode === 'twilio' ? 'ok' : 'bad'],
     ].map(([key, on, label, detail, tone]) => ({ key, on, label, detail, tone }));

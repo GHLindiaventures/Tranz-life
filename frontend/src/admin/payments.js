@@ -1,6 +1,6 @@
 // Payments: Flipkart-style transaction ledger covering UPI & Card receipts, completed refunds (cancelled orders & returns),
 // net 30-day totals, refunds still due, and recent refund history.
-import { api, badge, compactInr, dateTime, empty, fill, h, inr, loading, num, pageHead, pager, plural, problem, table } from './lib.js';
+import { api, badge, compactInr, dateTime, empty, fill, GATEWAY, h, inr, loading, num, pageHead, pager, plural, problem, table } from './lib.js';
 
 const KINDS = [['all', 'All'], ['upi', 'UPI'], ['card', 'Card'], ['refunded', 'Refunded'], ['failed', 'Failed'], ['disputes', 'Disputes']];
 // tabs that fill once Razorpay is connected (failed attempts and disputes come from Razorpay): for now, what they will show
@@ -31,7 +31,8 @@ function methodCell(p){
 
 function paymentSourceLabel(p){
   if (p.via === 'test_card' || String(p.reference || '').startsWith('pay_TEST')) return 'Test payment';
-  return p.via === 'manual' ? 'Confirmed' : 'Captured';
+  if (p.via === 'manual') return 'Confirmed';
+  return GATEWAY[p.via] ? `Captured · ${GATEWAY[p.via]}` : 'Captured';
 }
 
 function statusBadge(p){
@@ -97,7 +98,7 @@ export async function render(view, { params }){
       : '#/orders?status=refund_due';
     const itemWord = state.kind === 'refunded' ? 'refund' : state.kind === 'all' ? 'transaction' : 'payment';
     fill(results,
-      d.razorpay ? null : h('p', { class:'note' }, 'Razorpay is not connected: customers can only pay with the default test card or your fallback UPI QR code, and QR payments do not confirm by themselves. Add Razorpay keys on the server for live UPI & Card confirmation.'),
+      d.online ? null : h('p', { class:'note' }, 'No payment gateway is connected: customers can only pay with the default test card or your fallback UPI QR code, and QR payments do not confirm by themselves. Add Razorpay and/or Cashfree keys on the server for live UPI & Card confirmation.'),
       h('div', { class:'stats' },
         h('div', { class:'stat' }, h('span', { class:'stat-label' }, 'Received, last 30 days'), h('span', { class:'stat-value', title:inr(d.last30.amount) }, compactInr(d.last30.amount)),
           h('span', { class:'stat-sub' }, `${plural(d.last30.count, 'payment')} · ${num(d.last30.upi ?? 0)} UPI · ${num(d.last30.card ?? 0)} Card`)),

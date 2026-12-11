@@ -2,7 +2,9 @@
 // The payment step mirrors a clean 3-column UPI layout (method on the left, QR/UPI apps in the middle, summary on the right):
 //   UPI on a computer: "Show QR code" -> a QR code for this order -> scan it with any UPI app -> PIN in the app -> confirmed by itself.
 //   UPI on a phone:    tap Google Pay, PhonePe, Paytm, BHIM or another app -> PIN in the app -> confirmed by itself.
-//   Without Razorpay:  the UPI tab shows TranzLife's own QR code.
+//   Card:              card details -> Pay -> the bank's OTP page -> confirmed by itself.
+//   No gateway set up: the UPI tab shows TranzLife's own QR code.
+// The customer never sees which payment gateway takes the money (the server picks whichever is working).
 // The payment logic is in ./gateway.js. Fires `tl:ordered` once the customer has paid (or sent a UTR).
 import { state, thumbs } from '../../app/state.js';
 import bhimLogo from '../../assets/payment/bhim.svg';
@@ -67,7 +69,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&
 const utrText = u => String(u ?? '').replace(/(\d{4})(?=\d)/g, '$1 ');
 
 let gw = null, box = null;
-// upiView: 'qr' (computer: Razorpay's QR code) | 'apps' (phone: UPI app buttons) | 'company' (TranzLife's own QR)
+// upiView: 'qr' (computer: the order's QR code) | 'apps' (phone: UPI app buttons) | 'company' (TranzLife's own QR)
 let lines = [], customer = null, order = null, view = 'details', method = 'upi', upiView = 'qr', temporaryCart = false;
 // the last order this checkout made that is not paid yet: the next order replaces it (the server ends it first)
 let unpaidRef = null;
@@ -81,7 +83,7 @@ function leaveUnpaid(){
 addEventListener('pagehide', leaveUnpaid);
 let accountStrip = null; // login offer / saved addresses at the top of the details step (checkout-account.js)
 let busy = false, payRun = 0, poll = 0, pollCheck = null, simClose = null, payCancel = null, lastFocus = null;
-const QR_MINUTES = 10;   // how long a QR code stays on show (Razorpay's last 10 minutes; TranzLife's own uses the same)
+const QR_MINUTES = 10;   // how long a QR code stays on show (the order's last 10 minutes; TranzLife's own uses the same)
 let qrPay = null, qrTimer = 0, reorderTimer = 0, reorderRun = 0;
 
 // ---------- markup ----------
@@ -92,7 +94,7 @@ const paneHead = title => `<div class="co-pane-head"><h5 class="co-pane-h">${tit
 const logoRow = () => `<ul class="co-logos co-logos-clean">${SCAN_WITH.map(([k, n]) => `<li title="${n}" aria-label="${n}">${QR_ICONS[k]}</li>`).join('')}</ul>
   <p class="co-qr-any">or any other UPI app</p>`;
 
-// UPI, QR code. company: TranzLife's own UPI ID (shown straight away); otherwise Razorpay's, made on "Show QR code"
+// UPI, QR code. company: TranzLife's own UPI ID (shown straight away); otherwise the order's own, made on "Show QR code"
 function qrPane(company){
   return `<h5 class="co-pane-h co-pane-center">Scan QR and Pay</h5>
     <div class="co-qrcard" data-qr-state="idle">
@@ -105,6 +107,7 @@ function qrPane(company){
       ${logoRow()}
     </div>
     ${gw.mode === 'demo' && !company ? '<div class="co-note co-test-note co-qr-test" hidden><b>Test mode</b><span>Play the customer\'s phone:</span><button class="co-link" type="button" data-qr-sim="paid">Customer scans and pays</button><button class="co-link" type="button" data-qr-sim="declined">Bank declines</button></div>' : ''}
+    ${!company && gw.mode === 'live' && order?.testPayments ? '<p class="co-note co-test-note"><b>Test mode</b><span>This QR code is for testing only. Don\'t scan it with a real UPI app; test with a test card instead.</span></p>' : ''}
     <p class="co-qr-guard">${company
       ? 'Open any UPI app, scan this code and pay.'
       : 'Do not hit back or close this screen until the transaction is complete'}</p>`;
@@ -121,7 +124,7 @@ function appsPane(){
     ${gw.mode === 'demo' ? '<p class="co-note co-test-note"><b>Test mode</b><span>A test screen shows what happens in the UPI app and lets you pick the outcome.</span></p>' : ''}`;
 }
 
-// Card: the details go from this page straight to Razorpay (never to our server); the bank's OTP page opens after "Pay"
+// Card: the details go from this page straight to the payment network (never to our server); the bank's OTP page opens after "Pay"
 function cardPane(){
   return `<div class="co-cardbox">
       <div class="field"><label for="co-cnum">Card Number</label><div class="co-cin co-cin-num"><input id="co-cnum" name="cnum" inputmode="numeric" autocomplete="cc-number" placeholder="XXXX XXXX XXXX XXXX" maxlength="19" aria-describedby="co-cnum-err"><span class="co-brand" data-brand aria-live="polite"></span><span class="co-cin-ic" aria-hidden="true">${ICONS.cardChip}</span></div><small class="co-ferr" id="co-cnum-err"></small></div>
@@ -131,7 +134,7 @@ function cardPane(){
       </div>
       <button class="co-paybtn" type="submit">Pay <span data-amt></span></button>
     </div>
-    <p class="co-card-note"><b>Note:</b> Please ensure your card can be used for online transactions. Your card details go securely to Razorpay and are never stored by TranzLife.</p>
+    <p class="co-card-note"><b>Note:</b> Please ensure your card can be used for online transactions. Your card details are encrypted and sent securely to your bank; TranzLife never stores them.</p>
     ${gw.mode === 'demo' ? '<p class="co-note co-test-note"><b>Test mode</b><span>Use a test number such as 4111 1111 1111 1111 with any future expiry.</span></p>' : ''}`;
 }
 
@@ -274,7 +277,7 @@ function renderSummary(p, focus){
   setText('[data-amt]', inr(p.total));
 }
 
-// shows only the tabs this order can use and builds the UPI tab for this device; loads Razorpay ahead of the first tap
+// shows only the tabs this order can use and builds the UPI tab for this device; gets the payment ready ahead of the first tap
 function fillPayment(o){
   setText('[data-ref]', o.ref);
   $('[data-to]', box).textContent = `${o.customer.city}, ${o.customer.pincode}`;
@@ -310,7 +313,7 @@ async function submitDetails(e){
 
 // ---------- quantities in the order summary ----------
 // − / + in the summary: re-prices the order, keeps the bag in step (cart.js listens for `tl:qty`), and on the payment step
-// makes the order again, because the order (and its Razorpay order and QR code) is for the old amount.
+// makes the order again, because the order (and its QR code) is for the old amount.
 function changeQty(id, d){
   if (busy || view === 'done') return;
   const line = lines.find(l => l.id === id); if (!line) return;
@@ -377,7 +380,10 @@ function setQrState(st){
     ? '<span class="co-dot" aria-hidden="true"></span><span>Waiting for your payment</span><span class="co-qr-left" aria-hidden="true"> · <b data-qr-left></b> left</span>'
     : QR_TEXT[st];
   if (test) test.hidden = st !== 'live';
-  if (st !== 'live'){ img.innerHTML = qrSvg(DECOY, ''); img.setAttribute('aria-hidden', 'true'); }
+  if (st !== 'live'){
+    img.innerHTML = qrSvg(DECOY, ''); img.setAttribute('aria-hidden', 'true');
+    $('.co-qrbox', card).classList.remove('is-picture', 'is-framed', 'is-framed-whole');
+  }
 }
 
 function showQr(){
@@ -388,8 +394,9 @@ function showQr(){
     if (run !== payRun) return;
     if (q.expired) return stopQr('expired');
     setQrState('live');
-    const img = $('.co-qr-img', box);
-    img.innerHTML = qrSvg(q.uri, `UPI QR code: pay ${inr(order.total)} to TranzLife Biosciences`);
+    const img = $('.co-qr-img', box), label = `UPI QR code: pay ${inr(order.total)} to TranzLife Biosciences`;
+    if (q.upi || q.uri) img.innerHTML = qrSvg(q.upi || q.uri, label);
+    else showQrPicture(img, q.image, label, q.framed);
     img.removeAttribute('aria-hidden');
     startQrTimer(q.expiresAt);
   } });
@@ -401,19 +408,31 @@ function showQr(){
   }, err => {
     if (run !== payRun) return;
     endQr();
-    // Razorpay can't show a QR code: fall back to TranzLife's own one if there is one
-    if (err.code === 'qr_unavailable' && order.upi){
-      upiView = 'company'; renderUpi(); selectMethod('upi', true);
-      showErr("We can't make a QR code for this order right now, so here is TranzLife's own UPI QR code.");
-      return;
-    }
+    // No gateway could make a QR code right now. Cards and UPI apps on a phone still confirm by themselves, so the
+    // customer is sent there, not to TranzLife's own QR code: a payment to that one is never confirmed (there is no UTR
+    // step any more) and the order would expire.
     setQrState('idle');
-    if (err.code === 'qr_unavailable') showErr("We can't show a QR code right now. Please open this page on your phone and pay with your UPI app.");
+    if (err.code === 'qr_unavailable') showErr("We can't show a QR code right now. Please pay by card, or open this page on your phone and pay with your UPI app.");
     else if (err.code !== 'cancelled') showErr(err.message);
   });
 }
+// A gateway's picture of the QR code, when it gives no upi:// link to draw. framed: a tall card (674 × 1644: the
+// gateway's name on top, then a white card with the BHIM / UPI logos, the QR code and "Scan & pay with any UPI app", then
+// the business name); the box shows just that white card. A framed picture of any other size (the design changed) is
+// shown whole, so the QR code is never cut off.
+const FRAMED_QR = { width:674, height:1644 };
+function showQrPicture(holder, src, label, framed){
+  const qrBox = holder.closest('.co-qrbox');
+  holder.innerHTML = `<img src="${esc(src)}" alt="${esc(label)}" decoding="async">`;
+  const im = $('img', holder);
+  qrBox.classList.add(framed ? 'is-framed' : 'is-picture');
+  if (framed) im.addEventListener('load', () => {
+    if (im.naturalWidth !== FRAMED_QR.width || im.naturalHeight !== FRAMED_QR.height) qrBox.classList.add('is-framed-whole');
+  }, { once:true });
+}
+
 // TranzLife's own QR code: it is the same for every try, so "Show QR code" just uncovers it, for the same 10 minutes
-// as a Razorpay QR code (the countdown shows under it); when the time is up it is covered again: "Show new QR code"
+// as the order's own QR code (the countdown shows under it); when the time is up it is covered again: "Show new QR code"
 function revealCompanyQr(){
   if (!order?.upi) return;
   const card = $('.co-qrcard', box); if (!card) return;
@@ -462,7 +481,7 @@ function payUpi(btn){
   });
 }
 
-// --- Card. gw.payCard runs straight from the submit (no await before it), because Razorpay opens the bank's page in a window.
+// --- Card. gw.payCard runs straight from the submit (no await before it), because the bank's page opens in a window.
 const CARD_FIELDS = ['cnum', 'cexp', 'ccvv'];
 function clearCard(){
   const f = $('.co-card', box); if (!f) return;
@@ -512,9 +531,9 @@ const simUpi = req => {
     <ol class="co-sim-steps">
       <li><span>${app} opens on the customer's phone, with the payment already filled in.</span></li>
       <li><span>${app} shows <b>Pay ${amt} to TranzLife Biosciences</b>. The customer picks their bank account and enters their <b>UPI PIN in ${app}</b>.</span></li>
-      <li><span>The bank approves, Razorpay tells our server, and this page confirms by itself.</span></li>
+      <li><span>The bank approves, the payment network tells our server, and this page confirms by itself.</span></li>
     </ol>
-    <p class="co-sim-safe">${ICONS.lock}<span>The UPI PIN never reaches this website or Razorpay. Only the customer's bank checks it.</span></p>
+    <p class="co-sim-safe">${ICONS.lock}<span>The UPI PIN never reaches this website. Only the customer's bank checks it.</span></p>
     <div class="co-sim-btns">
       <button class="btn-cream" type="button" data-sim="paid"><span>Customer pays ${amt}</span><i aria-hidden="true">→</i></button>
       <div class="co-sim-alt"><button class="co-link" type="button" data-sim="declined">Bank declines</button><button class="co-link" type="button" data-sim="no">Customer backs out</button></div>
@@ -529,7 +548,7 @@ const simCard = req => {
     <ol class="co-sim-steps">
       <li><span>The bank of the card ending <b>${esc(req.last4)}</b> opens its secure page.</span></li>
       <li><span>The customer enters the <b>OTP</b> the bank sends to their phone.</span></li>
-      <li><span>The bank approves, Razorpay tells our server, and this page confirms by itself.</span></li>
+      <li><span>The bank approves, the payment network tells our server, and this page confirms by itself.</span></li>
     </ol>
     <p class="co-sim-safe">${ICONS.lock}<span>The OTP is typed on the bank's page, never on this website.</span></p>
     <div class="co-sim-btns">
@@ -565,7 +584,7 @@ function placed(st){
 
 const DONE_TEXT = {
   paid:{ title:'Order confirmed', badge:'Confirmed', lead:(first, total) => `Thank you, ${first}. Your order for ${total} is confirmed.` },
-  // Razorpay has the payment, the bank's final word is still on its way
+  // the payment gateway has the payment, the bank's final word is still on its way
   processing:{ title:'Payment received', badge:'Processing', status:'Confirming your payment with your bank. This page updates by itself.',
     lead:(first, _total, phone) => `Thank you, ${first}. Your bank is finishing the payment, which usually takes under a minute. If it doesn't go through, any money taken is returned automatically, and we'll contact you on +91 ${phone}.` },
   // TranzLife's own QR code: TranzLife checks the UTR by hand

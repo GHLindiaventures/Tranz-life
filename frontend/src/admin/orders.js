@@ -1,6 +1,6 @@
 // Orders: the list (tabs, search, dates, pages, export) and one order in full, with the next step to take on it.
 import {
-  ago, api, badge, copyButton, date, dateTime, deliveryBadge, download, empty, fill, formDialog, h, inr,
+  ago, api, badge, copyButton, date, dateTime, deliveryBadge, download, empty, fill, formDialog, gatewayLabel, h, inr,
   loading, num, pageHead, pager, PAYMENT, paymentBadge, plural, problem, STEP, table, toast
 } from './lib.js';
 import { returnActions } from './returns.js';
@@ -126,7 +126,7 @@ function eventText(e){
           ? [type, ref || 'Manual confirmation'].filter(Boolean).join(' · ')
           : [type, ref].filter(Boolean).join(' · ');
     }
-    case 'paid_twice': case 'paid_after_cancel': return `Razorpay ${d.paymentId}: refund it from the Razorpay dashboard`;
+    case 'paid_twice': case 'paid_after_cancel': return `${gatewayLabel(d.via)} ${d.paymentId}: refund it from the ${gatewayLabel(d.via)} dashboard`;
     case 'shipped': return d.trackingNo ? `${d.courier} · ${d.trackingNo}` : null;
     case 'cancelled': return d.reason + (d.refundDue ? ' (refund due)' : '');
     case 'refunded': return [d.amount ? inr(d.amount) : null, d.note].filter(Boolean).join(' · ') || null;
@@ -187,14 +187,14 @@ function nextStep(o, { admin, done }){
     h('h2', {}, 'Next step'), h('p', {}, text), buttons.length ? h('div', { class:'actions' }, buttons) : null);
 
   if (o.status === 'awaiting_payment') return card('wait',
-    `Waiting for payment of ${inr(o.total)}. Online payments (Razorpay) confirm by themselves.`, cancel);
+    `Waiting for payment of ${inr(o.total)}. Online payments (Razorpay or Cashfree) confirm by themselves.`, cancel);
   if (o.status === 'cancelled'){
     if (o.refund) return card('', `Cancelled ${dateTime(o.cancelledAt)}: “${o.cancelReason}”. Refunded ${dateTime(o.refund.at)}${o.refund.note ? ` (${o.refund.note})` : ''}.`);
     if (!o.refundDue) return card('', `Cancelled ${dateTime(o.cancelledAt)}: “${o.cancelReason}”.`);
     const isTestCard = o.payment?.via === 'test_card' || String(o.payment?.id || '').startsWith('pay_TEST');
-    const isRazorpay = !isTestCard && o.payment?.id && o.payment?.via !== 'manual';
-    const how = isRazorpay
-      ? `Refund it in the Razorpay dashboard (Transactions → Payments → ${o.payment.id} → Refund).`
+    const byGateway = !isTestCard && o.payment?.id && o.payment?.via !== 'manual';
+    const how = byGateway
+      ? `Refund it in the ${gatewayLabel(o.payment.gateway)} dashboard (find payment ${o.payment.id} under Transactions, then Refund).`
       : isTestCard
         ? 'Paid via test card mode (no real money moved). Record the refund below to clear it.'
         : `Send ${inr(o.total)} back to the customer’s ${o.payment?.method === 'card' ? 'Card' : 'UPI'} / bank account, then record the refund below.`;
@@ -298,12 +298,12 @@ function sideCards(o){
       h('dl', { class:'kv' },
         h('dt', {}, 'Status'), h('dd', {}, paymentBadge(o)),
         pay ? [
-          h('dt', {}, 'Type'), h('dd', {}, `${payTypeLabel(pay)}${pay.via === 'test_card' || String(pay.id || '').startsWith('pay_TEST') ? ' (Test)' : pay.via === 'manual' ? ' (Manual)' : ' (Razorpay)'}`),
+          h('dt', {}, 'Type'), h('dd', {}, `${payTypeLabel(pay)}${pay.via === 'test_card' || String(pay.id || '').startsWith('pay_TEST') ? ' (Test)' : pay.via === 'manual' ? ' (Manual)' : ` (${gatewayLabel(pay.gateway)})`}`),
           pay.id || pay.reference ? [h('dt', {}, 'Payment ID'), h('dd', {}, h('span', { class:'mono' }, pay.id || pay.reference), copyButton(pay.id || pay.reference))] : null,
           pay.vpa ? [h('dt', {}, 'From'), h('dd', {}, pay.vpa)] : null
         ] : null,
         o.paidAt ? [h('dt', {}, 'Paid'), h('dd', {}, dateTime(o.paidAt))] : null),
-      o.extraPayments.length ? h('p', { class:'note bad' }, `Paid twice: Razorpay payment ${o.extraPayments.map(p => p.id).join(', ')} paid ${inr(o.total)} again. Refund it from the Razorpay dashboard.`) : null),
+      o.extraPayments.length ? h('p', { class:'note bad' }, `Paid twice: ${o.extraPayments.map(p => `${gatewayLabel(p.gateway)} payment ${p.id}`).join(', ')} paid ${inr(o.total)} again. Refund it from that gateway's dashboard.`) : null),
     reviewsSideCard(o));
 }
 

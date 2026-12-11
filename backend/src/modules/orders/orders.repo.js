@@ -1,4 +1,4 @@
-// SQL for orders and what belongs to them: items, Razorpay payments and the event history.
+// SQL for orders and what belongs to them: items, gateway payments (Razorpay, Cashfree), UPI QR codes and the event history.
 // In PostgreSQL: orders.id is the numeric primary key (1, 2, 3...) and orders.order_ref is the customer-facing code ('TL-...').
 // Child tables (order_items, payments, order_events, return_requests, order_support) link cleanly via order_id -> orders(id).
 import { likeText } from '../../lib/sql.js';
@@ -38,12 +38,13 @@ function toOrder(row, items = [], payments = [], events = [], reviews = [], retu
     items:items.map(i => ({ id:i.product_slug, name:i.product_name, price:i.unit_price, qty:i.qty, total:i.unit_price * i.qty })),
     subtotal:row.subtotal, shipping:row.shipping, total:row.total, currency:row.currency,
     upiId:row.upi_id, razorpayOrderId:row.razorpay_order_id,
+    cashfreeOrderId:row.cashfree_order_id || null, cashfreeSessionId:row.cashfree_session_id || null,
     utr:row.utr, utrSubmittedAt:row.utr_submitted_at, rejectedReason:row.rejected_reason, reviewedAt:row.reviewed_at,
     paidAt:row.paid_at, deliveredAt:row.delivered_at, createdAt:row.created_at,
     courier:row.courier, trackingNo:row.tracking_no, deliveryFailedAt:row.delivery_failed_at || null, deliveryFailedReason:row.delivery_failed_reason || null,
     cancelledAt:row.cancelled_at, cancelReason:row.cancel_reason, expiredAt:row.expired_at || null,
     refundedAt:row.refunded_at, refundNote:row.refund_note, stockTaken:row.stock_taken,
-    payments:payments.map(p => ({ id:p.razorpay_payment_id, method:p.method, vpa:p.vpa, rrn:p.rrn, amount:p.amount, source:p.source, at:p.created_at })),
+    payments:payments.map(p => ({ id:p.gateway_payment_id, gateway:p.gateway, method:p.method, vpa:p.vpa, rrn:p.rrn, amount:p.amount, source:p.source, at:p.created_at })),
     events:events.map(e => ({ type:e.type, detail:e.detail, at:e.created_at })),
     reviews:reviews.map(toOrderReview),
     returns,
@@ -85,6 +86,18 @@ async function getOrder(db, ref){
 
 async function getOrderByRazorpayId(db, razorpayOrderId){
   const row = await db.one('SELECT * FROM orders WHERE razorpay_order_id = $1', [razorpayOrderId]);
+  return row ? (await withDetails(db, [row]))[0] : null;
+}
+
+async function getOrderByCashfreeId(db, cashfreeOrderId){
+  const row = await db.one('SELECT * FROM orders WHERE cashfree_order_id = $1', [cashfreeOrderId]);
+  return row ? (await withDetails(db, [row]))[0] : null;
+}
+
+// the order a gateway's QR code was made for
+async function getOrderByQr(db, gateway, ref){
+  const row = await db.one(
+    'SELECT o.* FROM orders o JOIN payment_qrs q ON q.order_id = o.id WHERE q.gateway = $1 AND q.gateway_ref = $2', [gateway, ref]);
   return row ? (await withDetails(db, [row]))[0] : null;
 }
 
@@ -171,11 +184,14 @@ async function customerOrderStats(db, customerId){
   return { orders:Number(row.orders), spent:Number(row.spent) };
 }
 
-// unpaid Razorpay orders from the last few days, to ask Razorpay about in case a webhook never arrived
-async function recentUnpaidRazorpayOrders(db, days, limit){
+// unpaid orders from the last few days that a payment gateway knows about, to ask the gateways about in case a webhook
+// never arrived
+async function recentUnpaidOnlineOrders(db, days, limit){
   return withDetails(db, await db.query(
-    `SELECT * FROM orders WHERE razorpay_order_id IS NOT NULL AND status = 'awaiting_payment'
-     AND created_at > now() - make_interval(days => $1) ORDER BY created_at DESC LIMIT $2`, [days, limit]));
+    `SELECT * FROM orders WHERE status = 'awaiting_payment' AND created_at > now() - make_interval(days => $1)
+     AND (razorpay_order_id IS NOT NULL OR cashfree_order_id IS NOT NULL
+       OR EXISTS (SELECT 1 FROM payment_qrs q WHERE q.order_id = orders.id))
+     ORDER BY created_at DESC LIMIT $2`, [days, limit]));
 }
 
 // ---------- writing ----------
@@ -268,13 +284,45 @@ async function saveOrderFeedback(db, ref, { rating, comment }){
   return r && { rating:r.order_rating, comment:r.order_review, at:r.order_reviewed_at };
 }
 
-// returns true when the payment is new (false when this Razorpay payment was already recorded)
+// ---------- UPI QR codes ----------
+const toQr = r => ({
+  id:String(r.id), gateway:r.gateway, ref:r.gateway_ref, upi:r.upi, image:r.image, framed:r.framed,
+  expiresAt:r.expires_at, closedAt:r.closed_at, createdAt:r.created_at
+});
+
+// every QR code made for the order, newest first
+async function orderQrs(db, ref){
+  const rows = await db.query(
+    'SELECT q.* FROM payment_qrs q JOIN orders o ON o.id = q.order_id WHERE o.order_ref = $1 ORDER BY q.created_at DESC, q.id DESC', [ref]);
+  return rows.map(toQr);
+}
+
+// a QR code a gateway just made for the order: { gateway, ref, upi, image, framed, expiresAt }
+async function saveQr(db, orderRef, { gateway, ref, upi = null, image = null, framed = false, expiresAt }){
+  const row = await db.one(
+    `INSERT INTO payment_qrs (order_id, gateway, gateway_ref, upi, image, framed, expires_at)
+     SELECT id, $2, $3, $4, $5, $6, $7 FROM orders WHERE order_ref = $1 RETURNING *`,
+    [orderRef, gateway, ref, upi, image, framed, expiresAt]);
+  return toQr(row);
+}
+
+async function markQrClosed(db, id){
+  await db.query('UPDATE payment_qrs SET closed_at = coalesce(closed_at, now()) WHERE id = $1', [id]);
+}
+
+// the order's Cashfree order, made the first time the order is paid through Cashfree
+async function saveCashfreeOrder(db, ref, { orderId, sessionId }){
+  await db.query('UPDATE orders SET cashfree_order_id = $2, cashfree_session_id = $3 WHERE order_ref = $1', [ref, orderId, sessionId]);
+}
+
+// a gateway's payment for the order: { id, gateway, method, vpa, rrn, amount (paise) } (gateways.js). Returns true when
+// the payment is new (false when it was already recorded).
 async function addPayment(db, ref, p, source){
   const row = await db.one(
-    `INSERT INTO payments (order_id, razorpay_payment_id, method, vpa, rrn, amount, source)
-     SELECT id, $2, $3, $4, $5, $6, $7 FROM orders WHERE order_ref = $1
-     ON CONFLICT (razorpay_payment_id) DO NOTHING RETURNING id`,
-    [ref, p.id, p.method || 'upi', p.vpa || null, p.acquirer_data?.rrn || null, p.amount, source]);
+    `INSERT INTO payments (order_id, gateway_payment_id, gateway, method, vpa, rrn, amount, source)
+     SELECT id, $2, $3, $4, $5, $6, $7, $8 FROM orders WHERE order_ref = $1
+     ON CONFLICT (gateway_payment_id) DO NOTHING RETURNING id`,
+    [ref, p.id, p.gateway || 'razorpay', p.method || 'upi', p.vpa || null, p.rrn || null, p.amount, source]);
   return !!row;
 }
 
@@ -285,8 +333,9 @@ async function addEvent(db, ref, type, detail = {}, adminId = null){
 }
 
 export {
-  ADMIN_VIEWS, getOrder, getOrderByRazorpayId, listCustomerOrders, listCustomerNotifications, markNotificationsRead,
-  searchOrders, countOrdersByView, ordersPlacedSince, customerOrderStats, recentUnpaidRazorpayOrders,
+  ADMIN_VIEWS, getOrder, getOrderByRazorpayId, getOrderByCashfreeId, getOrderByQr, listCustomerOrders, listCustomerNotifications, markNotificationsRead,
+  orderQrs, saveQr, markQrClosed, saveCashfreeOrder,
+  searchOrders, countOrdersByView, ordersPlacedSince, customerOrderStats, recentUnpaidOnlineOrders,
   insertOrder, lockOrderStatus, lockOrderForCancel, markPaid, markPaidAfterCancel,
   markExpired, staleUnpaidRefs, saveDeliveryStep, saveShipment, markDeliveryFailed, markCancelled, markRefunded, saveOrderFeedback, addPayment, addEvent
 };

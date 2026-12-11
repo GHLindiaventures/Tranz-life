@@ -12,6 +12,7 @@ import { createMailer } from './lib/mailer.js';
 import { migrate } from './db/migrate.js';
 import { syncFirstOwner } from './modules/admin/admins.service.js';
 import { chooseCodeSender } from './modules/auth/otp.js';
+import { createCashfree } from './modules/payments/cashfree.client.js';
 import { createRazorpay } from './modules/payments/razorpay.client.js';
 import { addBuiltInProducts } from './modules/products/products.service.js';
 
@@ -23,11 +24,12 @@ async function build({ settings, connect, log }){
   await addBuiltInProducts(db);
   await syncFirstOwner(db, { email:config.adminEmail, password:config.adminPassword }, log);
   const razorpay = config.razorpay ? createRazorpay(config.razorpay) : null;
+  const cashfree = config.cashfree ? createCashfree(config.cashfree) : null;
   const codes = chooseCodeSender({ config, db, log });
   const mailer = createMailer({ smtp:config.smtp, log });
   const contactMailer = config.contactSmtp ? createMailer({ smtp:config.contactSmtp, log }) : null;
   // trustProxy: the host's proxy sits in front and sets the client's address; staticDir: the host serves the website
-  return createApp({ db, config:{ ...config, trustProxy:true, staticDir:'' }, razorpay, codes, mailer, contactMailer, log });
+  return createApp({ db, config:{ ...config, trustProxy:true, staticDir:'' }, razorpay, cashfree, codes, mailer, contactMailer, log });
 }
 
 function unavailable(res){

@@ -46,7 +46,8 @@ function customerPayment(o){
     cardType:d.cardType || null,
     bank:d.bank || null,
     wallet:d.wallet || null,
-    via:d.via || (p?.id?.startsWith('pay_TEST') ? 'test_card' : p ? 'razorpay' : (o.utr ? 'upi_qr' : o.paidAt ? 'manual' : null)),
+    // how it was paid: 'razorpay' | 'cashfree' (the gateway), 'test_card', 'upi_qr' (own QR code + UTR) or 'manual'
+    via:d.via || (p?.gateway === 'test' || p?.id?.startsWith('pay_TEST') ? 'test_card' : p ? (p.gateway || 'razorpay') : (o.utr ? 'upi_qr' : o.paidAt ? 'manual' : null)),
     amount:p?.amount ? Math.round(p.amount / 100) : (o.status === 'paid' || o.paidAt ? o.total : null),
     paidAt:o.paidAt
   };
@@ -97,6 +98,7 @@ function adminView(o){
     rrn:first.rrn,
     at:first.at,
     source:first.source,
+    gateway:first.gateway === 'test' ? null : first.gateway || 'razorpay',
     via:pay.via,
     brand:pay.brand,
     last4:pay.last4
@@ -119,7 +121,7 @@ function adminView(o){
     customer:o.customer, items:o.items, subtotal:o.subtotal, shipping:o.shipping, total:o.total,
     utr:o.utr, utrSubmittedAt:o.utrSubmittedAt, utrHistory, rejectedReason:o.rejectedReason,
     payment:adminPayment,
-    extraPayments:extra.map(p => ({ id:p.id, at:p.at })),
+    extraPayments:extra.map(p => ({ id:p.id, gateway:p.gateway, at:p.at })),
     courier:o.courier, trackingNo:o.trackingNo,
     deliveryFailedAt:o.deliveryFailedAt, deliveryFailedReason:o.deliveryFailedReason,
     cancelledAt:o.cancelledAt, cancelReason:o.cancelReason,
