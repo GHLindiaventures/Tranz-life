@@ -2,7 +2,17 @@
 
 Marketing and shop site for TranzLife Biosciences ("Innovating Life Beyond Limits"): six plant-based products (gummies, a calming inhaler, a period relief roll-on, the Reviva foot-care roll-on, a liver booster liquid and an energy booster oral liquid).
 
-The site is a single page built with Vite and plain JavaScript (ES modules). It includes:
+**Live site:** https://tranz-life.vercel.app
+
+| Folder | What it is |
+|---|---|
+| [`frontend/`](frontend/) | The website and the admin panel: Vite and plain JavaScript (ES modules) |
+| [`backend/`](backend/README.md) | The API: Express + PostgreSQL for login, accounts, orders, payments and enquiries |
+| [`api/`](api/) | The Vercel Function that runs the backend on Vercel |
+| [`deployments/`](deployments/README.md) | Scripts that run the website and the backend together, and deploy to Vercel |
+| [`docs/`](docs/) | Architecture notes and changelog |
+
+The website is the home page (`index.html`) plus the customer account, policies, stories, sitemap and admin pages. It includes:
 
 - the real product images from the client's designs: cut out for the hero and the product story, square shots elsewhere
 - a pinned product story where each product comes forward while its feature card glides past
@@ -11,21 +21,24 @@ The site is a single page built with Vite and plain JavaScript (ES modules). It 
 - a molecule "seed to shelf" pipeline
 - smooth scrolling (Lenis) with GSAP ScrollTrigger animations
 - a left dock menu
-- a bag and a checkout where shoppers pay with Google Pay, PhonePe, Paytm or BHIM through Razorpay (confirmed by itself, no UTR), or by QR code to TranzLife's UPI ID with a UTR, plus an admin page for orders (see [Payments](#payments))
-- customer accounts: log in with your mobile number and a code by SMS, then My Orders (with delivery tracking), profile and saved addresses (see [Customer accounts](#customer-accounts))
-
-The backend (login, accounts, orders, payments, PostgreSQL database) is in its own folder, [`backend/`](backend/README.md).
+- a bag and a checkout where customers pay by **UPI** (a QR code on a computer, their UPI app on a phone) or **card**, through Razorpay with Cashfree as a second gateway, confirmed by itself; a fallback QR code to TranzLife's own UPI ID with a UTR; and an admin page for orders (see [Payments](#payments))
+- customer accounts: log in with your mobile number (or email) and a one-time code, then My Orders (with delivery tracking), profile and saved addresses (see [Customer accounts](#customer-accounts))
+- the policy pages (`policies.html`): Terms & Conditions, Privacy Policy, Shipping & Delivery, Cancellation & Refunds, Health Disclaimer, Contact & Grievance
+- a contact form: messages are emailed from info@tranzlife.in and listed on the admin panel's Enquiries page
+- a footer with the shop, customer policy, company and help links, and TranzLife on LinkedIn, Facebook, Instagram, YouTube and WhatsApp
 
 ## Requirements
 
 - Node.js 20.12 or newer (22 LTS recommended)
-- Python 3.10+ only if you want to regenerate the image assets in `scripts/`
+- Python 3.10+ only if you want to regenerate the image assets in `frontend/scripts/`
 
 ## Setup and run
 
+Run these from the repository root:
+
 ```bash
-npm install
-npm run backend:install  # once: the backend's own packages
+npm run frontend:install # once: the website's packages
+npm run backend:install  # once: the backend's packages
 npm run dev              # the website on http://localhost:5173 AND the backend on http://localhost:8787
 ```
 
@@ -38,34 +51,48 @@ or http://localhost:5173/api/admin) all use the real database. Settings are in `
 | `npm run dev` | The website and the backend together |
 | `npm run dev:web` | Only the website, in **test mode**: login and checkout run inside the browser, nothing is saved on a server and nothing is charged |
 | `npm run backend` | Only the backend |
+| `npm start` | Builds the website, then serves it and the API from one Express server |
 
 ## Build
 
 ```bash
-npm run build        # static site in dist/  (upload this folder to any static host)
-npm run preview      # serve dist/ locally to check the build
-npm run build:single # one self-contained file: dist-single/index.html (works from disk, easy to email)
+npm run build        # static site in frontend/dist/  (upload this folder to any static host)
+npm run preview      # serve frontend/dist/ locally to check the build
+npm run build:single # one self-contained file: frontend/dist-single/index.html (works from disk, easy to email)
 ```
 
-`dist/` uses ES modules, so open it through a web server (`npm run preview` or your host), not by double-clicking. Use `build:single` when you need a file that opens straight from disk.
+`frontend/dist/` uses ES modules, so open it through a web server (`npm run preview` or your host), not by double-clicking. Use `build:single` when you need a file that opens straight from disk.
+
+## Deploy
+
+The live site runs on Vercel: the website from `frontend/dist`, and `/api` as a Vercel Function (`api/index.js`) on a PostgreSQL database. Pushing to GitHub does **not** deploy (automatic deploys are switched off in `vercel.json`), so deploy by hand from the repository root:
+
+```bash
+npm run deploy          # production: https://tranz-life.vercel.app
+npm run deploy:preview  # a preview deployment
+```
+
+Details: [deployments/README.md](deployments/README.md) and [backend/README.md → Going live](backend/README.md#going-live).
+
+## Branches
+
+- `develop`: day-to-day work, and what the live site is deployed from.
+- `main`: the released copy, brought up to date by merging `develop`.
 
 ## Test
 
-```bash
-npm test             # Vitest: helpers, catalogue data, order pricing, UPI/UTR/card checks, account checks
-npm run backend:test # the backend end to end on a real (in-memory) PostgreSQL: login, accounts, orders, Razorpay, admin
-```
+`npm test` (website) and `npm run backend:test` (backend) run [Vitest](https://vitest.dev). There are no test files in the repository at the moment, so both report that none were found. Put new tests next to the code they cover, as `*.test.js`.
 
 ## Configuration
 
 The website and the backend each have their own settings file. Everything is optional.
 
-**Website:** copy `.env.example` to `.env`.
+**Website:** copy `frontend/.env.example` to `frontend/.env`.
 
 | Variable | What it does when set |
 |---|---|
 | `VITE_PAYMENT_API` | The backend's address (e.g. `/api`). Empty means login and checkout run in test mode in the browser. `npm run dev` uses `/api` unless this is set |
-| `VITE_CONTACT_ENDPOINT` | The contact form is posted to this URL as JSON |
+| `VITE_CONTACT_ENDPOINT` | Contact form messages are posted to this URL (as JSON) instead of the shop's API (`/api/enquiries`) |
 | `PAYMENT_PORT` | The backend port that the website's dev server forwards `/api` to. `npm run dev` takes it from the backend's `PORT` (default 8787) |
 
 Anything starting with `VITE_` ends up in the public site, so never put a secret there.
@@ -124,7 +151,7 @@ A UTR typed by a customer is **not proof of payment**. Confirm only after you se
 4. Keep **automatic capture** on (Payment Capture settings, the default). An order is marked paid once its payment is captured.
 5. **QR code on a computer:** when the customer clicks "Show QR code", the server has Razorpay make a QR code for that order with **Razorpay QR Codes** (single use, exactly the order's amount, closes after 10 minutes, order number in its notes), and the page shows Razorpay's QR image. Its payment confirms the order like any other. Razorpay QR Codes must be enabled on the account (it is on TranzLife's). Don't put a QR code made in the Razorpay dashboard on the site: it has no amount and no order, so its payments can't confirm an order.
 6. Cards are typed into the site's own form and sent straight to Razorpay by its script (Custom Checkout). Razorpay may ask for a PCI DSS self-assessment questionnaire (SAQ A-EP) for this. If you'd rather avoid it, the card tab can open Razorpay's own card window instead.
-7. Complete Razorpay's KYC for live payments: PAN, bank account, GST if registered, business proof, probably an FSSAI licence for supplements. Razorpay also checks the website for **Terms, Privacy, Refund/Cancellation, Shipping and Contact pages**, which the site doesn't have yet. When approved, swap in the `rzp_live_…` keys and a live webhook. With live keys the default test card (4111 1111 1111 1111, CVV 123) is refused by the server by itself.
+7. Complete Razorpay's KYC for live payments: PAN, bank account, GST if registered, business proof, probably an FSSAI licence for supplements. Razorpay also checks the website for **Terms, Privacy, Refund/Cancellation, Shipping and Contact pages**, which the site has on `policies.html`. When approved, swap in the `rzp_live_…` keys and a live webhook. With live keys the default test card (4111 1111 1111 1111, CVV 123) is refused by the server by itself.
 8. Register every website address the shop runs on (for example `tranz-life.vercel.app` and `tranzlife.in`) in Razorpay's account settings: Razorpay fails payments that come from unregistered websites.
 
 9. Optional: ask Razorpay support to switch on **QR image content** (`qr_image_content`) for QR Codes. With it, Razorpay sends the QR code's `upi://` link and the page draws a clean QR code itself; without it, the page shows the middle of Razorpay's QR picture (the white card with the QR code), cropped so its branding stays out of view.
@@ -152,7 +179,7 @@ A UTR typed by a customer is **not proof of payment**. Confirm only after you se
 ### Notes
 
 - Orders, customers and payments are kept in PostgreSQL (see [backend/README.md](backend/README.md#the-database)). Use your database host's backups.
-- The delivery fee (₹49 under ₹999) is a placeholder in `src/data/shipping.js`. The backend and the site both read it.
+- The delivery fee (₹49 under ₹999) is a placeholder in `frontend/src/data/shipping.js`. The backend and the site both read it.
 
 ## Customer accounts
 
@@ -169,27 +196,40 @@ Codes are sent by **Twilio Verify** (emails through SendGrid). Until the backend
 ## Project structure
 
 ```
-src/
-├── main.js        entry point: loads styles, boots features in order
-├── app/           app-wide plumbing: state, loader, brand, sections, smooth scroll, scroll animations, intro
-├── assets/        images and logo parts (imported by CSS/HTML, hashed at build)
-├── components/    small shared UI (toast, design lightbox)
-├── data/          content: products, delivery fees and states, product story cards, herbs, needs, lab, sections, pipeline stages
-├── features/      one folder per page feature (hero, product-story, products, pipeline, science, lab, finder, cart, checkout, account, contact, navigation)
-├── lib/           GSAP setup, canvas artwork, 3D reflection environments (molecule scenes)
-├── styles/        base/, components/, sections/, account/, responsive.css, imported by main.css in cascade order
-└── utils/         dom, html, math/easing, formatting, media preferences, order pricing, card/UPI checks, account checks
-account.html       the customer's account page (src/account-page.js)
-backend/           the API: Express + PostgreSQL. Login by SMS code, accounts, orders, Razorpay, admin page (backend/README.md)
-public/            files copied as-is (favicons)
-tests/             unit tests mirroring src/
-scripts/           Python tools that regenerate the logo cut-out, the botanical background and the product images
-docs/              architecture notes and changelog
+frontend/                the website
+├── index.html           home page
+├── account.html         the customer's account page (src/account-page.js)
+├── policies.html        Terms, Privacy, Shipping, Refunds, Health Disclaimer, Grievance (src/policies.js)
+├── stories.html         wellness articles and guides (src/stories.js)
+├── sitemap.html         every page and section (src/sitemap.js)
+├── admin.html           the admin panel (src/admin/)
+├── src/
+│   ├── main.js          entry point: loads styles, boots features in order
+│   ├── app/             app-wide plumbing: state, loader, brand, sections, smooth scroll, scroll animations, intro
+│   ├── admin/           admin panel pages: dashboard, orders, payments, returns, customers, products, inventory, enquiries, reviews, stories, team and more
+│   ├── assets/          images and logo parts (imported by CSS/HTML, hashed at build)
+│   ├── components/      small shared UI (toast, design lightbox)
+│   ├── data/            content: products, delivery fees and states, product story cards, herbs, needs, lab, sections, pipeline stages
+│   ├── features/        one folder per page feature (hero, product-story, products, pipeline, science, lab, finder, cart, checkout, account, contact, navigation and more)
+│   ├── lib/             GSAP setup, canvas artwork, 3D reflection environments (molecule scenes)
+│   ├── styles/          base/, components/, sections/, account/, responsive.css, imported by main.css in cascade order
+│   └── utils/           dom, html, math/easing, formatting, media preferences, order pricing, card/UPI checks, account checks
+├── public/              files copied as-is (favicons, robots.txt, sitemap.xml)
+└── scripts/             Python tools that regenerate the logo cut-out, the botanical background and the product images
+backend/                 the API: Express + PostgreSQL. Login, accounts, orders, payments (Razorpay, Cashfree), enquiries, admin (backend/README.md)
+├── src/modules/         one folder per area: auth, customers, orders, payments, returns, products, enquiries, stories, support, admin and more
+└── src/db/migrations/   the database schema, applied in order
+api/index.js             runs the backend as a Vercel Function
+deployments/             dev, start and deploy scripts (deployments/README.md)
+docs/                    architecture notes and changelog
+vercel.json              Vercel settings: headers, clean URLs, rewrites, the /api function
 ```
 
 See `docs/architecture.md` for how the pieces talk to each other.
 
 ## Editing content
+
+These paths are inside `frontend/`.
 
 - Products, prices and ingredients: `src/data/products.js`
 - Delivery fee, free-delivery threshold and order limits: `src/data/shipping.js`
@@ -199,12 +239,13 @@ See `docs/architecture.md` for how the pieces talk to each other.
 - Science herbs: `src/data/herbs.js`
 - R&D board: `src/data/lab.js`
 - Pipeline stages: `src/data/pipeline.js`
-- Menu sections: `src/data/sections.js` (each `id` must match a section `id` in `index.html`; a test checks this)
+- Menu sections: `src/data/sections.js` (each `id` must match a section `id` in `index.html`)
 
 ## Notes
 
+- Paths in this section are inside `frontend/`; run the Python scripts from there.
 - Fonts load from Google Fonts: Archivo and Caveat.
 - The logo lives in `src/assets/logo/`. To replace only the emblem (the tree picture) and keep the TRANZLIFE wordmark, run `python scripts/cut-emblem.py emblem-on-white.png`, then `python scripts/make-logo-sketch.py`, and set the `aspect-ratio` it prints in `src/styles/components/logo.css` and `loader.css`. To replace the whole logo, run `python scripts/cut-logo.py new-logo-on-white.png` (or drop in your own transparent WebP files with the same names), then run `python scripts/make-logo-sketch.py` to redraw the loading-screen sketch, and rebuild.
 - Product images live in `src/assets/products/`. To update them after a design changes, put the five design files (`gummies.png`, `inhaler.png`, `rollon.png`, `reviva.png`, `liver.png`) in a folder and run `python scripts/make-product-assets.py path/to/folder`. The cut-outs used in the hero and the product story come from `python scripts/make-product-cutouts.py path/to/folder` (needs `rembg`, see `scripts/requirements.txt`). The crop boxes at the top of each script match the current designs. The Energy Booster's photo and cut-out come from `python scripts/make-energy-assets.py path/to/energy-photo.png`.
 - Prices in `src/data/products.js` are placeholders until the client confirms them.
-- The contact form is front-end only until `VITE_CONTACT_ENDPOINT` is set. Login and checkout run in test mode until the backend is connected (see Payments and Customer accounts).
+- Without the backend (`npm run dev:web`), login and checkout run in test mode and contact form messages aren't sent anywhere (see Payments and Customer accounts).
