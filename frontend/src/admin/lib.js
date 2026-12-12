@@ -279,6 +279,9 @@ export const PAYMENT = {
   rejected: { label: 'Rejected', tone: 'bad' },
   cancelled: { label: 'Cancelled', tone: 'muted' }
 };
+// the payment gateway that took a payment (staff only: customers never see which one)
+export const GATEWAY = { razorpay: 'Razorpay', cashfree: 'Cashfree' };
+export const gatewayLabel = id => GATEWAY[id] || 'Razorpay';
 export const STEPS = ['packed', 'shipped', 'out_for_delivery', 'delivered'];
 export const STEP = { packed: 'Packed', shipped: 'Shipped', out_for_delivery: 'Out for delivery', delivered: 'Delivered', returned: 'Delivery failed' };
 

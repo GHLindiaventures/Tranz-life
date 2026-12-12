@@ -23,8 +23,8 @@ const ORDER_REFUNDED_TOTAL_SQL = `least(o.total,
 const LEDGER = `
   SELECT
     'payment' AS entry,
-    CASE WHEN p.razorpay_payment_id LIKE 'pay_TEST%' THEN 'test_card' ELSE 'razorpay' END AS kind,
-    p.razorpay_payment_id AS reference,
+    CASE WHEN p.gateway = 'test' OR p.gateway_payment_id LIKE 'pay_TEST%' THEN 'test_card' ELSE p.gateway END AS kind,
+    p.gateway_payment_id AS reference,
     NULL::text AS req_ref,
     o.order_ref,
     o.ship_name AS name,
@@ -36,14 +36,14 @@ const LEDGER = `
     row_number() OVER (PARTITION BY p.order_id ORDER BY p.created_at) > 1 AS duplicate,
     coalesce(
       (SELECT e.detail->>'via' FROM order_events e WHERE e.order_id = p.order_id AND e.type = 'paid'
-        AND (e.detail->>'paymentId' = p.razorpay_payment_id OR e.detail->>'paymentId' IS NULL)
+        AND (e.detail->>'paymentId' = p.gateway_payment_id OR e.detail->>'paymentId' IS NULL)
         ORDER BY e.id DESC LIMIT 1),
-      CASE WHEN p.razorpay_payment_id LIKE 'pay_TEST%' THEN 'test_card' ELSE 'razorpay' END
+      CASE WHEN p.gateway = 'test' OR p.gateway_payment_id LIKE 'pay_TEST%' THEN 'test_card' ELSE p.gateway END
     ) AS via,
     (SELECT e.detail->>'brand' FROM order_events e WHERE e.order_id = p.order_id AND e.type = 'paid'
-      AND e.detail->>'paymentId' = p.razorpay_payment_id ORDER BY e.id DESC LIMIT 1) AS brand,
+      AND e.detail->>'paymentId' = p.gateway_payment_id ORDER BY e.id DESC LIMIT 1) AS brand,
     (SELECT e.detail->>'last4' FROM order_events e WHERE e.order_id = p.order_id AND e.type = 'paid'
-      AND e.detail->>'paymentId' = p.razorpay_payment_id ORDER BY e.id DESC LIMIT 1) AS last4
+      AND e.detail->>'paymentId' = p.gateway_payment_id ORDER BY e.id DESC LIMIT 1) AS last4
   FROM payments p JOIN orders o ON o.id = p.order_id
   UNION ALL
   SELECT
@@ -77,7 +77,7 @@ const LEDGER = `
     'order_refund' AS kind,
     coalesce(
       nullif(o.refund_note, ''),
-      (SELECT p.razorpay_payment_id FROM payments p WHERE p.order_id = o.id ORDER BY p.created_at LIMIT 1),
+      (SELECT p.gateway_payment_id FROM payments p WHERE p.order_id = o.id ORDER BY p.created_at LIMIT 1),
       'Refund recorded'
     ) AS reference,
     NULL::text AS req_ref,
@@ -151,7 +151,8 @@ const toRefundDone = r => ({
   note:r.note || ''
 });
 
-function createPaymentAdminService({ db, razorpay }){
+// online: a payment gateway (Razorpay, Cashfree) is set up
+function createPaymentAdminService({ db, online = false }){
   async function list(query = {}){
     const raw = String(query.kind || query.method || 'all').toLowerCase();
     const kind = KINDS.includes(raw) ? raw : 'all';
@@ -220,7 +221,7 @@ function createPaymentAdminService({ db, razorpay }){
         upi:Number(summary.upi), card:Number(summary.card),
         refundedCount:Number(summary.refunded_count), refundedAmount, netAmount:receivedAmount - refundedAmount
       },
-      refundsDue:refundsDue.map(toRefundDue), refunds:refunded.map(toRefundDone), razorpay:!!razorpay
+      refundsDue:refundsDue.map(toRefundDue), refunds:refunded.map(toRefundDone), online
     };
   }
 

@@ -3,6 +3,10 @@
 //   POST /api/orders                  { items:[{ id, qty }], customer } -> 201 order number, totals, Razorpay and/or UPI details
 //                                     (401 when nobody is logged in)
 //   GET  /api/orders/:ref             -> { ref, status, total, utr, reason, paymentId }
+//   POST /api/orders/:ref/qr          -> { upi | image, framed, expiresAt }   the order's UPI QR code (computer checkout),
+//                                     from whichever payment gateway is working
+//   POST /api/orders/:ref/upi-links   { device } -> { links:{ gpay, phonepe, paytm, bhim, any } }   links that open a UPI
+//                                     app with the payment filled in (phone checkout)
 //   POST /api/orders/:ref/razorpay    { paymentId, signature } -> status (checks the payment with Razorpay)
 //   POST /api/orders/:ref/test-card   { number, cvv } -> status "paid"   (the default card only)
 // My Orders (logged in)
@@ -26,6 +30,16 @@ function ordersRoutes({ orders, returns, support }){
 
   r.get('/orders/:ref', async (req, res) => {
     res.json(await orders.status(req.params.ref));
+  });
+
+  r.post('/orders/:ref/qr', async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.qr(req.params.ref));
+  });
+
+  r.post('/orders/:ref/upi-links', async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.upiLinks(req.params.ref, req.body));
   });
 
   r.post('/orders/:ref/razorpay', async (req, res) => {

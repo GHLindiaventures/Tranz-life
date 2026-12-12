@@ -55,8 +55,8 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
   // ---------- finding orders ----------
   async function list(query){
     const filter = checkFilters(query);
-    // unpaid Razorpay orders from the last two days: ask Razorpay, in case a payment's webhook never arrived
-    if (filter.page === 1) for (const o of await repo.recentUnpaidRazorpayOrders(db, ADMIN_CHECK_DAYS, 25)) await payments.check(o, 60e3);
+    // unpaid orders a payment gateway knows about, from the last two days: ask the gateways, in case a webhook never arrived
+    if (filter.page === 1) for (const o of await repo.recentUnpaidOnlineOrders(db, ADMIN_CHECK_DAYS, 25)) await payments.check(o, 60e3);
     const { orders, total } = await repo.searchOrders(db, filter, { limit:PAGE_SIZE, offset:(filter.page - 1) * PAGE_SIZE });
     return {
       orders:orders.map(adminView), counts:await repo.countOrdersByView(db),

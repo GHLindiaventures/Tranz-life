@@ -40,6 +40,7 @@ function toReturnRequest(r, items = []){
     out.orderTotal = Number(r.order_total || 0);
     out.paymentMethod = r.pay_method || (r.order_utr ? 'upi' : null);
     out.paymentId = r.pay_id || null;
+    out.paymentGateway = r.pay_gateway || null;
     out.orderUtr = r.order_utr || null;
   }
   return out;
@@ -70,7 +71,8 @@ async function loadOrderReturns(db, orderIds){
 
 const ADMIN_SELECT = `
   SELECT rr.*, o.order_ref, o.ship_name, o.ship_phone, o.ship_email, o.total AS order_total, o.utr AS order_utr,
-    (SELECT p.razorpay_payment_id FROM payments p WHERE p.order_id = rr.order_id ORDER BY p.created_at LIMIT 1) AS pay_id,
+    (SELECT p.gateway_payment_id FROM payments p WHERE p.order_id = rr.order_id ORDER BY p.created_at LIMIT 1) AS pay_id,
+    (SELECT p.gateway FROM payments p WHERE p.order_id = rr.order_id ORDER BY p.created_at LIMIT 1) AS pay_gateway,
     (SELECT p.method FROM payments p WHERE p.order_id = rr.order_id ORDER BY p.created_at LIMIT 1) AS pay_method
   FROM return_requests rr
   JOIN orders o ON o.id = rr.order_id`;

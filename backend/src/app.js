@@ -1,6 +1,6 @@
 // Builds the API. Each request goes through, in order:
 //   1. security headers and CORS            (lib/http.js)
-//   2. the Razorpay webhook and the admin panel's photo upload (raw bodies: a signature, an image)
+//   2. the payment gateways' webhooks and the admin panel's photo upload (raw bodies: a signature, an image)
 //   3. JSON body parsing; POSTs must be JSON
 //   4. who is logged in -> req.customer     (modules/auth/auth.middleware.js)
 //   5. the routes of each module            (auth, customers, products, orders, admin)
@@ -29,6 +29,7 @@ import { createEmailVerification } from './modules/customers/email-verification.
 import { createOrderAdminService } from './modules/orders/orders.admin.service.js';
 import { ordersRoutes } from './modules/orders/orders.routes.js';
 import { createOrderService } from './modules/orders/orders.service.js';
+import { createGateways } from './modules/payments/gateways.js';
 import { paymentsWebhookRoutes } from './modules/payments/payments.routes.js';
 import { createPaymentService } from './modules/payments/payments.service.js';
 import { productImageRoutes } from './modules/products/products.admin.routes.js';
@@ -49,14 +50,17 @@ function jsonOnly(req, res, next) {
   next();
 }
 
-function createApp({ db, config, razorpay = null, codes = null, mailer = null, contactMailer = null, log = console }) {
+// razorpay, cashfree: the payment gateways' API clients (razorpay.client.js, cashfree.client.js), or null when not set up
+function createApp({ db, config, razorpay = null, cashfree = null, codes = null, mailer = null, contactMailer = null, log = console }) {
   // info@tranzlife.in sends the email-verification codes and the contact form emails; every other email uses mailer
   const infoMailer = contactMailer?.isReady ? contactMailer : mailer;
   // the business rules, each given only what it needs
   const customers = createCustomerService({ db });
   const auth = createAuthService({ db, codes, log });
   const emailVerification = createEmailVerification({ db, mailer: infoMailer, testMode: !!config.otpTestMode, log });
-  const payments = createPaymentService({ db, razorpay, mailer, log });
+  // the gateways that are set up, in the order the checkout tries them (PAYMENT_GATEWAYS)
+  const gateways = createGateways({ order: config.gateways || ['razorpay', 'cashfree'], clients: { razorpay, cashfree }, db, siteUrl: config.siteUrl || '', log });
+  const payments = createPaymentService({ db, gateways, mailer, log });
   const products = createProductService({ db, log });
   const stories = createStoryService({ db, log });
   const orders = createOrderService({ db, razorpay, payments, customers, products, merchant: config.merchant, mailer, log });
@@ -65,13 +69,13 @@ function createApp({ db, config, razorpay = null, codes = null, mailer = null, c
   const orderAdmin = createOrderAdminService({ db, payments, mailer, log });
   const customerAdmin = createCustomerAdminService({ db });
   const reports = createReportService({ db, products });
-  const paymentAdmin = createPaymentAdminService({ db, razorpay });
+  const paymentAdmin = createPaymentAdminService({ db, online: gateways.length > 0 });
   const enquiries = createEnquiryService({ db, mailer: infoMailer });
   const certificates = createCertificateService({ db });
   const returns = createReturnService({ db, mailer, log });
   const support = createSupportService({ db, mailer, log });
   const loginMode = codes?.name || null;
-  const workspace = createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, razorpay, loginMode, mailer });
+  const workspace = createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, payments, loginMode, mailer });
 
   const app = express();
   app.disable('x-powered-by');
@@ -80,7 +84,7 @@ function createApp({ db, config, razorpay = null, codes = null, mailer = null, c
 
   app.get('/api/health', (req, res) => res.json({
     ok: true, database: db.kind, login: loginMode, smtp: !!mailer?.isReady, admin: !!config.adminPassword,
-    payments: !!(config.merchant.upiId || razorpay), upiApps: !!razorpay, qr: !!config.merchant.upiId
+    payments: !!(config.merchant.upiId || gateways.length), upiApps: gateways.length > 0, qr: !!config.merchant.upiId
   }));
   app.use('/api', paymentsWebhookRoutes({ payments }));
   app.use('/api', productImageRoutes({ db, products }), storyImageRoutes({ db, stories }), certificateDocumentRoutes({ db, certificates }));

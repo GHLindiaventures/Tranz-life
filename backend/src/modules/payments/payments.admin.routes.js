@@ -1,5 +1,5 @@
 // The admin panel's Payments page (mounted by admin.routes.js behind the sign-in).
-//   GET /api/admin/payments?kind=all|upi|card|refunded&page= -> { payments, counts, page, pages, total, last30, refundsDue, refunds, razorpay }
+//   GET /api/admin/payments?kind=all|upi|card|refunded&page= -> { payments, counts, page, pages, total, last30, refundsDue, refunds, online }
 import { Router } from 'express';
 
 function paymentsAdminRoutes({ paymentAdmin }){

@@ -1,10 +1,10 @@
 // Orders, for customers: placing one, paying by UTR (TranzLife's own QR code), and My Orders. The admin panel's steps
-// are in orders.admin.service.js; Razorpay payments are in payments.service.js.
+// are in orders.admin.service.js; online payments (Razorpay, Cashfree: whichever is working) are in payments.service.js.
 // Prices come from the products table (the admin panel sets them), never from the browser, and the stock is checked
 // before an order is saved. Only a logged-in customer can place an order: every order belongs to an account, so it
 // shows in their My Orders and its delivery address is saved to their address book.
 //
-// Order status:   awaiting_payment -> paid                                     (Razorpay: confirmed by itself)
+// Order status:   awaiting_payment -> paid                                     (a payment gateway: confirmed by itself)
 //                 awaiting_payment -> verifying (UTR sent) -> paid             (own QR code: confirmed by the admin)
 //                                                          -> rejected         (the customer sees why and can send a new UTR)
 //                 any of these, before it ships -> cancelled                   (by the admin; a paid one is then refunded)
@@ -63,8 +63,11 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     await customers.rememberAddress(customerId, customer);
     log.info(`[orders] ${ref} placed: ₹${priced.total} for ${customer.name}`);
 
+    // how the checkout page can take the payment. It never names a gateway to the customer: razorpay is what its payment
+    // script needs for cards and, on a phone, UPI apps
     return {
       ref, items:priced.items, subtotal:priced.subtotal, shipping:priced.shipping, total:priced.total, currency:priced.currency,
+      ...payments.checkoutOptions({ razorpayOrderId }),
       ...(upiId ? { upi:{ id:upiId, name:merchant.name, uri:upiUri({ vpa:upiId, name:merchant.name, amount:priced.total, note:ref }) } } : {}),
       ...(razorpayOrderId ? { razorpay:{ keyId:razorpay.keyId, orderId:razorpayOrderId, amount:toPaise(priced.total), currency:'INR', name:merchant.name } } : {})
     };
@@ -78,17 +81,20 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     const order = await repo.getOrder(db, ref);
     if (!order || order.status !== 'awaiting_payment') return false;
     if (customerId && String(order.customerId) !== String(customerId)) return false;
-    // a payment may have arrived without its webhook: ask Razorpay once more before giving up on the order
+    // a payment may have arrived without its webhook: ask the gateways once more before giving up on the order
     await payments.check(order, 0);
-    return db.tx(async t => {
+    const ended = await db.tx(async t => {
       if (!await repo.markExpired(t, ref, reason)) return false;
       await repo.addEvent(t, ref, 'expired', { reason });
       return true;
     });
+    // its QR codes close and its orders at the gateways end now, so nobody pays a checkout that has ended
+    if (ended) await payments.endCheckout(order);
+    return ended;
   }
 
   // the customer pressed Back on the payment page or closed the checkout: that checkout ends now (its products are
-  // still in their bag). A payment that was already on its way still counts: expire() asks Razorpay first, and a late
+  // still in their bag). A payment that was already on its way still counts: expire() asks the gateways first, and a late
   // payment on an ended checkout is applied anyway (payments.service.js applyPayment).
   async function leaveCheckout(customerId, ref){
     await expire(String(ref || ''), 'Checkout closed by the customer', { customerId });
@@ -108,14 +114,16 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     return n;
   }
 
-  // a Razorpay order for the exact amount, so Razorpay can tell us when it is paid. Null when Razorpay is off or down
-  // (the order can still be paid by the own-UPI QR code, if there is one).
+  // a Razorpay order for the exact amount: Razorpay's script on the checkout page pays it (cards, and UPI apps on a
+  // phone), and Razorpay tells us when it is paid. Null when Razorpay is off or down: the order is then paid through the
+  // other gateway (UPI), or the own-UPI QR code if there is one.
   async function createRazorpayOrder(ref, total){
-    if (!razorpay) return null;
+    if (!razorpay || !payments.gateways.some(g => g.name === 'razorpay')) return null;
     try { return (await razorpay.createOrder({ amount:toPaise(total), receipt:ref, notes:{ ref } })).id; }
     catch(err){
       log.error(`[razorpay] could not create a Razorpay order for ${ref}: ${err.message}`);
-      if (!merchant.upiId) throw unavailable('Payments are not available right now. Please try again in a few minutes.');
+      // nothing else can take the payment
+      if (!merchant.upiId && !payments.gateways.some(g => g.name !== 'razorpay')) throw unavailable('Payments are not available right now. Please try again in a few minutes.');
       return null;
     }
   }
@@ -127,16 +135,27 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     return publicStatus(await find(ref));
   }
 
-  // own-QR payments: the customer sends the UTR, and the admin checks it against the bank statement
-  // Razorpay's checkout window says the customer paid
+  // the computer checkout's UPI QR code for this order, from whichever gateway is working -> { upi | image, framed, expiresAt }
+  async function qr(ref){
+    return payments.orderQr(await find(ref));
+  }
+
+  // a phone's UPI app links for this order -> { links:{ gpay, phonepe, paytm, bhim, any } }
+  async function upiLinks(ref, body = {}){
+    return payments.appLinks(await find(ref), String(body.device || ''));
+  }
+
+  // Razorpay's script on the checkout page says the customer paid
   async function confirmRazorpay(ref, body){
-    await payments.confirmFromCheckout(await find(ref), body);
+    await payments.confirmRazorpay(await find(ref), body);
     return publicStatus(await find(ref));
   }
 
   // ---------- My Orders ----------
-  // the default card (frontend/src/utils/payment.js) pays the order straight away, with or without Razorpay. No money moves.
+  // the default card (frontend/src/utils/payment.js) pays the order straight away, with or without a gateway. No money
+  // moves. Refused once any gateway has live keys: on the real shop it would give orders away for free.
   async function payTestCard(ref, body = {}){
+    if (payments.live) throw conflict('test_card_off', 'This card is for testing only. Please pay with UPI or another card.');
     const order = await find(ref);
     if (order.status === 'paid') throw conflict('paid', 'This order is already paid.');
     if (order.status === 'cancelled' && order.expiredAt) throw conflict('expired', 'This checkout has ended. Close it and check out again from your bag. No payment was taken.');
@@ -151,14 +170,14 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
       // no money moves with the default card, so when the stock has run out the payment is simply refused
       const taken = await takeStockForOrder(t, ref);
       if (!taken.ok) throw conflict('out_of_stock', `Sorry, not enough stock left: ${shortText(taken.short)}. No payment was taken. Please update your bag.`);
-      await repo.addPayment(t, ref, { id:paymentId, method:'card', amount:toPaise(order.total) }, 'checkout');
+      await repo.addPayment(t, ref, { id:paymentId, gateway:'test', method:'card', amount:toPaise(order.total) }, 'checkout');
       await repo.markPaid(t, ref);
       await repo.addEvent(t, ref, 'paid', { via:'test_card', paymentId, last4, ...(brand ? { brand } : {}) });
       return true;
     });
     log.info(`[orders] ${ref} paid: ₹${order.total}, default card ${paymentId} (no money moved)`);
-    // the same order-confirmed email and team alert as a real payment
-    if (paidNow) await payments.sendPaymentMail(ref, 'paid');
+    // the same order-confirmed email and team alert as a real payment; its QR codes can no longer be paid
+    if (paidNow){ await payments.endCheckout(order); await payments.sendPaymentMail(ref, 'paid'); }
     return publicStatus(await find(ref));
   }
 
@@ -229,7 +248,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   }
 
   return {
-    placeOrder, status, confirmRazorpay, payTestCard, leaveCheckout, expireUnpaid, myOrders, myOrder, cancelMyOrder,
+    placeOrder, status, qr, upiLinks, confirmRazorpay, payTestCard, leaveCheckout, expireUnpaid, myOrders, myOrder, cancelMyOrder,
     myNotifications, readNotifications, reviewMyOrderItem, reviewWholeOrder
   };
 }
