@@ -11,31 +11,45 @@ import { createAccountApi } from './account-api.js';
 
 const account = createAccountApi();
 const listeners = new Set();
-let user = null, mode = null, byEmail = false;
+let user = null;
+let mode = null;
+let byEmail = false;
 
-function setUser(next){
+function setUser(next) {
   user = next || null;
-  listeners.forEach(fn => fn(user));
+  listeners.forEach((fn) => fn(user));
   return user;
 }
 
-const ready = account.me()
-  .then(r => { mode = r.login ?? null; byEmail = !!r.emailLogin; return setUser(r.user); })
-  .catch(() => null); // backend unreachable: the page works as logged out
+const ready =
+  typeof window !== 'undefined'
+    ? account
+        .me()
+        .then((r) => {
+          mode = r.login ?? null;
+          byEmail = !!r.emailLogin;
+          return setUser(r.user);
+        })
+        .catch(() => null)
+    : Promise.resolve(null);
 
 const currentUser = () => user;
 const loginMode = () => mode;
 const emailLogin = () => byEmail;
-const loginLabel = u => u?.phone ? `+91 ${u.phone.slice(0, 5)} ${u.phone.slice(5)}` : u?.loginEmail || '';
+const loginLabel = (u) => (u?.phone ? `+91 ${u.phone.slice(0, 5)} ${u.phone.slice(5)}` : u?.loginEmail || '');
 
-function onUser(fn){
+function onUser(fn) {
   listeners.add(fn);
   fn(user);
   return () => listeners.delete(fn);
 }
 
-async function logout(){
-  try { await account.logout(); } finally { setUser(null); }
+async function logout() {
+  try {
+    await account.logout();
+  } finally {
+    setUser(null);
+  }
 }
 
 export { account, ready, currentUser, loginMode, emailLogin, loginLabel, onUser, setUser, logout };

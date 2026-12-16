@@ -387,11 +387,13 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 36px;
   }
+
   .sci-art {
     justify-self: center;
     max-width: 540px;
     width: 100%;
   }
+
   .sci-stage {
     height: 380px;
   }
@@ -401,55 +403,67 @@
   .sci-hand-note {
     display: none;
   }
-  /* phones: the notes stay around the herb, like desktop. A fixed 6:7 stage (the arrows are drawn for 360 x 420 in
-     features/science/herb-picker.js): the herb in the middle, notes top-left, top-right and along the bottom */
+
+  /* phones: the notes stay around the herb, like desktop. A fixed 6:7 stage: the herb in the middle, notes top-left,
+     top-right and along the bottom */
   .sci-stage {
     height: auto;
     max-height: none;
     aspect-ratio: 6 / 7;
     margin: 4px 0 8px;
   }
+
   .sci-herb-halo {
     width: 72%;
   }
+
   .sci-herb-photo {
     max-width: 66%;
     max-height: 50%;
   }
+
   .herb-callout-note .herb-fact-head svg {
     width: 13px;
     height: 13px;
   }
+
   .herb-callout-note .herb-fact-label {
     font-size: 15px;
   }
+
   .herb-callout-note .herb-fact-val {
     font-size: 20px;
   }
+
   .herb-callout-note.note-part {
     top: 2%;
     left: 2px;
     max-width: 48%;
   }
+
   .herb-callout-note.note-cmp {
     top: 2%;
     right: 2px;
     max-width: 48%;
   }
+
   .herb-callout-note.note-part .herb-fact-val,
   .herb-callout-note.note-cmp .herb-fact-val {
     white-space: normal;
   }
+
   .herb-callout-note.note-found {
     bottom: 1%;
     left: 2px;
     right: 2px;
   }
+
   .sci-specimen-header {
     flex-direction: column;
     align-items: flex-start;
     gap: 4px;
   }
+
   .sci-standards {
     flex-wrap: wrap;
     gap: 14px;

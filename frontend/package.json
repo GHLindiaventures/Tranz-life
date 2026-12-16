@@ -2,30 +2,20 @@
   "name": "tranzlife-frontend",
   "version": "1.0.0",
   "private": true,
-  "description": "TranzLife Biosciences frontend website and admin UI: 3D product scenes, pinned scroll story, molecule pipeline, customer accounts, and checkout.",
+  "description": "TranzLife Biosciences website and admin UI (Next.js, React components).",
   "type": "module",
   "scripts": {
-    "dev": "node ../deployments/scripts/dev.mjs",
-    "start": "node ../deployments/scripts/start.mjs",
-    "start:fast": "node ../deployments/scripts/start.mjs --skip-build",
-    "dev:web": "vite",
-    "build": "vite build",
-    "build:single": "vite build --mode single",
-    "preview": "vite preview",
-    "test": "vitest run",
-    "backend": "npm --prefix ../backend run dev",
-    "backend:install": "npm --prefix ../backend install",
-    "backend:test": "npm --prefix ../backend test"
+    "dev": "next dev --webpack -p 5173",
+    "build": "next build --webpack && node scripts/postbuild.mjs",
+    "start": "npx serve out -l 5173"
   },
   "dependencies": {
     "gsap": "3.12.5",
     "lenis": "1.1.13",
+    "next": "16.5.1",
     "qrcode-generator": "2.0.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "three": "0.128.0"
-  },
-  "devDependencies": {
-    "vite": "5.4.21",
-    "vite-plugin-singlefile": "2.3.0",
-    "vitest": "2.1.9"
   }
 }

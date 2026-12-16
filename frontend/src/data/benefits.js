@@ -1,6 +1,6 @@
 // "What goes in" for the benefits table: each product's ingredients and pack facts, from the client's product sheet
 // (Tranzlife Biosciences Products.pdf, Nov 2026). Same order as PRODUCTS. Facts only: the key benefits are shown above
-// the table, from each product's write-up (products-page/data/product-details.js). The table compares with a typical
+// the table, from each product's write-up (data/product-details.js). The table compares with a typical
 // brand, where a dash means "not always stated".
 const BENEFITS = {
   gummies:['Tulsi and Vasaka', 'Sukku (dry ginger) and Thippili (long pepper)', 'Licorice root and Karumanjal (black turmeric)', 'Jeera, black pepper and small onion extract', 'Vitamin C, Vitamin D3 and Zinc', 'Natural berry flavour', '60 gummies per pack'],

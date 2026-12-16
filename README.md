@@ -6,7 +6,7 @@ Marketing and shop site for TranzLife Biosciences ("Innovating Life Beyond Limit
 
 | Folder | What it is |
 |---|---|
-| [`frontend/`](frontend/) | The website and the admin panel: Vite and plain JavaScript (ES modules) |
+| [`frontend/`](frontend/) | The website and the admin panel: Next.js and React (static export) |
 | [`backend/`](backend/README.md) | The API: Express + PostgreSQL for login, accounts, orders, payments and enquiries |
 | [`api/`](api/) | The Vercel Function that runs the backend on Vercel |
 | [`deployments/`](deployments/README.md) | Scripts that run the website and the backend together, and deploy to Vercel |
@@ -43,8 +43,14 @@ npm run dev              # the website on http://localhost:5173 AND the backend 
 ```
 
 `npm run dev` starts both in one terminal (lines labelled `[web]` and `[api]`; Ctrl+C stops both). The website talks
-to the backend through `/api`, so login, checkout, My Orders and the **admin panel** (http://localhost:8787/api/admin,
-or http://localhost:5173/api/admin) all use the real database. Settings are in `backend/.env` (see backend/README.md).
+to the backend through `/api`, so login, checkout, My Orders and the **admin panel** (http://localhost:5173/admin)
+all use the real database. Settings are in `backend/.env` (see backend/README.md).
+The development server is optimized for editing, not remote loading, so a tunnel can feel much slower than localhost.
+For a faster production-like preview, run `npm start` (it builds the site and serves it with the API on port 8787),
+then run `ngrok http 8787` in a second terminal. For hot-reload development only, use `npm run dev` with
+`ngrok http 5173`; port 5173 is the Next.js dev server and port 8787 is the API. Ngrok's `ngrok-free.app`,
+`ngrok-free.dev` and legacy `ngrok.io` domains are allowed by the Next.js development server. Only expose a test environment and
+test payment credentials through a public tunnel.
 
 | Command | Starts |
 |---|---|
@@ -56,16 +62,15 @@ or http://localhost:5173/api/admin) all use the real database. Settings are in `
 ## Build
 
 ```bash
-npm run build        # static site in frontend/dist/  (upload this folder to any static host)
-npm run preview      # serve frontend/dist/ locally to check the build
-npm run build:single # one self-contained file: frontend/dist-single/index.html (works from disk, easy to email)
+npm run build        # static site in frontend/out/  (upload this folder to any static host)
+npm run preview      # serve frontend/out/ locally to check the build
 ```
 
-`frontend/dist/` uses ES modules, so open it through a web server (`npm run preview` or your host), not by double-clicking. Use `build:single` when you need a file that opens straight from disk.
+Open `frontend/out/` through a web server (`npm run preview` or your host), not by double-clicking.
 
 ## Deploy
 
-The live site runs on Vercel: the website from `frontend/dist`, and `/api` as a Vercel Function (`api/index.js`) on a PostgreSQL database. Pushing to GitHub does **not** deploy (automatic deploys are switched off in `vercel.json`), so deploy by hand from the repository root:
+The live site runs on Vercel: the website from `frontend/out`, and `/api` as a Vercel Function (`api/index.js`) on a PostgreSQL database. Pushing to GitHub does **not** deploy (automatic deploys are switched off in `vercel.json`), so deploy by hand from the repository root:
 
 ```bash
 npm run deploy          # production: https://tranz-life.vercel.app
@@ -81,21 +86,21 @@ Details: [deployments/README.md](deployments/README.md) and [backend/README.md �
 
 ## Test
 
-`npm test` (website) and `npm run backend:test` (backend) run [Vitest](https://vitest.dev). There are no test files in the repository at the moment, so both report that none were found. Put new tests next to the code they cover, as `*.test.js`.
+`npm run backend:test` (backend) runs [Vitest](https://vitest.dev). There are no test files in the repository at the moment, so it reports that none were found. Put new tests next to the code they cover, as `*.test.js`.
 
 ## Configuration
 
 The website and the backend each have their own settings file. Everything is optional.
 
-**Website:** copy `frontend/.env.example` to `frontend/.env`.
+**Website:** copy `frontend/.env.example` to `frontend/.env.local`.
 
 | Variable | What it does when set |
 |---|---|
-| `VITE_PAYMENT_API` | The backend's address (e.g. `/api`). Empty means login and checkout run in test mode in the browser. `npm run dev` uses `/api` unless this is set |
-| `VITE_CONTACT_ENDPOINT` | Contact form messages are posted to this URL (as JSON) instead of the shop's API (`/api/enquiries`) |
+| `NEXT_PUBLIC_PAYMENT_API` | The backend's address. Defaults to `/api`; set a full URL when the backend runs on its own domain |
+| `NEXT_PUBLIC_CONTACT_ENDPOINT` | Contact form messages are posted to this URL (as JSON) instead of the shop's API (`/api/enquiries`) |
 | `PAYMENT_PORT` | The backend port that the website's dev server forwards `/api` to. `npm run dev` takes it from the backend's `PORT` (default 8787) |
 
-Anything starting with `VITE_` ends up in the public site, so never put a secret there.
+Anything starting with `NEXT_PUBLIC_` ends up in the public site, so never put a secret there.
 
 **Backend:** copy `backend/.env.example` to `backend/.env`. It holds the database address, the Twilio, Razorpay and UPI settings and the admin password, which never reach the browser. Each one is explained in [backend/README.md](backend/README.md#settings).
 
@@ -173,7 +178,7 @@ A UTR typed by a customer is **not proof of payment**. Confirm only after you se
 
 1. In `backend/.env`, a long `ADMIN_PASSWORD`.
 2. Host the backend with a PostgreSQL database and route `/api` on the site's domain to it ([backend/README.md → Going live](backend/README.md#going-live)). The start-up log says what is on, and whether Razorpay is in test or live mode.
-3. Build the site with `VITE_PAYMENT_API=/api` (or the backend's full URL plus `ALLOWED_ORIGIN` in `backend/.env`), then deploy it.
+3. Build the site with `NEXT_PUBLIC_PAYMENT_API=/api` (or the backend's full URL plus `ALLOWED_ORIGIN` in `backend/.env`), then deploy it.
 4. With test keys, pay a test order with a Razorpay test card (for example 4100 2800 0000 1007) and check it reaches **Paid** on the admin page by itself. Test-mode QR codes and UPI links can't be paid with a real UPI app, so test those once live: a real small order by QR code on a computer and by a UPI app on a phone, each reaching **Paid** by itself (refund them from the Razorpay dashboard).
 
 ### Notes
@@ -196,26 +201,20 @@ Codes are sent by **Twilio Verify** (emails through SendGrid). Until the backend
 ## Project structure
 
 ```
-frontend/                the website
-├── index.html           home page
-├── account.html         the customer's account page (src/account-page.js)
-├── policies.html        Terms, Privacy, Shipping, Refunds, Health Disclaimer, Grievance (src/policies.js)
-├── stories.html         wellness articles and guides (src/stories.js)
-├── sitemap.html         every page and section (src/sitemap.js)
-├── admin.html           the admin panel (src/admin/)
+frontend/                the website (Next.js, React)
 ├── src/
-│   ├── main.js          entry point: loads styles, boots features in order
-│   ├── app/             app-wide plumbing: state, loader, brand, sections, smooth scroll, scroll animations, intro
-│   ├── admin/           admin panel pages: dashboard, orders, payments, returns, customers, products, inventory, enquiries, reviews, stories, team and more
-│   ├── assets/          images and logo parts (imported by CSS/HTML, hashed at build)
-│   ├── components/      small shared UI (toast, design lightbox)
-│   ├── data/            content: products, delivery fees and states, product story cards, herbs, needs, lab, sections, pipeline stages
-│   ├── features/        one folder per page feature (hero, product-story, products, pipeline, science, lab, finder, cart, checkout, account, contact, navigation and more)
-│   ├── lib/             GSAP setup, canvas artwork, 3D reflection environments (molecule scenes)
-│   ├── styles/          base/, components/, sections/, account/, responsive.css, imported by main.css in cascade order
+│   ├── app/             pages (Next.js App Router): (home)/ home page, (pages)/ stories, policies, sitemap, (account)/account, (admin)/admin
+│   ├── components/      React components by area: home/, cart/, checkout/, account/, admin/, stories/, policies/, sitemap/, layout/ (header, footer, fonts), ui/ (toast, badges, lightbox)
+│   ├── site/            browser-only homepage animation modules, started by components/home/HomeBoot.jsx: home-runtime.js, intro, loader, smooth scroll, scroll animations, state
+│   ├── features/        one folder per page feature (hero, product-story, products, pipeline, science, lab, finder, cart, account, admin data and more)
+│   ├── data/            content: products, product details, delivery fees and states, policies, product story cards, herbs, needs, lab, sections, pipeline stages
+│   ├── assets/          images, videos and logo parts (imported by code/CSS, hashed at build)
+│   ├── lib/             GSAP setup
+│   ├── styles/          main.css (home and pages), account-page.css, admin-page.css; base/, components/, sections/, account/ parts
 │   └── utils/           dom, html, math/easing, formatting, media preferences, order pricing, card/UPI checks, account checks
 ├── public/              files copied as-is (favicons, robots.txt, sitemap.xml)
-└── scripts/             Python tools that regenerate the logo cut-out, the botanical background and the product images
+├── scripts/             postbuild.mjs (tidies the static export in out/)
+└── next.config.mjs      static export to out/ on build; /api forwarded to the backend in dev
 backend/                 the API: Express + PostgreSQL. Login, accounts, orders, payments (Razorpay, Cashfree), enquiries, admin (backend/README.md)
 ├── src/modules/         one folder per area: auth, customers, orders, payments, returns, products, enquiries, stories, support, admin and more
 └── src/db/migrations/   the database schema, applied in order
@@ -239,7 +238,7 @@ These paths are inside `frontend/`.
 - Science herbs: `src/data/herbs.js`
 - R&D board: `src/data/lab.js`
 - Pipeline stages: `src/data/pipeline.js`
-- Menu sections: `src/data/sections.js` (each `id` must match a section `id` in `index.html`)
+- Menu sections: `src/data/sections.js` (each `id` must match a section `id` in `src/components/home/`)
 
 ## Notes
 

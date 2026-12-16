@@ -1,7 +1,7 @@
 /* Breakpoints: 1180px (tablets in landscape: the menu button moves into the top bar), 1100px (nav pills hide),
    980px or a portrait tablet up to 1366px (the stacked tablet/phone layout), 620px (single column). Keep last. */
 /* ---------- responsive ---------- */
-/* the side dock is off here (features/navigation/navigation.js), so the pinned scenes use the room it kept free */
+/* the side dock is off here, so the pinned scenes use the room it kept free */
 @media (max-width:1180px){
   .sc-l{left:4vw}
 }

@@ -10,7 +10,7 @@
 .acct.in .acct-btn{background:var(--forest);color:#f4f8ef}
 .acct.in .acct-btn svg{display:none}
 .acct.in .acct-initial{display:block}
-.acct-menu{position:absolute;top:calc(100% + 12px);right:0;z-index:60;width:248px;padding:8px;border-radius:20px;background:#fff;color:var(--ink);box-shadow:0 24px 50px -20px rgba(31,70,35,.45),0 0 0 1px rgba(31,70,35,.06);text-align:left}
+.acct-menu{position:absolute;top:calc(100% + 12px);right:0;z-index:60;width:248px;padding:8px;border-radius:20px;background:#fff;--ground:#e9efe3;--line:rgba(31,70,35,.14);--ink:#1f4423;--muted:#4c6648;--faint:#7c9077;--sage:#6f9e4c;color:var(--ink);box-shadow:0 24px 50px -20px rgba(31,70,35,.45),0 0 0 1px rgba(31,70,35,.06);text-align:left}
 .acct-menu[hidden]{display:none}
 .acct-hi{display:grid;gap:1px;padding:10px 12px 12px;margin-bottom:6px;border-bottom:1px solid var(--line)}
 .acct-hi span{font-size:12.5px;color:var(--faint)}

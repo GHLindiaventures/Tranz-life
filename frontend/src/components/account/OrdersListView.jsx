@@ -1,0 +1,333 @@
+'use client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { account } from '../../features/account/account-state.js';
+import { filterOrders, ORDER_FILTERS, periodOptions } from '../../features/account/order-filters.js';
+import { dayDateTime } from '../../features/account/order-status.js';
+import { buyAgain } from '../../features/cart/reorder.js';
+import { inr } from '../../utils/format.js';
+import { OrderChip, ProductThumb, SEARCH_ICON } from './AccountIcons.jsx';
+import { useCardReview } from './ReviewDialogs.jsx';
+
+const RET_BADGE = {
+  requested: 'Return / replace requested',
+  approved: 'Return / replace approved',
+  shipped: 'Replacement shipped',
+  completed: 'Return / replace completed',
+  rejected: 'Return / replace closed',
+  cancelled: 'Return / replace cancelled'
+};
+
+function ReturnBadgeTag({ o }) {
+  const list = o.returns || [];
+  if (!list.length) return null;
+  const active = list.filter((r) => r.status !== 'cancelled');
+  const shown = active.length ? active : list;
+  if (shown.length > 1) {
+    const refunded = shown.filter((r) => r.type === 'return' && Boolean(r.refundedAt)).length;
+    const approved = shown.filter((r) => !r.refundedAt && r.status === 'approved').length;
+    const requested = shown.filter((r) => !r.refundedAt && r.status === 'requested').length;
+    const parts = [];
+    if (refunded) parts.push(`${refunded} refunded`);
+    if (approved) parts.push(`${approved} approved`);
+    if (requested) parts.push(`${requested} requested`);
+    const summary = parts.length ? parts.join(' · ') : `${shown.length} requests`;
+    const allDone = refunded === shown.length || shown.every((r) => r.status === 'completed');
+    return (
+      <a className={`ac-review-tag${allDone || approved ? ' done' : ''}`} href={`#orders/${o.ref}`}>
+        ↩ {shown.length} returns · {summary}
+      </a>
+    );
+  }
+  const latest = shown[0];
+  const text =
+    latest.type === 'replacement'
+      ? {
+          requested: 'Replacement requested',
+          approved: 'Replacement approved',
+          shipped: 'Replacement shipped',
+          completed: 'Replacement delivered',
+          rejected: 'Replacement not approved',
+          cancelled: 'Replacement cancelled'
+        }[latest.status] || RET_BADGE[latest.status]
+      : {
+          requested: 'Return requested',
+          approved: 'Return approved',
+          completed: latest.refundedAt ? 'Refund credited' : 'Refund initiated',
+          rejected: 'Return not approved',
+          cancelled: 'Return cancelled'
+        }[latest.status] || RET_BADGE[latest.status];
+  const isDone = latest.status === 'completed' || latest.status === 'approved' || latest.status === 'shipped';
+  return (
+    <a className={`ac-review-tag${isDone ? ' done' : ''}`} href={`#orders/${o.ref}`}>
+      ↩ {text}
+    </a>
+  );
+}
+
+function SupportBadgeTag({ o }) {
+  const latest = (o.supportTickets || [])[0];
+  if (!latest) return null;
+  const text =
+    latest.status === 'resolved'
+      ? 'Help resolved'
+      : latest.status === 'replied'
+        ? 'Support replied'
+        : 'Support open';
+  return (
+    <a className={`ac-review-tag${latest.status !== 'open' ? ' done' : ''}`} href={`#orders/${o.ref}`}>
+      ✉ {text}
+    </a>
+  );
+}
+
+function OrderListCard({ o, onOrderUpdated }) {
+  const [reordering, setReordering] = useState(false);
+  const shown = o.items.slice(0, 2);
+  const more = o.items.length - shown.length;
+  const review = useCardReview(o, onOrderUpdated);
+  const retTag = <ReturnBadgeTag o={o} />;
+  const supTag = <SupportBadgeTag o={o} />;
+  const hasBadges = Boolean(review.badge || (o.returns || []).length || (o.supportTickets || []).length);
+
+  const handleBuyAgain = async () => {
+    if (reordering) return;
+    setReordering(true);
+    try {
+      await buyAgain(o.items);
+    } finally {
+      setReordering(false);
+    }
+  };
+
+  return (
+    <article className="ac-card ac-order">
+      <a className="ac-order-top" href={`#orders/${o.ref}`}>
+        <div className="ac-order-id-wrap">
+          <span className="ac-order-k">Order ID</span>
+          <b className="ac-order-id">{o.ref}</b>
+          <span className="ac-order-sep" aria-hidden="true">
+            ·
+          </span>
+          <small className="ac-order-time">Placed {dayDateTime(o.createdAt)}</small>
+        </div>
+        <OrderChip order={o} />
+      </a>
+
+      <div className="ac-order-body">
+        <div className="ac-order-left">
+          <a className="ac-order-items" href={`#orders/${o.ref}`}>
+            {shown.map((i) => (
+              <div className="ac-item" key={i.id}>
+                <ProductThumb id={i.id} />
+                <p>
+                  <b>{i.name}</b>
+                  <small>
+                    Qty {i.qty} · {inr(i.total)}
+                  </small>
+                </p>
+              </div>
+            ))}
+            {more > 0 && (
+              <p className="ac-more">
+                + {more} more item{more > 1 ? 's' : ''}
+              </p>
+            )}
+          </a>
+          {hasBadges && (
+            <div className="ac-order-badges">
+              {review.badge}
+              {retTag}
+              {supTag}
+            </div>
+          )}
+        </div>
+
+        <div className="ac-order-total">
+          <div className="ac-order-amt">
+            <span>Total</span>
+            <b>{inr(o.total)}</b>
+          </div>
+          <div className="ac-order-btns">
+            <a className="ac-btn ghost sm" href={`#orders/${o.ref}`}>
+              Details
+            </a>
+            <button className="ac-btn sm" type="button" disabled={reordering} onClick={handleBuyAgain}>
+              {reordering ? 'Opening…' : 'Buy again'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {review.drawer}
+    </article>
+  );
+}
+
+// Searchable, filterable order history list.
+export default function OrdersListView({ reloadKey }) {
+  const [orders, setOrders] = useState(null);
+  const [error, setError] = useState('');
+  const [filters, setFilters] = useState({ q: '', status: 'all', period: 'all' });
+
+  const searchRef = useRef(null);
+
+  const load = useCallback(async () => {
+    setError('');
+    setOrders(null);
+    try {
+      const list = await account.orders();
+      setOrders(list);
+    } catch (err) {
+      setError(err.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load, reloadKey]);
+
+  const resetFilters = () => setFilters({ q: '', status: 'all', period: 'all' });
+
+  if (error) {
+    return (
+      <>
+        <h1 className="ac-h">My Orders</h1>
+        <div className="ac-card ac-empty">
+          <p>{error}</p>
+          <button className="ac-btn ghost" type="button" onClick={load}>
+            Try again
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  if (!orders) {
+    return (
+      <>
+        <h1 className="ac-h">My Orders</h1>
+        <p className="ac-loading">Loading your orders…</p>
+      </>
+    );
+  }
+
+  if (!orders.length) {
+    return (
+      <>
+        <h1 className="ac-h">My Orders</h1>
+        <div className="ac-card ac-empty">
+          <h2>No orders yet</h2>
+          <p>When you order while logged in, it shows up here with its delivery steps.</p>
+          <a className="ac-btn" href="index.html#shop">
+            Shop now
+          </a>
+        </div>
+      </>
+    );
+  }
+
+  const periods = periodOptions(orders);
+  const safePeriod = periods.some((p) => p.key === filters.period) ? filters.period : 'all';
+  const safeStatus = ORDER_FILTERS.some((f) => f.key === filters.status) ? filters.status : 'all';
+  const { filtered, counts, total } = filterOrders(orders, {
+    q: filters.q,
+    status: safeStatus,
+    period: safePeriod
+  });
+  const isFiltered = Boolean(filters.q.trim() || safeStatus !== 'all' || safePeriod !== 'all');
+
+  const updateOrderInList = (updated) => {
+    if (!updated) return;
+    setOrders((prev) => prev.map((x) => (x.ref === updated.ref ? updated : x)));
+  };
+
+  return (
+    <>
+      <h1 className="ac-h">My Orders</h1>
+
+      <div className="ac-toolbar">
+        <div className="ac-search-row">
+          <div className="ac-search">
+            {SEARCH_ICON}
+            <input
+              ref={searchRef}
+              type="text"
+              inputMode="search"
+              autoComplete="off"
+              placeholder="Search by order ID, product name or city…"
+              aria-label="Search orders"
+              value={filters.q}
+              onChange={(e) => setFilters((prev) => ({ ...prev, q: e.target.value }))}
+            />
+            <button
+              className="ac-search-clear"
+              type="button"
+              aria-label="Clear search"
+              hidden={!filters.q}
+              onClick={() => {
+                setFilters((prev) => ({ ...prev, q: '' }));
+                searchRef.current?.focus();
+              }}
+            >
+              ×
+            </button>
+          </div>
+
+          <select
+            className="ac-period"
+            aria-label="Order time"
+            value={safePeriod}
+            onChange={(e) => setFilters((prev) => ({ ...prev, period: e.target.value }))}
+          >
+            {periods.map((p) => (
+              <option key={p.key} value={p.key}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="ac-tabs" role="group" aria-label="Order status">
+          {ORDER_FILTERS.map((f) => {
+            const count = counts[f.key] || 0;
+            const active = safeStatus === f.key;
+            return (
+              <button
+                key={f.key}
+                className={`ac-tab${!count ? ' empty' : ''}`}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFilters((prev) => ({ ...prev, status: f.key }))}
+              >
+                {f.label} <span>({count})</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="ac-filter-meta" hidden={!isFiltered}>
+        <span>
+          Showing {filtered.length} of {total} order{total === 1 ? '' : 's'}
+        </span>
+        <button className="ac-link" type="button" onClick={resetFilters}>
+          Reset filters
+        </button>
+      </div>
+
+      <div className="ac-list">
+        {filtered.length ? (
+          filtered.map((o) => <OrderListCard key={o.ref} o={o} onOrderUpdated={updateOrderInList} />)
+        ) : (
+          <div className="ac-card ac-empty">
+            <h2>No matching orders</h2>
+            <p>Try clearing your search or choosing another status or time filter.</p>
+            <button className="ac-btn ghost sm" type="button" onClick={resetFilters}>
+              Show all orders
+            </button>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

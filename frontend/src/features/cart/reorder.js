@@ -1,5 +1,5 @@
 // Reorders an existing order's active, in-stock items via a temporary checkout without modifying the saved bag.
-import { toast } from '../../components/toast.js';
+import { toast } from '../../components/ui/toast.js';
 import { canBuy, findProduct, isSoldOut, loadCatalogue } from '../products/catalogue.js';
 import { beginCheckout } from './cart.js';
 import { planReorder } from './reorder-plan.js';

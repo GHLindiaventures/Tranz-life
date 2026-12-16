@@ -54,7 +54,7 @@ async function start() {
 // one line per part, saying what is on and what to set to turn the rest on
 function printSummary({ config, db, razorpay, cashfree, codes, mailer, contactMailer = null }) {
   const say = line => console.log(`  ${line}`);
-  const hasWeb = existsSync(fileURLToPath(new URL('../../frontend/dist/index.html', import.meta.url)));
+  const hasWeb = config.staticDir !== '' && existsSync(fileURLToPath(new URL('../../frontend/out/index.html', import.meta.url)));
   if (hasWeb) {
     console.log(`TranzLife Website & API running on http://localhost:${config.port}/`);
     say(`Website: http://localhost:${config.port}/`);
@@ -73,12 +73,19 @@ function printSummary({ config, db, razorpay, cashfree, codes, mailer, contactMa
   if (mailer?.isReady) say(`Email (SMTP): ${mailer.from} via ${mailer.host}:${mailer.port}${mailer.notifyTo ? ` (team alerts -> ${mailer.notifyTo})` : ''}`);
   else say('Email: off. Set SMTP_HOST, SMTP_USER, SMTP_PASS (and SMTP_FROM) in backend/.env for order and shipping emails.');
   if (contactMailer?.isReady) say(`Contact form & email codes: ${contactMailer.from} via ${contactMailer.host}:${contactMailer.port}`);
+  if (config.gemini?.mock) say(`Chat assistant: mock mode (${config.gemini.model})`);
+  else if (config.gemini?.keys?.length) say(`Chat assistant: Gemini (${config.gemini.model}, ${config.gemini.keys.length} key${config.gemini.keys.length === 1 ? '' : 's'})`);
+  else say('Chat assistant: off. Set GEMINI_API_KEY (or GEMINI_API_KEYS) in backend/.env.');
   const live = razorpay?.mode === 'live' || cashfree?.mode === 'live';
   if (live) say('Default card: off (live payment keys).');
   else say('Default card: 4111 1111 1111 1111, any future expiry, CVV 123 always pays (no money moves). Turned off by itself with live payment keys.');
   if (config.merchant.upiId) say(`Fallback QR code pays ${config.merchant.upiId}, but those payments do not confirm by themselves. Connect a payment gateway before going live.`);
   if (!config.merchant.upiId && !razorpay && !cashfree) say('NOT TAKING ORDERS: set the Razorpay or Cashfree keys and/or MERCHANT_UPI_ID.');
-  const adminUrl = hasWeb ? `http://localhost:${config.port}/admin (origin: http://localhost:${config.port}/api/admin)` : `http://localhost:${config.port}/api/admin`;
+  const adminUrl = hasWeb
+    ? `http://localhost:${config.port}/admin (origin: http://localhost:${config.port}/api/admin)`
+    : config.webUrl
+      ? `${config.webUrl}/admin`
+      : `http://localhost:${config.port}/api/admin`;
   if (!config.adminPassword) say(`Admin panel: ${adminUrl} (staff sign in with their own accounts; to create the first owner, set ADMIN_PASSWORD)`);
   else say(`Admin panel: ${adminUrl}, first owner: ${config.adminEmail === 'owner' ? 'the password alone' : config.adminEmail}${config.adminPassword.length < 12 ? ' (warning: use a password of at least 12 characters)' : ''}`);
 }

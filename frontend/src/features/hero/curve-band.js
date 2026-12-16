@@ -6,6 +6,7 @@
 // arc whenever the layout changes, and the jar (features/hero/hero-jar.js) is told where the ribbon is so it can
 // stand just above it. The words slide along the curve only as you scroll (backwards when you scroll back up) and
 // stand still when you stop.
+import { onPageLoad } from '../../utils/on-load.js';
 import { gsap } from '../../lib/gsap.js';
 import { $ } from '../../utils/dom.js';
 import { reduce } from '../../utils/media.js';
@@ -54,7 +55,9 @@ function buildCurveBand(){
 
   function layout(){
     const W = stage.clientWidth, heroH = stage.offsetHeight;
-    const svgW = Math.max(W, 900), s = svgW / 1440, offX = (W - svgW) / 2, half = RIB / 2 * s;
+    // phones (680px and below): the ribbon fits the screen width, so a whole phrase like "LIVE HEALTHIER" shows at once
+    // (must match the phone rule for .curve-band svg in hero.css)
+    const svgW = W <= 680 ? W : Math.max(W, 900), s = svgW / 1440, offX = (W - svgW) / 2, half = RIB / 2 * s;
     let cx = W * .5, cy = heroH, r = W * .4;
     if (arc){
       const sr = stage.getBoundingClientRect(), ar = arc.getBoundingClientRect();
@@ -95,7 +98,7 @@ function buildCurveBand(){
 
   layout();
   addEventListener('resize', layout);
-  addEventListener('load', layout);
+  onPageLoad(layout);
   if (document.fonts) document.fonts.ready.then(layout);
   if ('ResizeObserver' in window){ let t; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(layout, 60); }).observe(stage); }
   if (!reduce) gsap.ticker.add(update);   // Lenis moves the scroll smoothly; only touch the SVG when it changed

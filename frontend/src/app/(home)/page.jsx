@@ -1,0 +1,41 @@
+import '../../styles/main.css';
+import BagDrawerShell from '../../components/ui/BagDrawerShell.jsx';
+import ChatMount from '../../components/chat/ChatMount.jsx';
+import CertificationProvider from '../../components/ui/CertificationProvider.jsx';
+import SiteFooter from '../../components/layout/SiteFooter.jsx';
+import ContactSection from '../../components/home/ContactSection.jsx';
+import HeroSection from '../../components/home/HeroSection.jsx';
+import HomeBoot from '../../components/home/HomeBoot.jsx';
+import HomeHeader from '../../components/home/HomeHeader.jsx';
+import HomeLoader from '../../components/home/HomeLoader.jsx';
+import InsiderSection from '../../components/home/InsiderSection.jsx';
+import ProductsSection from '../../components/home/ProductsSection.jsx';
+import ScienceSection from '../../components/home/ScienceSection.jsx';
+import ShopSection from '../../components/home/ShopSection.jsx';
+
+export const metadata = {
+  title: 'TranzLife Biosciences',
+  description:
+    'TranzLife Biosciences: nature meets science. Lung Booster gummies, a calming inhaler, soothing roll-ons, a liver tonic and an energy booster.'
+};
+
+export default function HomePage() {
+  return (
+    <CertificationProvider>
+      <HomeLoader />
+      <HomeHeader />
+      <main>
+        <HeroSection />
+        <InsiderSection />
+        <ProductsSection />
+        <ScienceSection />
+        <ShopSection />
+        <ContactSection />
+      </main>
+      <SiteFooter isHome showBadges copyright="© 2026 TranzLife Biosciences" />
+      <BagDrawerShell />
+      <ChatMount />
+      <HomeBoot />
+    </CertificationProvider>
+  );
+}

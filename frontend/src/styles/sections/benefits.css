@@ -1,4 +1,4 @@
-/* ---------- benefits: one product at a time, no card; clicking it zooms in the next (features/benefits/benefit-slides.js) ---------- */
+/* ---------- benefits: one product at a time, no card; clicking it zooms in the next (BenefitsSection.jsx) ---------- */
 .ben-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
 .ben-head .h2{font-size:clamp(2.4rem,4.6vw,4.2rem)}
 .ben-ctrl{display:flex;align-items:center;gap:10px;flex:none}

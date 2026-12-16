@@ -1,7 +1,7 @@
 // Centered continuous process video with synced top overlay, custom video controls, and fullscreen modal.
 import { NSTAGE, RX } from '../../data/pipeline.js';
 import { $ } from '../../utils/dom.js';
-import processVideoUrl from '../../assets/process vedios/process vedio.mp4';
+import processVideoUrl from '../../assets/process/process-video.mp4';
 
 const STEP_CUES = [
   { start: 0.0  }, // 01 Ethical sourcing
@@ -40,7 +40,7 @@ function initReactor(getProgress) {
 
       <div class="process-stage-wrap">
         <div class="process-mini-card" id="processMiniCard">
-          <video class="process-mini-video" id="processMiniVideo" src="${processVideoUrl}" muted playsinline loop preload="auto"></video>
+          <video class="process-mini-video" id="processMiniVideo" muted playsinline loop preload="none"></video>
           <div class="process-mini-scrim"></div>
           <div class="process-mini-top">
             <div class="process-live-step">
@@ -73,7 +73,7 @@ function initReactor(getProgress) {
     modal.className = 'process-modal';
     modal.setAttribute('aria-hidden', 'true');
     modal.innerHTML = `
-      <video class="process-modal-video" id="processModalVideo" src="${processVideoUrl}" muted playsinline loop preload="auto"></video>
+      <video class="process-modal-video" id="processModalVideo" muted playsinline loop preload="none"></video>
       <div class="process-modal-scrim"></div>
       <button class="process-modal-close" id="processModalClose" type="button" aria-label="Close full screen video">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -219,10 +219,27 @@ function initReactor(getProgress) {
   document.addEventListener('fullscreenchange', onFsChange);
   document.addEventListener('webkitfullscreenchange', onFsChange);
 
+  let miniVideoLoaded = false;
+  let modalVideoLoaded = false;
+
+  function ensureVideoSource(video, loadedFlag) {
+    if (loadedFlag) return true;
+    video.src = processVideoUrl;
+    video.preload = 'auto';
+    video.load();
+    return true;
+  }
+
+  function ensureMiniLoaded() {
+    if (!miniVideoLoaded) miniVideoLoaded = ensureVideoSource(miniVideo, miniVideoLoaded);
+  }
+
   function openModal(e) {
     if (e) e.stopPropagation();
     if (isOpen) return;
     isOpen = true;
+    ensureMiniLoaded();
+    if (!modalVideoLoaded) modalVideoLoaded = ensureVideoSource(modalVideo, modalVideoLoaded);
     modalVideo.currentTime = miniVideo.currentTime || 0;
     if (!miniVideo.paused) miniVideo.pause();
     modal.classList.add('is-open');
@@ -263,6 +280,7 @@ function initReactor(getProgress) {
     }
 
     if (visible) {
+      ensureMiniLoaded();
       if (!wasVisible) {
         wasVisible = true;
         if (!userPaused && miniVideo.paused) {
@@ -277,8 +295,16 @@ function initReactor(getProgress) {
     }
   }
 
-  miniVideo.load();
-  modalVideo.load();
+  const processSection = slidesEl.closest('#process') || slidesEl;
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        ensureMiniLoaded();
+        io.disconnect();
+      }
+    }, { rootMargin: '900px 0px' });
+    io.observe(processSection);
+  }
   syncUI(0, 49.53);
   syncPlayButtons();
   requestAnimationFrame(frame);

@@ -4,7 +4,7 @@
 // far off and the backgrounds cross-fade. The wheel, a drag, the arrow keys, the arrows and the dots all move it,
 // and it follows the scroll, so scrolling back plays it in reverse.
 import { gsap } from '../../lib/gsap.js';
-import { state } from '../../app/state.js';
+import { state } from '../../site/state.js';
 import { $, $$ } from '../../utils/dom.js';
 import { reduce } from '../../utils/media.js';
 
@@ -19,13 +19,12 @@ function initAboutScroll(){
   const dots = $('#abDots', box), now = $('#abNow', box), bar = $('#abBar', box), source = $('#insider .in-copy');
   const last = cards.length - 1;
   $('#abAll', box).textContent = pad(cards.length);
-  dots.innerHTML = cards.map((c, i) => `<button type="button" data-ab-go="${i}" aria-label="${i + 1}: ${$('.ab-no', c).textContent.replace(/^\d+ · /, '')}"></button>`).join('');
   const dotEls = $$('button', dots);
-  cards.forEach((c, i) => {
+  cards.forEach((c) => {
     // each content layer zooms at its own depth (later lines further back), so they separate as they fly
-    [...c.children].forEach((el, k) => el.style.setProperty('--depth', (1 + k * .22).toFixed(2)));
-    // motion-graphic layers behind the words: a giant outlined scene number and a ring
-    c.insertAdjacentHTML('afterbegin', `<span class="ab-big" aria-hidden="true">${pad(i + 1)}</span><span class="ab-ring" aria-hidden="true"></span>`);
+    [...c.children]
+      .filter(el => !el.matches('.ab-big, .ab-ring'))
+      .forEach((el, k) => el.style.setProperty('--depth', (1 + k * .22).toFixed(2)));
   });
 
   // position is measured in scenes: 0 = first scene on screen, 1 = second, and so on

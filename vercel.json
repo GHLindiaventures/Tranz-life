@@ -5,17 +5,26 @@
   "cleanUrls": true,
   "installCommand": "npm --prefix frontend install && npm --prefix backend install",
   "buildCommand": "npm --prefix frontend run build",
-  "outputDirectory": "frontend/dist",
+  "outputDirectory": "frontend/out",
   "regions": [
     "sin1"
   ],
   "functions": {
     "api/index.js": {
       "maxDuration": 30,
-      "includeFiles": "{backend/src/db/migrations/**,frontend/admin.html,frontend/src/admin/**}"
+      "includeFiles": "backend/src/db/migrations/**"
     }
   },
   "headers": [
+    {
+      "source": "/_next/static/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
     {
       "source": "/assets/(.*)",
       "headers": [

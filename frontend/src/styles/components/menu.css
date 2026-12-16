@@ -38,7 +38,7 @@
 .menu-contact{font-weight:800;font-stretch:82%;color:var(--forest);border-bottom:2px solid currentColor;padding-bottom:2px}
 html.menu-open .nav{opacity:0;pointer-events:none}
 .nav{transition:top .4s var(--ease),width .4s var(--ease),background .4s,box-shadow .4s,padding .4s,opacity .4s}
-/* phones, tablets and narrow windows: the menu button lives in the top bar (features/navigation/navigation.js),
+/* phones, tablets and narrow windows: the React header places the menu button in the top bar,
    so the side dock is hidden */
 .dock.dock-off{display:none}
 .nav .dock-menu{width:44px;height:44px;flex:none;box-shadow:0 10px 22px -12px rgba(31,70,35,.7)}

@@ -11,7 +11,7 @@
 // Without any gateway, the UPI tab falls back to a QR code for TranzLife's own UPI ID ("company" QR).
 //
 // Two providers behind one interface:
-//   live: the TranzLife backend (backend/). Used when VITE_PAYMENT_API is set. Sends the login cookie, so a logged-in
+//   live: the TranzLife backend (backend/). Used when NEXT_PUBLIC_PAYMENT_API is set. Sends the login cookie, so a logged-in
 //         customer's order goes to their account (My Orders).
 //   demo: the same flow inside the browser, with no server and no money.
 //
@@ -343,7 +343,7 @@ function demoGateway(){
 }
 
 function createGateway(){
-  const api = (import.meta.env.VITE_PAYMENT_API || '').trim().replace(/\/+$/, '');
+  const api = (process.env.NEXT_PUBLIC_PAYMENT_API || '').trim().replace(/\/+$/, '');
   return api ? liveGateway(api) : demoGateway();
 }
 

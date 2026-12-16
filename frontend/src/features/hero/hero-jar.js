@@ -15,7 +15,7 @@
 // (The old 3D jar model in features/products/jar-layer.js carried the previous label, so the hero uses the photo.)
 import { PRODUCTS } from '../../data/products.js';
 import { CUTS } from '../products/product-images.js';
-import { state } from '../../app/state.js';
+import { state } from '../../site/state.js';
 import { gsap, ScrollTrigger } from '../../lib/gsap.js';
 import { $ } from '../../utils/dom.js';
 import { clamp, lerp, smooth } from '../../utils/math.js';

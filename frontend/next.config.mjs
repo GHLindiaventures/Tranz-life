@@ -1,0 +1,47 @@
+import { PHASE_PRODUCTION_BUILD } from 'next/constants.js';
+import { fileURLToPath } from 'node:url';
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+
+// TranzLife on Next.js.
+// `npm run build` makes a static site in out/ (index.html, policies.html, account.html, admin.html, ... plus _next/),
+// so it is hosted like a plain static site: plain files behind nginx or the backend, /api to the backend.
+// In development (`npm run dev`), /api goes to the backend on PAYMENT_PORT (8787), and the old addresses
+// (policies.html, account.html, ...) open the same pages as /policies, /account, ...
+const backend = `http://localhost:${process.env.PAYMENT_PORT || 8787}`;
+const PAGES = ['stories', 'policies', 'sitemap', 'account', 'admin'];
+
+export default function config(phase) {
+  const build = phase === PHASE_PRODUCTION_BUILD;
+  return {
+    reactStrictMode: true,
+    allowedDevOrigins: ['*.ngrok-free.app', '*.ngrok-free.dev', '*.ngrok.io'],
+    // frontend/ is its own project (the repo root has another package-lock.json)
+    outputFileTracingRoot: here,
+    // Keep production build artifacts out of .next so running `npm run build` never disrupts a live `npm run dev` server.
+    ...(build ? { distDir: '.next-build', output: 'export' } : {}),
+    images: { unoptimized: true, disableStaticImages: true },
+    // the backend's address in the browser; '/api' when the site and the backend share a domain
+    env: {
+      NEXT_PUBLIC_PAYMENT_API: (process.env.NEXT_PUBLIC_PAYMENT_API ?? '/api').trim(),
+      NEXT_PUBLIC_CONTACT_ENDPOINT: process.env.NEXT_PUBLIC_CONTACT_ENDPOINT ?? ''
+    },
+    ...(build ? {} : {
+      async rewrites() {
+        return [
+          { source: '/api/:path*', destination: `${backend}/api/:path*` },
+          { source: '/index.html', destination: '/' },
+          ...PAGES.map(p => ({ source: `/${p}.html`, destination: `/${p}` }))
+        ];
+      }
+    }),
+    webpack(cfg) {
+      // the scripts import images, videos and 3D models to get their address (as they did under Vite)
+      cfg.module.rules.push(
+        { test: /\.(png|jpe?g|webp|gif|svg|mp4|webm|glb|gltf|hdr)$/i, resourceQuery: { not: [/url/] }, type: 'asset/resource' },
+        { resourceQuery: /url/, type: 'asset/resource' }
+      );
+      return cfg;
+    }
+  };
+}

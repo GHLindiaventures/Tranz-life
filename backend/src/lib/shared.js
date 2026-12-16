@@ -13,3 +13,5 @@ export { PRODUCTS as BUILT_IN_PRODUCTS } from '../../../frontend/src/data/produc
 export { SHIPPING } from '../../../frontend/src/data/shipping.js';
 // reading time of a story written on the admin panel
 export { readingMinutes } from '../../../frontend/src/utils/story-text.js';
+// the six products' full write-ups (composition, how to use, precautions): what the chat assistant knows about them
+export { DETAILS as PRODUCT_DETAILS } from '../../../frontend/src/data/product-details.js';

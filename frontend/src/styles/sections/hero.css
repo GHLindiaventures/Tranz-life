@@ -23,6 +23,7 @@
 .st-hill,.hp3-shadow{display:none}
 .curve-band{position:absolute;left:0;right:0;top:100%;pointer-events:none;line-height:0}
 .curve-band svg{position:absolute;left:50%;top:0;width:max(100%,900px);height:auto;transform:translateX(-50%);overflow:visible}
+@media (max-width:680px){.curve-band svg{width:100%}}   /* phones: ribbon fits the screen (features/hero/curve-band.js) */
 .cb-back{z-index:-1}.cb-back rect{fill:var(--stage)}
 .cb-front{z-index:5}
 .cb-fill{fill:var(--ground)}

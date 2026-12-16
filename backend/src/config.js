@@ -28,7 +28,7 @@ function loadConfig(env = process.env){
   const upiId = get('MERCHANT_UPI_ID');
   if (upiId && !validUpiId(upiId)) problems.push(`MERCHANT_UPI_ID "${upiId}" does not look like a UPI ID (for example tranzlife@okhdfcbank).`);
   const allowedOrigin = get('ALLOWED_ORIGIN').replace(/\/+$/, '');
-  if (allowedOrigin && !/^https?:\/\/[^/]+$/.test(allowedOrigin)) problems.push('ALLOWED_ORIGIN should be just the website address, like https://tranzlife.com');
+  if (allowedOrigin && !/^https?:\/\/[^/]+$/.test(allowedOrigin)) problems.push('ALLOWED_ORIGIN should be just the website address, like https://tranzlife.in');
   const adminEmail = get('ADMIN_EMAIL').toLowerCase();
   if (adminEmail && !validEmail(adminEmail)) problems.push(`ADMIN_EMAIL "${adminEmail}" does not look like an email address.`);
   const adminNotifyEmail = get('ADMIN_NOTIFY_EMAIL').toLowerCase();
@@ -50,6 +50,9 @@ function loadConfig(env = process.env){
   return {
     port:Number(get('PORT')) || 8787,
     trustProxy:get('TRUST_PROXY') === 'true',
+    // API_ONLY=true (set by `npm run dev`): answer /api only; the website comes from the Next.js dev server on 5173
+    ...(get('API_ONLY') === 'true' ? { staticDir:'' } : {}),
+    webUrl: (get('WEB_URL') || (get('API_ONLY') === 'true' ? 'http://localhost:5173' : '')).replace(/\/+$/, ''),
     allowedOrigin,
     databaseUrl:get('DATABASE_URL'),
     localDbDir:get('LOCAL_DB_DIR') || fileURLToPath(new URL('../.data/db', import.meta.url)),
@@ -62,7 +65,9 @@ function loadConfig(env = process.env){
     twilio,
     smtp,
     contactSmtp,
-    otpTestMode:get('OTP_TEST_MODE') === 'true',    // the first owner of the admin panel, created at the first sign-in while there are no staff accounts yet
+    otpTestMode:get('OTP_TEST_MODE') === 'true',
+    gemini:readGemini(get),
+    // the first owner of the admin panel, created at the first sign-in while there are no staff accounts yet
     // (ADMIN_EMAIL empty: they sign in with the password alone, as "owner")
     adminEmail:adminEmail || 'owner',
     adminPassword:get('ADMIN_PASSWORD')
@@ -140,6 +145,18 @@ function readSmtp(get, problems, prefix = 'SMTP_'){
     problems.push(`Set ${prefix}FROM (for example TranzLife Biosciences <info@tranzlife.in>).`);
   }
   return { host, port, secure, user, pass, from };
+}
+
+function readGemini(get){
+  const raw = get('GEMINI_API_KEYS') || get('GEMINI_API_KEY');
+  const keys = raw.split(',').map(k => k.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+  const model = get('GEMINI_MODEL') || get('MODEL') || 'gemini-2.5-flash';
+  const mock = ['1', 'true'].includes(get('GEMINI_MOCK').toLowerCase());
+  // daily limits (0 = none): messages for the whole site (caps the Gemini bill), and per visitor
+  const whole = n => { const v = Number.parseInt(n, 10); return Number.isFinite(v) && v >= 0 ? v : null; };
+  const dailyLimit = whole(get('CHAT_DAILY_LIMIT')) ?? 2000;
+  const perVisitorLimit = whole(get('CHAT_VISITOR_DAILY_LIMIT')) ?? 60;
+  return { keys, model, mock, dailyLimit, perVisitorLimit };
 }
 
 export { loadConfig, loadSettings, ConfigError };

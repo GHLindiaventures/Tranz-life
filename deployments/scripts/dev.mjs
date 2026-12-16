@@ -1,7 +1,7 @@
-// `npm run dev`: the backend (backend/) and the website (Vite) together, in one terminal.
+// `npm run dev`: the backend (backend/) and the website (Next.js, frontend/) together, in one terminal.
 // Each line is labelled [api] or [web]. Ctrl+C stops both, and if one of them stops, so does the other.
-// The website talks to this backend: VITE_PAYMENT_API is /api (Vite forwards /api to the backend's PORT), unless an
-// .env file or the environment already sets it. Arguments go to Vite: `npm run dev -- --port 5180`.
+// The website talks to this backend: NEXT_PUBLIC_PAYMENT_API is /api (Next forwards /api to the backend's PORT), unless an
+// .env file or the environment already sets it. Arguments go to Next: `npm run dev -- --port 5180`.
 // `npm run dev:web` starts only the website (test mode, no backend); `npm run backend` only the backend.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -10,14 +10,14 @@ import { parseEnv } from 'node:util';
 
 const FRONTEND = fileURLToPath(new URL('../../frontend/', import.meta.url));
 const BACKEND = fileURLToPath(new URL('../../backend/', import.meta.url));
-const VITE = fileURLToPath(new URL('../../frontend/node_modules/vite/bin/vite.js', import.meta.url));
+const NEXT = fileURLToPath(new URL('../../frontend/node_modules/next/dist/bin/next', import.meta.url));
 
 if (!existsSync(`${BACKEND}node_modules`)) {
   console.error('Missing backend dependencies. Run `npm run backend:install` first.');
   process.exit(1);
 }
-if (!existsSync(VITE)) {
-  console.error('Missing frontend dependencies. Run `npm run frontend:install` first.');
+if (!existsSync(NEXT)) {
+  console.error('Missing website dependencies. Run `npm run frontend:install` first.');
   process.exit(1);
 }
 const COLOURS = { api: '\x1b[35m', web: '\x1b[36m' };
@@ -35,7 +35,7 @@ function websiteEnv() {
   const set = key => process.env[key] !== undefined || files.some(f => f[key] !== undefined);
   const backendPort = process.env.PORT || envFile(BACKEND + '.env').PORT || '8787';
   return {
-    ...(set('VITE_PAYMENT_API') ? {} : { VITE_PAYMENT_API: '/api' }),
+    ...(set('NEXT_PUBLIC_PAYMENT_API') ? {} : { NEXT_PUBLIC_PAYMENT_API: '/api' }),
     ...(set('PAYMENT_PORT') ? {} : { PAYMENT_PORT: backendPort })
   };
 }
@@ -81,8 +81,8 @@ process.on('disconnect', () => stopAll(0)); // started by another program that h
 const backendPort = process.env.PORT || envFile(BACKEND + '.env').PORT || '8787';
 console.log('\n\x1b[1m\x1b[32m✔ TranzLife Integrated Dev Server Starting (Frontend + Backend)...\x1b[0m');
 console.log('  ➜ \x1b[36mWebsite:\x1b[0m     http://localhost:5173/');
-console.log('  ➜ \x1b[35mAdmin Panel:\x1b[0m http://localhost:5173/admin (or /api/admin)');
+console.log('  ➜ \x1b[35mAdmin Panel:\x1b[0m http://localhost:5173/admin');
 console.log(`  ➜ \x1b[33mBackend API:\x1b[0m http://localhost:${backendPort}/api\n`);
 
-start('api', ['--watch', 'src/server.js'], { cwd: BACKEND });
-start('web', [VITE, ...process.argv.slice(2)], { cwd: FRONTEND, env: websiteEnv(), stdin: 'inherit' });
+start('api', ['--watch', 'src/server.js'], { cwd: BACKEND, env: { API_ONLY: 'true', WEB_URL: 'http://localhost:5173' } });
+start('web', [NEXT, 'dev', '--webpack', '-p', '5173', ...process.argv.slice(2)], { cwd: FRONTEND, env: websiteEnv(), stdin: 'inherit' });
