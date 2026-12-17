@@ -13,8 +13,9 @@ function initScroll(){
   if (!hasGsap || !ScrollTrigger) return;
   $$('.rv-words').forEach(el => { splitWords(el); gsap.from($$('.w', el), { yPercent:110, duration:1, stagger:.05, ease:'power4.out', scrollTrigger:{ trigger:el, start:'top 86%', once:true } }); });
   $$('.reveal').forEach(el => gsap.from(el, { opacity:0, y:26, duration:1, ease:'power3.out', scrollTrigger:{ trigger:el, start:'top 90%', once:true } }));
-  // tilted studio cards drift and turn as you pass
-  $$('.in-card').forEach((c, k) => gsap.fromTo(c, { y:60 + k*30 }, { y:-50 - k*20, rotation:[-4, 7, -6][k], ease:'none', scrollTrigger:{ trigger:'#insider', start:'top bottom', end:'bottom top', scrub:true } }));
+  // tilted studio cards drift and turn as you pass (gentler travel on phones so cards don't overlap the story card below)
+  const phone = matchMedia('(max-width: 760px)').matches;
+  $$('.in-card').forEach((c, k) => gsap.fromTo(c, { y:phone ? 16 + k*8 : 60 + k*30 }, { y:phone ? -16 - k*8 : -50 - k*20, rotation:[-4, 7, -6][k], ease:'none', scrollTrigger:{ trigger:'#insider', start:'top bottom', end:'bottom top', scrub:true } }));
   // handwritten arrows draw themselves
   $$('.in-why .draw').forEach(p => { const len = p.getTotalLength(); p.style.strokeDasharray = len; gsap.fromTo(p, { strokeDashoffset:len }, { strokeDashoffset:0, duration:1.4, ease:'power2.out', scrollTrigger:{ trigger:p, start:'top 85%', once:true } }); });
   // the hero copy lifts away

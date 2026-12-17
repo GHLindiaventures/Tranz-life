@@ -12,7 +12,8 @@ import { $ } from '../../utils/dom.js';
 import { reduce } from '../../utils/media.js';
 
 const UNIT = 'LIVE NATURALLY  ·  LIVE HEALTHIER  ·  ';
-const RIB = 168;    // ribbon width in SVG units (matches .cb-ribbon in hero.css)
+const RIB = 168;    // desktop ribbon width in SVG units (matches .cb-ribbon in hero.css)
+const stackedMQ = matchMedia('(max-width: 980px), (orientation: portrait) and (max-width: 1366px)');
 
 // the ribbon's top edge, in hero pixels: far out to the lower left, through both ends of the arc's middle line,
 // and far out to the lower right. The outer points sit well past the screen edges, so the sweep stays long and smooth.
@@ -50,14 +51,19 @@ function buildCurveBand(){
       <text class="cb-text" dy="0.36em"><textPath href="#cbPath" id="cbText">${UNIT.repeat(6)}</textPath></text>
     </svg>`;
   const back = $('.cb-back', host), sky = $('rect', back), front = $('.cb-front', host);
-  const path = $('#cbPath', host), fill = $('.cb-fill', host), tp = $('#cbText', host), text = $('.cb-text', host);
-  let unit = 0, last = NaN;
+  const path = $('#cbPath', host), fill = $('.cb-fill', host), ribbon = $('.cb-ribbon', host), tp = $('#cbText', host), text = $('.cb-text', host);
+  let unit = 0, last = NaN, speed = .8, base = 0;
 
   function layout(){
     const W = stage.clientWidth, heroH = stage.offsetHeight;
-    // phones (680px and below): the ribbon fits the screen width, so a whole phrase like "LIVE HEALTHIER" shows at once
-    // (must match the phone rule for .curve-band svg in hero.css)
-    const svgW = W <= 680 ? W : Math.max(W, 900), s = svgW / 1440, offX = (W - svgW) / 2, half = RIB / 2 * s;
+    const stacked = stackedMQ.matches;
+    // mobile/portrait: fit the SVG cleanly to the viewport width with a legible, unclipped ribbon and text scale
+    const svgW = stacked ? W : Math.max(W, 900), s = svgW / 1440, offX = (W - svgW) / 2;
+    const ribPx = stacked ? Math.round(Math.min(108, Math.max(52, W * .138))) : RIB * s;
+    const ribSvg = stacked ? ribPx / s : RIB;
+    const half = ribPx / 2;
+    if (ribbon) ribbon.style.strokeWidth = stacked ? ribSvg.toFixed(1) : '';
+    text.style.fontSize = stacked ? `${Math.round(ribSvg * .72)}px` : '';
     let cx = W * .5, cy = heroH, r = W * .4;
     if (arc){
       const sr = stage.getBoundingClientRect(), ar = arc.getBoundingClientRect();
@@ -68,12 +74,19 @@ function buildCurveBand(){
     const top = segments(pointsFor(W, cx, cy, r));
     const pts = top.flatMap(sg => Array.from({ length:40 }, (_, k) => bez(sg, k / 40))).concat([top[top.length - 1][3]]);
     const topAt = x => { for (let i = 1; i < pts.length; i++) if (pts[i][0] >= x){ const a = pts[i - 1], b = pts[i], t = (x - a[0]) / ((b[0] - a[0]) || 1); return a[1] + (b[1] - a[1]) * t; } return pts[pts.length - 1][1]; };
-    const crest = Math.min(...pts.filter(p => p[0] >= 0 && p[0] <= W).map(p => p[1]));
+    const visPts = pts.filter(p => p[0] >= 0 && p[0] <= W);
+    const crest = Math.min(...(visPts.length ? visPts : pts).map(p => p[1]));
     // the box starts just above the crest; inside it the ribbon's centre line runs half a ribbon below its top edge
     const y0 = crest - 10;
     const toBox = ([x, y]) => [(x - offX) / s, (y + half - y0) / s];
     const centre = top.map(sg => sg.map(toBox));
-    const boxH = Math.ceil(Math.max(...pts.map(p => toBox(p)[1])) + RIB / 2 + 24);
+    const visEdge = pts.filter(p => p[0] >= -8 && p[0] <= W + 8);
+    const visMaxY = Math.max(...(visEdge.length ? visEdge : pts).map(p => p[1]));
+    // reserve room only for the band visible across [0, W] on stacked screens so offscreen curve tails don't add dead space
+    const nextPad = stacked ? Math.max(0, visMaxY + ribPx * 1.12 + 12 - heroH) : null;
+    const minBottomPx = stacked ? Math.max(heroH + nextPad + 16, Math.max(...pts.map(p => p[1])) + ribPx) : 0;
+    const rawBoxH = Math.ceil(Math.max(...pts.map(p => toBox(p)[1])) + ribSvg / 2 + 24);
+    const boxH = stacked ? Math.max(rawBoxH, Math.ceil((minBottomPx - y0) / s + 16)) : rawBoxH;
     const curve = toPath(centre), view = `0 0 1440 ${boxH}`, ends = [centre[0][0][0], centre[centre.length - 1][3][0]];
     back.setAttribute('viewBox', view); front.setAttribute('viewBox', view);
     path.setAttribute('d', curve);
@@ -83,16 +96,21 @@ function buildCurveBand(){
     sky.setAttribute('y', skyTop.toFixed(1)); sky.setAttribute('height', Math.max(0, boxH - 6 - skyTop).toFixed(1));
     host.style.top = `${y0.toFixed(1)}px`;
     // the next page leaves room for whatever of the band hangs below the hero
-    if (next) next.style.paddingTop = `${Math.max(0, y0 + boxH * s - heroH).toFixed(0)}px`;
+    if (next) next.style.paddingTop = `${(nextPad ?? Math.max(0, y0 + boxH * s - heroH)).toFixed(0)}px`;
     // tell the jar where the ribbon's top is under it
     window.dispatchEvent(new CustomEvent('tl:bandfit', { detail:{ topAtArc:topAt(cx) } }));
     unit = text.getComputedTextLength() / 6; last = NaN;
+    // keep screen-space speed responsive on mobile/portrait (since s < 1 shrinks SVG units) and align the phrase at left edge
+    speed = stacked ? 1.15 / s : .8;
+    let leadPx = 0;
+    for (let i = 1; i < pts.length && pts[i][0] <= 14; i++) leadPx += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    base = stacked && unit > 0 ? (unit - (leadPx / s) % unit) % unit : 0;
     update();
   }
 
   const update = () => {
     if (!unit) return;
-    const off = reduce ? 0 : (window.scrollY * .8) % unit;   // the words move only with the scroll
+    const off = reduce ? base : (base + window.scrollY * speed) % unit;   // the words move only with the scroll
     if (off !== last){ last = off; tp.setAttribute('startOffset', (-off).toFixed(1)); }
   };
 

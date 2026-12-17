@@ -17,29 +17,43 @@
    features/hero/hero-jar.js uses the same test for the hero tub. */
 @media (max-width:980px), (orientation:portrait) and (max-width:1366px){
   .brand .logo-em{height:36px}.brand .logo-word{height:21px}
-  .stage{height:auto;min-height:100svh;max-height:none;padding:110px 0 0;display:flex;flex-direction:column}
+  .stage{height:auto;min-height:0;max-height:none;padding:calc(env(safe-area-inset-top,0px) + 96px) 0 0;display:flex;flex-direction:column}
   .st-copy{position:relative;right:auto;top:auto;transform:none;width:auto;padding-inline:20px;order:1}
-  .st-h{font-size:clamp(3.6rem,17vw,6rem)}
-  .st-lede{font-size:16px;margin-top:14px}
-  .st-tag{font-size:11px;letter-spacing:.16em;gap:8px}.st-tag::before,.st-tag::after{width:18px}
+  .st-h{font-size:clamp(3rem,15.5vw,5.4rem);line-height:.86}
+  .st-lede{font-size:15.5px;margin-top:12px}
+  .st-tag{font-size:11px;letter-spacing:.16em;gap:8px;margin-bottom:10px}.st-tag::before,.st-tag::after{width:18px}
   .f-brand .hand{margin-left:0;width:100%}.f-brand .logo-em{height:70px}.f-brand .logo-word{height:38px}
-  .st-buy{position:relative;left:auto;top:auto;margin-left:0;order:2;align-self:center;margin-top:18px}
-  .st-arc,.st-hill,.facts{left:50%}
-  .st-arc{top:auto;bottom:calc(-1*min(59vw,310px));width:min(118vw,620px);height:min(118vw,620px)}
+  .st-buy{position:relative;left:auto;top:auto;margin-left:0;order:2;align-self:center;margin-top:16px}
+  .st-arc,.st-hill{left:50%}
+  .st-arc{top:auto;bottom:calc(-1*min(32vw,235px));width:min(64vw,470px);height:min(64vw,470px)}
   .st-hill{width:min(96vw,560px);height:28vh;bottom:-13vh}
-  .facts{position:relative;left:auto;top:auto;width:auto;height:auto;order:4;display:flex;justify-content:center;gap:12px;margin:-30px 0 calc(16vw + 40px)}
-  .fact{position:relative;width:92px;margin:0;transform:none}
+  .facts{--fw:92px;position:absolute;inset:0;left:0;top:0;width:auto;height:auto;display:block;pointer-events:none;z-index:3}
+  .fact{position:absolute;top:auto;width:var(--fw);height:var(--fw);margin:0 0 calc(var(--fw)/-2) calc(var(--fw)/-2);transform:none}
+  .fact:nth-child(1){left:calc(50% - min(34vw,265px));bottom:calc(min(18vw,140px) + 16px)}
+  .fact:nth-child(2){left:calc(50% - min(32vw,250px));bottom:calc(min(37vw,285px) + 20px)}
+  .fact:nth-child(3){left:calc(50% + min(34vw,265px));bottom:calc(min(27vw,210px) + 18px)}
   .fact b{font-size:28px}
   .st-note{display:none}
-  .stage-space{order:3;height:62vh;min-height:420px}
+  .stage-space{order:3;height:clamp(360px,60vw,490px);min-height:0}
+  .curve-band svg{width:100%}
   .mq-track span{font-size:clamp(70px,18vw,120px)}
+  #insider > .band{padding-top:clamp(16px,3vw,32px);padding-bottom:clamp(16px,3vw,28px)}
+  .in-h{font-size:clamp(2.15rem,8.8vw,3.6rem);line-height:.94}
   .in-grid,.sci,.finder-grid,.contact-card,.lab-head{grid-template-columns:minmax(0,1fr)}
-  .in-cards{height:clamp(320px,90vw,460px)}
-  .in-copy{padding:28px 22px}
-  .in-copy::after{background:linear-gradient(180deg,rgba(248,250,243,.84) 0%,rgba(248,250,243,.7) 60%,rgba(248,250,243,.25) 100%)}
+  .in-grid{margin-top:clamp(22px,4.5vw,44px);gap:clamp(20px,4.5vw,36px)}
+  .in-cards{height:clamp(270px,78vw,420px);width:100%;max-width:440px;margin-inline:auto}
+  .in-copy{padding:26px 20px;border-radius:24px;text-align:center}
+  .in-copy .in-tag{margin-inline:auto}
+  .in-copy .in-lead,.in-copy .in-body{max-width:none;margin-inline:auto}
+  .in-row{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px}
+  .in-copy .in-row span{max-width:none}
+  .in-copy::after{background:linear-gradient(180deg,rgba(248,250,243,.92) 0%,rgba(248,250,243,.84) 58%,rgba(248,250,243,.66) 100%)}
   .in-why{justify-content:center;padding-right:0}
-  .seq{height:870vh}
-  .sn{display:none}
+  .seq{height:520vh}
+  .sn{top:20%;font-size:clamp(20px,3.2vw,26px);white-space:normal;max-width:min(24vw,190px);line-height:1.04}
+  .sn svg{width:clamp(54px,9vw,88px);height:auto}
+  .sn-r{left:4vw;right:auto;text-align:left}
+  .sn-l{right:4vw;left:auto;text-align:right}
   .seq-title{font-size:clamp(2.2rem,10vw,3.4rem);top:96px}
   .sl{font-size:17px}
   .ben{grid-template-columns:minmax(0,1fr)}
@@ -56,9 +70,10 @@
   .pc-no,.pc-tag,.pc-price small,.pc-ing li,.herb-facts small,.b-row.hd,.bs-cap span{font-size:12px}
   .bs-cap{font-size:12.5px;left:10px;bottom:10px}
   .sci-art{justify-self:center}
-  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .pc,.pc:nth-child(4),.pc:nth-child(5){grid-column:span 1}
-  .pc:nth-child(1){grid-column:1/-1}
+  .shop-head .h2{font-size:clamp(2.4rem,10vw,4.2rem)}
+  .filters{margin-top:20px}
+  .grid{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:28px}
+  .pc,.pc:nth-child(1),.pc:nth-child(4),.pc:nth-child(5){grid-column:span 1}
   .f-row{grid-template-columns:repeat(3,minmax(0,1fr))}
   .f-row>div:first-child{grid-column:1/-1}
   .pipe{left:max(16px,env(safe-area-inset-left,0px));top:94px;bottom:38px;width:18px}
@@ -73,7 +88,7 @@
 /* the product story's stacked layout (cards across the screen, each product above its card) follows
    features/product-story/product-story.js, which picks it for narrow or portrait screens, so phones on their
    side keep the side-by-side cards that leave room for the product */
-.seq.stacked .sc{left:16px;right:16px;width:auto;max-width:520px;margin-inline:auto;padding:40px 20px 22px;border-radius:20px}
+.seq.stacked .sc{left:16px;right:16px;width:auto;max-width:520px;margin-inline:auto;padding:36px 18px 20px;border-radius:20px}
 .seq.stacked .sc-st{width:60px;height:60px;margin:-30px 0 0 -30px}.seq.stacked .sc-st svg{width:28px;height:28px}
 .seq.stacked .sc-k{font-size:11.5px;letter-spacing:.1em}
 .seq.stacked .sc h3{font-size:clamp(2.1rem,9.5vw,3rem);margin-top:6px}
@@ -84,8 +99,55 @@
 .seq.stacked .sc-hl li{font-size:11.5px;padding:4px 9px}
 .seq.stacked .sc-foot{margin-top:12px;padding-top:10px;font-size:12.5px}
 @media (max-width:620px){
-  .grid{grid-template-columns:minmax(0,1fr)}
+  .stage{padding-top:calc(env(safe-area-inset-top,0px) + 90px)}
+  .st-h{font-size:clamp(2.85rem,14.8vw,4.3rem)}
+  .st-lede{font-size:15px;margin-top:10px}
+  .st-buy{margin-top:14px}
+  .stage-space{height:clamp(295px,84vw,395px)}
+  .st-arc{bottom:calc(-1*min(44vw,250px));width:min(88vw,500px);height:min(88vw,500px)}
+  .facts{--fw:clamp(64px,18vw,78px)}
+  .fact:nth-child(1){left:calc(50% - min(38.5vw,215px));bottom:calc(min(22vw,125px) + 18px)}
+  .fact:nth-child(2){left:calc(50% - min(36vw,200px));bottom:calc(min(49vw,275px) + 22px)}
+  .fact:nth-child(3){left:calc(50% + min(38.5vw,215px));bottom:calc(min(36vw,205px) + 18px)}
+  .fact{padding:4px}
+  .fact b{font-size:clamp(20px,5.5vw,24px)}
+  .fact span{font-size:clamp(9.5px,2.45vw,11px);line-height:1.05;margin-top:2px;padding-inline:4px}
+  #insider > .band{padding-top:14px;padding-bottom:8px}
+  .in-h{font-size:clamp(1.9rem,8.2vw,2.5rem);line-height:.96}
+  .in-grid{margin-top:20px;gap:18px}
+  .in-cards{height:clamp(245px,72vw,310px);max-width:360px}
+  .in-copy{padding:22px 16px;border-radius:22px}
+  .in-copy .in-tag{margin-bottom:12px;font-size:13.5px;padding:6px 13px}
+  .in-lead{font-size:clamp(18px,4.8vw,23px);line-height:1.18}
+  .in-body{margin-top:12px;font-size:15.5px;line-height:1.48}
+  .in-row{margin-top:18px;gap:10px}
+  .in-why{margin-top:10px}
+  .in-why .hand{font-size:24px}
+  .in-why svg{height:38px}
+  .seq{height:460vh}
+  .sn{top:18%;font-size:clamp(16px,4.3vw,20px);max-width:min(26vw,136px)}
+  .sn svg{width:clamp(44px,12vw,66px);margin-top:2px}
+  .sn-r{left:10px}
+  .sn-l{right:10px}
+  #shop > .band{padding-block:56px}
+  .shop-head .h2{font-size:clamp(2.05rem,9.2vw,2.75rem);line-height:.94}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:22px}
+  .pc{padding:6px;border-radius:18px}
   .pc:nth-child(1){grid-column:auto}
+  .pc-media{border-radius:13px}
+  .pc-media img{padding:10px}
+  .pc-tag{left:6px;top:6px;padding:3px 7px;font-size:9.5px;letter-spacing:.06em}
+  .pc-body{padding:10px 6px 4px;gap:5px}
+  .pc-no{font-size:10px}
+  .pc h3{font-size:clamp(14px,3.8vw,17px);line-height:1.06}
+  .pc-d{font-size:12px;line-height:1.3}
+  .pc-foot{padding-top:8px;gap:6px}
+  .pc-price{font-size:18px}
+  .pc-price small{font-size:10.5px;max-width:100%}
+  .pc .add.pill{width:100%;min-height:34px;padding:2px 10px 2px 2px;font-size:12px;gap:5px}
+  .pc .add.pill i{width:26px;height:26px;font-size:13px}
+  .cta{margin-top:44px;padding:40px 18px;border-radius:22px}
+  .cta h2{font-size:clamp(2.2rem,11vw,3.4rem)}
   .match{grid-template-columns:minmax(0,1fr)}
   form{grid-template-columns:minmax(0,1fr)}
   .herb-facts{grid-template-columns:minmax(0,1fr)}
@@ -100,7 +162,7 @@
   .filters{flex-wrap:wrap;gap:6px;padding-inline:4px}
   .filters button{white-space:nowrap;padding:9px 15px;font-size:14.5px}
   /* easier to tap */
-  .pc-view{padding:8px 12px}
+  .pc-view{right:6px;bottom:6px;padding:4px 8px;font-size:10.5px;gap:4px}
   .m-view{display:inline-block;padding:8px 0 3px}
 }
 @media (pointer:coarse){

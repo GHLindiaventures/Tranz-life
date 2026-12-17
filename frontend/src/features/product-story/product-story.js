@@ -37,9 +37,15 @@ function initStory(){
   }
 
   // each product's turn: the cards are spread so the last one is centred at the same point whatever the count
-  // (five products: a step of .148, each card on screen for .25 of the scroll)
-  const S0 = .03, ST = .592/Math.max(1, NP - 1), DUR = Math.min(.25, ST*1.7), FIN = .8;
-  const sOf = i => S0 + i*ST, cOf = i => sOf(i) + DUR/2, mOf = i => i < NP - 1 ? (cOf(i) + cOf(i + 1))/2 : 2;
+  // on stacked mobile screens, card #0 starts entering right as #seq pins so there's no blank scroll pause after "Why people love it"
+  const nSteps = Math.max(1, NP - 1);
+  const timing = () => {
+    const s0 = mobile ? -.035 : .03;
+    const st = (mobile ? .58 : .592) / nSteps;
+    const dur = Math.min(.25, st * 1.7);
+    const fin = mobile ? .75 : .8;
+    return { s0, st, dur, fin, finSpan: mobile ? .14 : .12 };
+  };
   let cur = 0, last = performance.now(), playing = false;
   (function frame(now){
     requestAnimationFrame(frame);
@@ -48,7 +54,8 @@ function initStory(){
     const dt = Math.min(.1, (now - last)/1000); last = now;
     const target = clamp(-rect.top/Math.max(1, rect.height - vh), 0, 1);
     cur += (target - cur)*(1 - Math.exp(-dt*(reduce ? 60 : 10))); if (Math.abs(target - cur) < 1e-5) cur = target;
-    const p = cur;
+    const p = cur, tm = timing();
+    const sOf = i => tm.s0 + i * tm.st, cOf = i => sOf(i) + tm.dur / 2, mOf = i => i < NP - 1 ? (cOf(i) + cOf(i + 1)) / 2 : 2;
 
     // white arcs draw in, then draw away
     arcs.forEach((a, k) => { const st = .02 + k*.3, hd = clamp((p - st)/.22, 0, 1), tl = clamp((p - st - .2)/.22, 0, 1);
@@ -57,23 +64,23 @@ function initStory(){
     // feature cards: on wide screens they glide up past the product, beside it. On phones (stacked) the card spans the
     // screen under the product, so it rises into the space below the product, rests there and fades away as the next
     // one comes up: it never slides over the product, and only one card is on show at a time.
-    cards.forEach((el, i) => { const t = clamp((p - sOf(i))/DUR, 0, 1), on = t > 0 && t < 1;
+    cards.forEach((el, i) => { const t = clamp((p - sOf(i)) / tm.dur, 0, 1), on = t > 0 && t < 1;
       el.style.visibility = on ? 'visible' : 'hidden';
       if (on && mobile){
         const rise = ease.out(clamp(t/.35, 0, 1)), leave = smooth(.68, .98, t);
-        const y = lerp(.8, .27, rise)*vh + leave*vh*.05;          // card centre: .5vh + y, resting at .77vh
+        const y = lerp(.48, .18, rise)*vh + leave*vh*.05;          // card centre rises smoothly from .98vh to .68vh right below the jar
         el.style.opacity = (1 - leave).toFixed(3);
         el.style.transform = `translate(0, calc(-50% + ${y.toFixed(1)}px)) rotate(${(rot[i]*.3*rise).toFixed(2)}deg)`;
       } else if (on){ el.style.opacity = ''; const y = lerp(.66, -.66, ease.glide(t))*vh, xs = (i % 2 ? -1 : 1)*4*(1 - t); el.style.transform = `translate(${xs.toFixed(2)}%, calc(-50% + ${y.toFixed(1)}px)) rotate(${(rot[i]*t).toFixed(2)}deg)`; }
-      const n = notes[i], vis = smooth(.22, .38, t)*(1 - smooth(.62, .78, t));
-      n.style.opacity = vis.toFixed(3); n.style.transform = `translateY(${((.5 - t)*vh*.35).toFixed(1)}px) rotate(${(i % 2 ? 4 : -4)}deg)`; });
+      const n = notes[i], vis = smooth(mobile ? .15 : .22, mobile ? .28 : .38, t)*(1 - smooth(.64, .82, t));
+      n.style.opacity = vis.toFixed(3); n.style.transform = `translateY(${((.5 - t)*vh*(mobile ? .12 : .35)).toFixed(1)}px) rotate(${(i % 2 ? 4 : -4)}deg)`; });
 
     // the finale plays once you reach it, and rewinds if you scroll back
-    const fin = ease.io(clamp((p - FIN)/.12, 0, 1));
+    const fin = ease.io(clamp((p - tm.fin) / tm.finSpan, 0, 1));
     // the white arcs make way for the finale, so they do not cut through its title and the lineup
     if (arcSvg) arcSvg.style.opacity = (1 - smooth(0, .6, fin)).toFixed(3);
-    if (p > .84 && !playing){ playing = true; final.classList.add('play'); }
-    if (p < .78 && playing){ playing = false; final.classList.remove('play'); }
+    if (p > tm.fin + .04 && !playing){ playing = true; final.classList.add('play'); }
+    if (p < tm.fin - .02 && playing){ playing = false; final.classList.remove('play'); }
 
     // products: one at a time (coming forward out of a blur), then they all line up: in one row, or on narrow screens
     // in two rows (the first one the longer)
@@ -83,8 +90,8 @@ function initStory(){
       const a = i === 0 ? -9 : mOf(i - 1), b = mOf(i);
       const grow = i === 0 ? 1 : ease.out(clamp((p - a)/.045, 0, 1)), shrink = 1 - ease.inn(clamp((p - (b - .035))/.035, 0, 1));
       const one = grow*shrink, side = i % 2 ? -1 : 1;
-      const x1 = mobile ? W*.5 : W*.5 + side*W*.075, y1 = mobile ? H*.33 : H*.52;
-      const bh1 = (mobile ? Math.min(H*.34, W*.66) : H*.5), bw1 = mobile ? W*.8 : W*.27;
+      const x1 = mobile ? W*.5 : W*.5 + side*W*.075, y1 = mobile ? H*.27 : H*.52;
+      const bh1 = (mobile ? Math.min(H*.31, W*.64) : H*.5), bw1 = mobile ? W*.8 : W*.27;
       const row = mobile && i >= perRow ? 1 : 0, inRow = mobile ? (row ? NP - perRow : perRow) : NP;
       const col = (row ? i - perRow : i) - (inRow - 1)/2;
       const x2 = W*.5 + col*(mobile ? W*.3 : gap), y2 = mobile ? H*(.5 + row*.24) : H*.67;

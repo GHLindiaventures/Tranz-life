@@ -22,44 +22,45 @@ import { clamp, lerp, smooth } from '../../utils/math.js';
 import { reduce } from '../../utils/media.js';
 
 // a smooth curve through values vs at positions us (cubic Hermite, flat at both ends so the tub leaves and lands gently)
-function curve(us, vs){
+function curve(us, vs) {
   const n = us.length, m = vs.map((_, k) => k === 0 || k === n - 1 ? 0 : (vs[k + 1] - vs[k - 1]) / (us[k + 1] - us[k - 1]));
   return u => {
     u = clamp(u, us[0], us[n - 1]);
     let k = 0; while (k < n - 2 && u > us[k + 1]) k++;
     const d = us[k + 1] - us[k], t = (u - us[k]) / d, t2 = t * t, t3 = t2 * t;
-    return (2*t3 - 3*t2 + 1) * vs[k] + (t3 - 2*t2 + t) * d * m[k] + (-2*t3 + 3*t2) * vs[k + 1] + (t3 - t2) * d * m[k + 1];
+    return (2 * t3 - 3 * t2 + 1) * vs[k] + (t3 - 2 * t2 + t) * d * m[k] + (-2 * t3 + 3 * t2) * vs[k + 1] + (t3 - t2) * d * m[k + 1];
   };
 }
 
-function initHeroJar(){
+function initHeroJar() {
   const box = $('#heroProd'), stage = $('#home'), arc = $('.st-arc'), seq = $('#seq');
   if (!box || !stage) return null;
   const p = PRODUCTS.find(x => x.id === 'gummies') || PRODUCTS[0];
   box.innerHTML = `<img class="hp-photo" src="${CUTS[p.id]}" alt="${p.name}" decoding="async" fetchpriority="high">`;
   const img = $('.hp-photo', box);
-  const G = { cx:0, y:0, h:100, lift:0 };   // lift: how far the tub is held above the ribbon on the first screen
-  const mouse = { x:0, y:0 }, lean = { x:0, y:0 };
+  const G = { cx: 0, y: 0, h: 100, lift: 0 };   // lift: how far the tub is held above the ribbon on the first screen
+  const mouse = { x: 0, y: 0 }, lean = { x: 0, y: 0 };
   let ribbonTop = null;   // the ribbon's top edge under the product, from features/hero/curve-band.js
 
   // ---- the flight layer: a fixed layer over the page that carries the tub while it travels ----
-  const hf = state.heroFlight = { active:false, landed:false };
+  const hf = state.heroFlight = { active: false, landed: false };
   let layer = null, shadow = null, path = null, cur = 0, last = performance.now();
   // wide: the desktop layout (the tub stands in the arc). Otherwise styles/responsive.css's stacked layout:
   // (max-width:980px), (orientation:portrait) and (max-width:1366px). The flight runs on both; plan() picks the route
   // for the layout (on phones it travels down the middle, at a size that fits the narrow screen).
   const wide = matchMedia('(min-width: 981px) and (orientation: landscape), (min-width: 1367px)');
   const canFly = () => !reduce && !!arc && !!seq;
-  function setFlight(on){
+  function setFlight(on) {
     if (on === hf.active) return;
     hf.active = on; hf.landed = false;
     document.documentElement.classList.toggle('flight-on', on);   // empties the Lung Booster photo slots the tub will fill
-    if (on){
-      if (!layer){ layer = document.createElement('div'); layer.id = 'flight'; layer.setAttribute('aria-hidden', 'true'); document.body.appendChild(layer); shadow = document.createElement('i'); shadow.className = 'flight-shadow'; layer.appendChild(shadow); }
+    if (on) {
+      if (!layer) { layer = document.createElement('div'); layer.id = 'flight'; layer.setAttribute('aria-hidden', 'true'); document.body.appendChild(layer); shadow = document.createElement('i'); shadow.className = 'flight-shadow'; layer.appendChild(shadow); }
       layer.appendChild(img); layer.style.visibility = 'visible';
       cur = scrollY;
     } else {
       box.appendChild(img); if (layer) layer.style.visibility = 'hidden';
+      document.documentElement.classList.remove('ben-docked');
       img.style.filter = ''; img.style.left = img.style.top = '';
     }
   }
@@ -71,35 +72,52 @@ function initHeroJar(){
   // B (story -> benefits): from sLift, where the story's lineup is complete and lets go, the tub leaves the lineup,
   //   comes down the left side and docks on the Lung Booster photo slot in "See the difference" (from sDockB on).
   let slotA = null, slotB = null, itemB = null, stops = [];
-  function plan(W, Hv){
+  function plan(W, Hv) {
     const ar = (img.naturalWidth || 814) / (img.naturalHeight || 1200);
     const mobile = W < 760 || W / Hv < .9;   // the same test as features/product-story's stacked lineup
     // A ends exactly on the story's first tub: on phones it stands centred, higher up, fitted to a box W*.8 x min(H*.34, W*.66)
-    const hEnd = mobile ? Math.min(Math.min(Hv * .34, W * .66), W * .8 / ar) : Math.min(Hv * .5, W * .27 / ar), kEnd = hEnd / G.h;
+    const hEnd = mobile ? Math.min(Math.min(Hv * .31, W * .64), W * .8 / ar) : Math.min(Hv * .5, W * .27 / ar), kEnd = hEnd / G.h;
     const xEnd = mobile ? W * .5 : W * .575;
     const sr = seq.getBoundingClientRect(), B = sr.top + scrollY;
-    const sHand = Math.max(B - Hv * .45, Hv * 1.5), yHand = B + Hv * (mobile ? .33 : .52) - sHand;
     // in flight on a phone the tub is kept to about 42% of the screen width, so it never fills the narrow screen
-    const fk = mobile ? Math.min(1, (W * .42 / ar) / (Hv * .34)) : 1;
+    const fk = mobile ? Math.min(1, (W * .42 / ar) / (Hv * .31)) : 1;
     slotA = $('#insider .in-card:nth-child(2)');
-    let sDock = 0, dockX = W * .3;
-    if (slotA){ const r = slotA.getBoundingClientRect(); sDock = r.top + r.height / 2 + scrollY - Hv * .47; if (mobile) dockX = r.left + r.width / 2; }
+    let sDock = 0, dockX = W * .3, kDock = fk * Hv * .32 / G.h;
+    if (slotA) {
+      const r = slotA.getBoundingClientRect();
+      sDock = r.top + r.height / 2 + scrollY - Hv * .47;
+      kDock = Math.max(.55, Math.min(1.05, (r.height - 18) * .86 / G.h));
+      if (mobile) dockX = r.left + r.width / 2;
+    }
+    const sHand = mobile ? B : Math.max(B - Hv * .45, Hv * 1.5);
+    const yHand = B + Hv * (mobile ? .27 : .52) - sHand;
     let ss, xs, ys, ks; stops = [];
-    if (slotA && sDock > Hv * 1.7 && sDock + Hv * .3 < sHand - Hv * .1){
-      // straight down the page centre, through the headline, then slide across to fill the Lung Booster card
+    const dockReady = slotA && sDock > Hv * (mobile ? .45 : 1.7) && sDock + Hv * .3 < sHand - Hv * .1;
+    if (dockReady && !mobile && sDock > Hv * 1.7) {
+      // desktop: straight down the page centre, through the headline, then slide across to fill the Lung Booster card
       ss = [0, Hv * .4, sDock - Hv * .7, sDock - Hv * .25, sDock, sDock + Hv * .3, sHand];
       xs = [G.cx, W * .5, W * .5, W * .5, dockX, dockX, xEnd];
       ys = [G.y - G.lift, Hv * .32, Hv * .5, Hv * .5, Hv * .5, Hv * .72, yHand];
       ks = [1, fk * Hv * .34 / G.h, fk * Hv * .32 / G.h, fk * Hv * .3 / G.h, fk * Hv * .32 / G.h, fk * Hv * .34 / G.h, kEnd];
       stops = [];
+    } else if (dockReady) {
+      // mobile: travel cleanly from Hero into Card #2, weave behind "Our story", and glide up with "Why people love it" right into #seq
+      const s1 = sDock * .35, s2 = sDock * .68, s3 = sDock * .86;
+      const dAfter = sHand - sDock, sOut1 = sDock + dAfter * .32, sOut2 = sDock + dAfter * .72;
+      const yMid = clamp(G.y - G.lift - s1 * .72, Hv * .32, Hv * .52);
+      ss = [0, s1, s2, s3, sDock, sOut1, sOut2, sHand];
+      xs = [G.cx, W * .5, W * .5, lerp(W * .5, dockX, .7), dockX, W * .58, W * .52, xEnd];
+      ys = [G.y - G.lift, yMid, Hv * .44, Hv * .47, Hv * .47, Hv * .52, Hv * .4, yHand];
+      ks = [1, lerp(1, kDock, .25), lerp(1, kDock, .65), lerp(1, kDock, .92), kDock, lerp(kDock, kEnd, .35), lerp(kDock, kEnd, .75), kEnd];
+      stops = [];
     } else {   // no card to dock on: just weave to the story (a gentler weave on a narrow screen)
       ss = [0, sHand * .2, sHand * .4, sHand * .6, sHand * .8, sHand];
       xs = mobile ? [G.cx, G.cx, W * .4, W * .32, W * .42, xEnd] : [G.cx, G.cx, W * .22, W * .12, W * .3, xEnd];
       ys = [G.y - G.lift, Hv * .33, Hv * .5, Hv * .55, Hv * .6, yHand];
-      ks = [1, fk * Hv * .34 / G.h, fk * Hv * .3 / G.h, fk * Hv * .3 / G.h, fk * Hv * .35 / G.h, kEnd];
+      ks = [1, lerp(1, kEnd, .25), lerp(1, kEnd, .45), lerp(1, kEnd, .65), lerp(1, kEnd, .85), kEnd];
       slotA = null;
     }
-    const A = { x:curve(ss, xs), y:curve(ss, ys), s:curve(ss, ks) };
+    const A = { x: curve(ss, xs), y: curve(ss, ys), s: curve(ss, ks) };
     // B: where the story's lineup puts its active product, and the benefits photo slot
     const sLift = sr.bottom + scrollY - Hv;
     const activeIdx = state.benefitIdx || 0;
@@ -114,27 +132,34 @@ function initHeroJar(){
     itemB = $('#benStage .bi.on') || $('#benStage .bi:first-child');
     slotB = itemB && $('.bi-img', itemB);
     let Bp = null, sDockB = 0;
-    if (slotB){
+    if (slotB) {
       const r = slotB.getBoundingClientRect(); sDockB = r.top + r.height / 2 + scrollY - Hv * .55;
-      if (sDockB > sLift + Hv * .6){
+      if (sDockB > sLift + Hv * .6) {
         const cx = r.left + r.width / 2, kDock = r.height * .86 / G.h, d = sDockB - sLift;
         const bs = [sLift, sLift + d * .45, sDockB - Hv * .3, sDockB];
         const mx1 = lerp(x2, cx, 0.35), mx2 = lerp(x2, cx, 0.7);
-        Bp = { x:curve(bs, [x2, mx1, mx2, cx]), y:curve(bs, [y2, Hv * .5, Hv * .68, Hv * .55]), s:curve(bs, [k2, Hv * .26 / G.h, Hv * .28 / G.h, kDock]) };
+        Bp = { x: curve(bs, [x2, mx1, mx2, cx]), y: curve(bs, [y2, Hv * .5, Hv * .68, Hv * .55]), s: curve(bs, [k2, Hv * .26 / G.h, Hv * .28 / G.h, kDock]) };
       }
     }
-    path = { A, B:Bp, W, Hv, sHand, sLift, sDockB, curIdx: activeIdx };
+    path = { A, B: Bp, W, Hv, sHand, sLift, sDockB, curIdx: activeIdx };
   }
 
-  function layout(){
+  function layout() {
     // the stacked layout gives the tub its own space below the headline (.stage-space); the wide one stands it in the arc
     const W = stage.clientWidth, H = stage.clientHeight, mobile = !wide.matches, sp = $('.stage-space');
     let cx, y, h, lift = 0;
-    if (mobile || !arc){
-      cx = W*.5;
-      const cy = sp ? sp.offsetTop + sp.offsetHeight*.48 : H*.66;
-      h = sp ? Math.min(sp.offsetHeight*.8, H*.5, W*.9/.68) : H*.5;
-      y = Math.min(cy, H - h/2 - 36);
+    if (mobile && arc) {
+      // larger mobile tub resting above the ribbon so the white half-round crosses its vertical midpoint
+      const sr = stage.getBoundingClientRect(), ar = arc.getBoundingClientRect(), r = ar.width / 2 * .984;
+      cx = W * .5;
+      h = Math.min(sp ? sp.offsetHeight * .9 : H * .44, r * 1.85, W * .5 / .6783);
+      const base = ribbonTop ?? (ar.top - sr.top + r * .9);
+      y = base - 8 - h / 2;
+    } else if (mobile || !arc) {
+      cx = W * .5;
+      const cy = sp ? sp.offsetTop + sp.offsetHeight * .48 : H * .62;
+      h = sp ? Math.min(sp.offsetHeight * .92, H * .44, W * .62 / .68) : H * .44;
+      y = Math.min(cy, H - h / 2 - 36);
     } else {
       // centred on the white arc, its base just above the ribbon
       const sr = stage.getBoundingClientRect(), ar = arc.getBoundingClientRect(), r = ar.width / 2;
@@ -148,7 +173,7 @@ function initHeroJar(){
     Object.assign(G, { cx, y, h, lift });
     setFlight(canFly());
     img.style.height = h.toFixed(0) + 'px';
-    if (hf.active){
+    if (hf.active) {
       img.style.left = img.style.top = '0px';
       plan(W, innerHeight);
     } else {
@@ -161,17 +186,17 @@ function initHeroJar(){
 
   // where the tub sits on a photo slot: the same place, size and tilt as the product's own photo would show it. The
   // photos are the square shot (the tub 86% of the height, a hair below the centre) cropped to the slot.
-  function onSlot(el, inset){
+  function onSlot(el, inset) {
     const r = el.getBoundingClientRect();
     const m = new DOMMatrix(getComputedStyle(el).transform), th = Math.atan2(m.b, m.a);
     // sized by the slot's height: the photo is fitted inside it (the desktop slot is tall, the phone one wide)
     const boxH = inset ? (el.offsetHeight - inset) * Math.hypot(m.a, m.b) : r.height, off = boxH * .0104;
     const cy = r.top + r.height / 2;
-    return { cy, x:r.left + r.width / 2 - Math.sin(th) * off, y:cy + Math.cos(th) * off, k:boxH * .86 / G.h, rot:th * 180 / Math.PI };
+    return { cy, x: r.left + r.width / 2 - Math.sin(th) * off, y: cy + Math.cos(th) * off, k: boxH * .86 / G.h, rot: th * 180 / Math.PI };
   }
 
   // while it flies: place the tub for the (smoothed) scroll position
-  function flightRender(){
+  function flightRender() {
     const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
     cur += (scrollY - cur) * (1 - Math.exp(-dt * 12)); if (Math.abs(scrollY - cur) < .05) cur = scrollY;
     const activeIdx = state.benefitIdx || 0;
@@ -180,10 +205,10 @@ function initHeroJar(){
     // the story's own copy of the tub is the one on show between the two flights
     const story = sc >= path.sHand - 1 && (!path.B || sc < path.sLift);
     hf.landed = story;
-    if (story){ layer.style.visibility = 'hidden'; return; }
+    if (story) { layer.style.visibility = 'hidden'; return; }
     layer.style.visibility = 'visible';
     const P = sc < path.sHand ? path.A : path.B;
-    if (!P){ layer.style.visibility = 'hidden'; return; }
+    if (!P) { layer.style.visibility = 'hidden'; return; }
     lean.x += (mouse.x - lean.x) * .06; lean.y += (mouse.y - lean.y) * .06;
     const home = 1 - smooth(0, Hv * .25, sc);                           // the hero's own sway fades out once it sets off
     const e = 4, dx = (P.x(sc + e) - P.x(sc - e)) / (2 * e);            // sideways speed per px scrolled: lean into every turn
@@ -192,19 +217,19 @@ function initHeroJar(){
     let k = P.s(sc);
     let rot = clamp(dx * Hv / path.W * 12.6, -14, 14) + home * (Math.sin(t * .55) * 2.2 + lean.x * 6);
     let op = 1;
-    if (P === path.A){
+    if (P === path.A) {
       hf.flyingIdx = 0;
-      if (img.dataset.curProd !== 'gummies'){
+      if (img.dataset.curProd !== 'gummies') {
         img.src = CUTS.gummies;
         img.dataset.curProd = 'gummies';
       }
-      if (sc < path.sHand * 0.4 && state.benefitIdx !== 0){
+      if (sc < path.sHand * 0.4 && state.benefitIdx !== 0) {
         state.benefitIdx = 0;
       }
       // fill the empty Lung Booster card in "You deserve the best" as it comes by, and let go as it scrolls away
-      if (slotA){
+      if (slotA) {
         const d = onSlot(slotA, 18), w = 1 - smooth(.1, .42, Math.abs(d.cy - Hv * .47) / Hv);
-        if (w > 0){ x = lerp(x, d.x, w); y = lerp(y, d.y, w); k = lerp(k, d.k, w); rot = lerp(rot, d.rot, w); }
+        if (w > 0) { x = lerp(x, d.x, w); y = lerp(y, d.y, w); k = lerp(k, d.k, w); rot = lerp(rot, d.rot, w); }
       }
       rot += -1.06 * smooth(path.sHand - Hv * .3, path.sHand, sc);       // meets the story's tilt
       const q = smooth(path.sHand - Hv * .5, path.sHand, sc);            // the shadow settles into the story's
@@ -213,7 +238,7 @@ function initHeroJar(){
       // Route B: between story lineup and benefits slot
       hf.flyingIdx = activeIdx;
       const activeProd = PRODUCTS[activeIdx] || PRODUCTS[0];
-      if (img.dataset.curProd !== activeProd.id){
+      if (img.dataset.curProd !== activeProd.id) {
         img.src = CUTS[activeProd.id];
         img.dataset.curProd = activeProd.id;
       }
@@ -222,7 +247,7 @@ function initHeroJar(){
       document.documentElement.classList.toggle('ben-docked', docked);
       document.documentElement.classList.toggle('flight-in-air', !docked && sc >= path.sLift);
 
-      if (docked){
+      if (docked) {
         // While docked in Benefits, the card slot itself renders the active product.
         // Hiding #flight completely prevents any ghosting or overlap!
         layer.style.visibility = 'hidden';
@@ -231,7 +256,7 @@ function initHeroJar(){
 
       // In air between story lineup and benefits:
       layer.style.visibility = 'visible';
-      if (!slotB){
+      if (!slotB) {
         itemB = $('#benStage .bi.on') || $('#benStage .bi:first-child');
         slotB = itemB && $('.bi-img', itemB);
       }
@@ -245,7 +270,7 @@ function initHeroJar(){
     // the ground shadow: strongest while it rests at a marked stop, gone while docked or in flight between
     let sh = 0;
     if (P === path.A) for (const s0 of stops) sh = Math.max(sh, 1 - smooth(0, Hv * .12, Math.abs(sc - s0)));
-    if (shadow){
+    if (shadow) {
       const th = G.h * k, tw = th * (img.naturalWidth || 814) / (img.naturalHeight || 1200), r = rot * Math.PI / 180;
       shadow.style.opacity = sh.toFixed(3);
       shadow.style.width = (tw * 1.05).toFixed(0) + 'px'; shadow.style.height = (th * .12).toFixed(0) + 'px';
@@ -254,7 +279,7 @@ function initHeroJar(){
     img.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${k.toFixed(4)}) rotate(${rot.toFixed(2)}deg)`;
   }
 
-  function render(){
+  function render() {
     if (hf.active) return flightRender();
     const t = performance.now() / 1000, live = !reduce;
     lean.x += (mouse.x - lean.x) * .06; lean.y += (mouse.y - lean.y) * .06;
@@ -269,7 +294,7 @@ function initHeroJar(){
   img.addEventListener('load', layout);
   layout();
 
-  if (!reduce && matchMedia('(pointer:fine)').matches){
+  if (!reduce && matchMedia('(pointer:fine)').matches) {
     stage.addEventListener('pointermove', e => {
       const r = stage.getBoundingClientRect();
       mouse.x = (e.clientX - r.left) / r.width - .5; mouse.y = (e.clientY - r.top) / r.height - .5;
@@ -277,24 +302,26 @@ function initHeroJar(){
     stage.addEventListener('pointerleave', () => { mouse.x = mouse.y = 0; });
   }
 
-  // no flight (phones, reduced motion): over the first 60% of a screen the tub tips over and settles down onto the
+  // no flight (reduced motion / missing landmarks): over the first 60% of a screen the tub tips over and settles down onto the
   // ribbon as the band comes up
-  if (!reduce && ScrollTrigger){
-    gsap.fromTo(box, { y:() => -G.lift, rotation:0 }, { y:0, rotation:-20, ease:'none',
-      scrollTrigger:{ trigger:stage, start:'top top', end:() => '+=' + innerHeight * .6, scrub:.9, invalidateOnRefresh:true } });
+  if (!reduce && ScrollTrigger && !canFly()) {
+    gsap.fromTo(box, { y: () => -G.lift, rotation: 0 }, {
+      y: 0, rotation: -20, ease: 'none',
+      scrollTrigger: { trigger: stage, start: 'top top', end: () => '+=' + innerHeight * .6, scrub: .9, invalidateOnRefresh: true }
+    });
   }
 
   let running = false, started = false, seen = true;
   const play = () => { if (running || !started || reduce) return; running = true; gsap.ticker.add(render); };
   const pause = () => { if (!running) return; running = false; gsap.ticker.remove(render); };
   const sync = () => { if (hf.active || (seen && !document.hidden)) play(); else pause(); };   // the flight never stops: it follows the whole page
-  gsap.set(img, { autoAlpha:0 });
+  gsap.set(img, { autoAlpha: 0 });
 
   return {
-    start(){
+    start() {
       if (started) return;
       started = true;
-      gsap.to(img, { autoAlpha:1, duration:reduce ? 0 : 1.2, ease:'power2.out' });
+      gsap.to(img, { autoAlpha: 1, duration: reduce ? 0 : 1.2, ease: 'power2.out' });
       render(); play();
       // in the hero only: animate while it is on screen and the tab is visible
       if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => { seen = e.isIntersecting; sync(); }).observe(stage);
