@@ -4,13 +4,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Stories | TranzLife Biosciences</title>
-  <meta name="description"
-    content="Stories from TranzLife: plain-spoken guides on quitting smoking, lung recovery, immunity, liver health and period comfort.">
-  <meta property="og:title" content="Stories | TranzLife Biosciences">
-  <meta property="og:description"
-    content="Plain-spoken wellness guides from TranzLife: lungs, immunity, liver and period comfort.">
-  <meta property="og:type" content="website">
+  <base href="/">
+  <!-- links from before stories had their own addresses: stories.html#<story> -> /stories/<story>, #cat-<category> -> /stories?category=<category> -->
+  <script>(function(){var h=decodeURIComponent(location.hash.slice(1));if(!h)return;var c=/^cat-(.+)$/.exec(h);if(location.pathname.replace(/\/+$/,'')!=='/stories'&&!/\.html$/.test(location.pathname))return;location.replace(c?'/stories?category='+encodeURIComponent(c[1]):'/stories/'+encodeURIComponent(h))})()</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
@@ -23,16 +19,16 @@
 
 <body>
   <header class="nav scrolled" id="nav">
-    <a class="brand" href="index.html#home" aria-label="TranzLife Biosciences home">
+    <a class="brand" href="/#home" aria-label="TranzLife Biosciences home">
       <span class="logo-em" aria-hidden="true"></span>
       <span class="logo-word" aria-hidden="true"></span>
     </a>
     <nav class="nav-pills" aria-label="Main">
-      <a href="index.html#home">Home</a>
-      <a href="index.html#products">Products</a>
-      <a href="index.html#benefits">Benefits</a>
-      <a href="index.html#science">Science</a>
-      <a href="stories.html" class="on">Stories</a>
+      <a href="/#home">Home</a>
+      <a href="/#products">Products</a>
+      <a href="/#benefits">Benefits</a>
+      <a href="/#science">Science</a>
+      <a href="/stories" class="on">Stories</a>
     </nav>
     <div class="nav-act">
       <button class="bag" id="bagBtn" aria-label="Open bag">
@@ -42,7 +38,7 @@
         </svg>
         <em id="bagCount">0</em>
       </button>
-      <a class="pill" href="index.html#shop"><i aria-hidden="true">↗</i><b>Shop</b></a>
+      <a class="pill" href="/#shop"><i aria-hidden="true">↗</i><b>Shop</b></a>
     </div>
   </header>
 
@@ -56,25 +52,25 @@
       </div>
       <p class="f-big">Live naturally.<span>Live healthier.</span></p>
       <div class="f-row">
-        <div><a class="pill" href="index.html#shop"><i aria-hidden="true">↗</i><b>Shop all products</b></a></div>
+        <div><a class="pill" href="/#shop"><i aria-hidden="true">↗</i><b>Shop all products</b></a></div>
         <div class="f-col">
-          <h4>Shop</h4><a href="index.html#shop">All products</a><a href="index.html#finder">Product finder</a><a
-            href="index.html#products">Products</a>
+          <h4>Shop</h4><a href="/#shop">All products</a><a href="/products">Product details</a><a href="/#finder">Product finder</a><a
+            href="/#products">Products</a>
         </div>
         <div class="f-col">
-          <h4>Customer policy</h4><a href="policies.html#terms">Terms &amp; Conditions</a><a
-            href="policies.html#privacy">Privacy Policy</a><a href="policies.html#shipping">Shipping &amp; Delivery</a><a
-            href="policies.html#refunds">Cancellation &amp; Refunds</a><a href="policies.html#disclaimer">Health
-            Disclaimer</a><a href="policies.html#grievance">Contact &amp; Grievance</a><a
-            href="sitemap.html">Sitemap</a>
+          <h4>Customer policy</h4><a href="/policies#terms">Terms &amp; Conditions</a><a
+            href="/policies#privacy">Privacy Policy</a><a href="/policies#shipping">Shipping &amp; Delivery</a><a
+            href="/policies#refunds">Cancellation &amp; Refunds</a><a href="/policies#disclaimer">Health
+            Disclaimer</a><a href="/policies#grievance">Contact &amp; Grievance</a><a
+            href="/sitemap">Sitemap</a>
         </div>
         <div class="f-col">
-          <h4>Company</h4><a href="index.html#insider">Why TranzLife</a><a href="index.html#process">Pipeline</a><a
-            href="index.html#lab">R&amp;D</a><a href="index.html#science">Science</a><a href="stories.html">Stories</a>
+          <h4>Company</h4><a href="/#insider">Why TranzLife</a><a href="/#process">Pipeline</a><a
+            href="/#lab">R&amp;D</a><a href="/#science">Science</a><a href="/stories">Stories</a>
         </div>
         <div class="f-col">
-          <h4>Help</h4><a href="index.html#contact">Contact</a><a href="index.html#contact">Retail partners</a><a
-            href="index.html#contact">Corporate gifting</a>
+          <h4>Help</h4><a href="/#contact">Contact</a><a href="/#contact">Retail partners</a><a
+            href="/#contact">Corporate gifting</a>
         </div>
         <div class="f-col">
           <h4>Follow us</h4>

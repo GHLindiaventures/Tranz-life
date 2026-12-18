@@ -37,6 +37,8 @@ function loadConfig(env = process.env){
   const contactEmail = (get('CONTACT_EMAIL') || DEFAULT_CONTACT_EMAIL).toLowerCase();
   if (!validEmail(contactEmail)) problems.push(`CONTACT_EMAIL "${contactEmail}" does not look like an email address.`);
 
+  const seo = readSeo(get, problems);
+
   if (problems.length) throw new ConfigError(problems);
   // the website's public address: links in emails, and where Cashfree sends its webhooks (SITE_URL, else ALLOWED_ORIGIN)
   const siteUrl = (get('SITE_URL') || allowedOrigin).replace(/\/+$/, '');
@@ -55,6 +57,7 @@ function loadConfig(env = process.env){
     localDbDir:get('LOCAL_DB_DIR') || fileURLToPath(new URL('../.data/db', import.meta.url)),
     merchant:{ upiId, name:get('MERCHANT_NAME') || 'TranzLife Biosciences' },
     siteUrl,
+    seo,
     razorpay,
     cashfree,
     // the payment gateways that are set up, in the order the checkout tries them
@@ -76,6 +79,21 @@ function loadSettings(){
   return loadConfig(process.env);
 }
 
+// Search engines and AI assistants (modules/seo). SEO_SITE_URL: the one address every page is filed under (canonical),
+// https://tranzlife.in unless set. SEO_SHELL_ORIGIN: where the built page templates can be fetched from when they are not
+// on this server's disk (Vercel: the site's own public address, set from VERCEL_PROJECT_PRODUCTION_URL). INDEXNOW_KEY: the
+// key of the file published at /<key>.txt; set, a changed story is announced to Bing and the other IndexNow engines.
+function readSeo(get, problems){
+  const siteUrl = (get('SEO_SITE_URL') || 'https://tranzlife.in').replace(/\/+$/, '');
+  if (!/^https?:\/\/[^/]+$/.test(siteUrl)) problems.push('SEO_SITE_URL should be just the website address, like https://tranzlife.in');
+  const vercelHost = get('VERCEL_PROJECT_PRODUCTION_URL');
+  const shellOrigin = (get('SEO_SHELL_ORIGIN') || (vercelHost ? `https://${vercelHost}` : '')).replace(/\/+$/, '');
+  if (shellOrigin && !/^https?:\/\/[^/]+$/.test(shellOrigin)) problems.push('SEO_SHELL_ORIGIN should be just a website address, like https://tranzlife.in');
+  const indexNowKey = get('INDEXNOW_KEY');
+  if (indexNowKey && !/^[A-Za-z0-9-]{8,128}$/.test(indexNowKey)) problems.push('INDEXNOW_KEY should be 8 to 128 letters, numbers or dashes.');
+  return { siteUrl, shellOrigin, indexNowKey };
+}
+
 function readRazorpay(get, problems){
   const keyId = get('RAZORPAY_KEY_ID'), keySecret = get('RAZORPAY_KEY_SECRET');
   if (!keyId && !keySecret) return null;
@@ -95,12 +113,13 @@ function readCashfree(get, problems){
   return { clientId, clientSecret, env };
 }
 
-// PAYMENT_GATEWAYS: the order the checkout tries the gateways in, for example "razorpay,cashfree" (the default) or
-// "cashfree,razorpay". When the first one cannot take the payment (down, or refused), the next one does. Only the
+// PAYMENT_GATEWAYS: the order the checkout tries the gateways in: "cashfree,razorpay" (the default: Cashfree's own
+// checkout window first, Razorpay's UPI and Card tabs when Cashfree cannot take the payment). Cashfree is a hosted
+// checkout, so it only works as the FIRST gateway; listed after Razorpay it is not used. When the first one cannot take the payment (down, or refused), the next one does. Only the
 // gateways whose keys are set are used.
 function readGatewayOrder(get, problems, keys){
   const raw = get('PAYMENT_GATEWAYS').toLowerCase();
-  const listed = raw ? raw.split(',').map(s => s.trim()).filter(Boolean) : GATEWAYS;
+  const listed = raw ? raw.split(',').map(s => s.trim()).filter(Boolean) : ['cashfree', 'razorpay'];
   const unknown = listed.filter(g => !GATEWAYS.includes(g));
   if (unknown.length) problems.push(`PAYMENT_GATEWAYS can list only ${GATEWAYS.join(' and ')} (got "${unknown.join(', ')}").`);
   return [...new Set(listed)].filter(g => GATEWAYS.includes(g) && keys[g]);

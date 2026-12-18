@@ -48,7 +48,6 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     const { customer, errors } = checkCustomer(body.customer || {});
     if (errors) throw badRequest(Object.values(errors)[0]);
     const ref = orderRef(new Date(), randomBytes(8));
-    const razorpayOrderId = await createRazorpayOrder(ref, priced.total);
     const upiId = merchant.upiId || null;
 
     // the products stay locked from the final stock check until the order is saved, so two customers cannot both
@@ -57,19 +56,41 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
       await products.lockForCheckout(t, priced.items.map(i => i.id));
       const final = await priceBag(t, lines);
       if (final.total !== priced.total) throw conflict('price_changed', 'Our prices just changed. Please check your bag and try again.');
-      await repo.insertOrder(t, { ref, customerId, customer, priced, upiId, razorpayOrderId });
+      await repo.insertOrder(t, { ref, customerId, customer, priced, upiId, razorpayOrderId:null });
       await repo.addEvent(t, ref, 'placed');
     });
     await customers.rememberAddress(customerId, customer);
     log.info(`[orders] ${ref} placed: ₹${priced.total} for ${customer.name}`);
 
-    // how the checkout page can take the payment. It never names a gateway to the customer: razorpay is what its payment
-    // script needs for cards and, on a phone, UPI apps
+    let options;
+    try { options = await payOptions(ref); }
+    catch(err){
+      // nothing can take the payment: this checkout ends now, so it holds no stock
+      await expire(ref, 'No way to pay was available').catch(() => {});
+      throw err;
+    }
     return {
       ref, items:priced.items, subtotal:priced.subtotal, shipping:priced.shipping, total:priced.total, currency:priced.currency,
-      ...payments.checkoutOptions({ razorpayOrderId }),
-      ...(upiId ? { upi:{ id:upiId, name:merchant.name, uri:upiUri({ vpa:upiId, name:merchant.name, amount:priced.total, note:ref }) } } : {}),
-      ...(razorpayOrderId ? { razorpay:{ keyId:razorpay.keyId, orderId:razorpayOrderId, amount:toPaise(priced.total), currency:'INR', name:merchant.name } } : {})
+      ...options,
+      ...(upiId ? { upi:{ id:upiId, name:merchant.name, uri:upiUri({ vpa:upiId, name:merchant.name, amount:priced.total, note:ref }) } } : {})
+    };
+  }
+
+  // How the checkout page takes this order's payment. It never names a gateway to the customer.
+  //   hosted      Cashfree's own checkout window for the order: { sessionId, mode }. The first choice while Cashfree works
+  //   razorpay    what the page's own UPI and Card tabs need (the order's Razorpay order, made only now that they are used)
+  //   upiQr, appPay, testPayments   how those tabs pay (payments.service.js)
+  // allowHosted false: the customer chose the tabs, or the window could not open
+  async function payOptions(ref, { allowHosted = true } = {}){
+    const order = await repo.getOrder(db, ref);
+    const hosted = allowHosted ? await payments.hostedCheckout(order) : null;
+    const razorpayOrderId = hosted ? null : await ensureRazorpayOrder(order);
+    // gateways are set up but none can take this payment, and there is no UPI ID of our own to fall back on
+    if (payments.gateways.length > 0 && !hosted && !razorpayOrderId && !merchant.upiId) throw unavailable('Payments are not available right now. Please try again in a few minutes.');
+    return {
+      ...payments.ownFormOptions({ razorpayOrderId }),
+      ...(hosted ? { hosted } : {}),
+      ...(razorpayOrderId ? { razorpay:{ keyId:razorpay.keyId, orderId:razorpayOrderId, amount:toPaise(order.total), currency:'INR', name:merchant.name } } : {})
     };
   }
 
@@ -114,18 +135,36 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     return n;
   }
 
-  // a Razorpay order for the exact amount: Razorpay's script on the checkout page pays it (cards, and UPI apps on a
-  // phone), and Razorpay tells us when it is paid. Null when Razorpay is off or down: the order is then paid through the
-  // other gateway (UPI), or the own-UPI QR code if there is one.
-  async function createRazorpayOrder(ref, total){
+  // the order's Razorpay order, for the exact amount (made once): Razorpay's script on the checkout page pays it (cards, and
+  // UPI apps on a phone), and Razorpay tells us when it is paid. Null when Razorpay is off or down: the order is then paid
+  // through the own-UPI QR code if there is one.
+  async function ensureRazorpayOrder(order){
+    if (order.razorpayOrderId) return order.razorpayOrderId;
     if (!razorpay || !payments.gateways.some(g => g.name === 'razorpay')) return null;
-    try { return (await razorpay.createOrder({ amount:toPaise(total), receipt:ref, notes:{ ref } })).id; }
-    catch(err){
-      log.error(`[razorpay] could not create a Razorpay order for ${ref}: ${err.message}`);
-      // nothing else can take the payment
-      if (!merchant.upiId && !payments.gateways.some(g => g.name !== 'razorpay')) throw unavailable('Payments are not available right now. Please try again in a few minutes.');
+    try {
+      const id = (await razorpay.createOrder({ amount:toPaise(order.total), receipt:order.ref, notes:{ ref:order.ref } })).id;
+      if (await repo.saveRazorpayOrder(db, order.ref, id)) return id;
+      return (await repo.getOrder(db, order.ref))?.razorpayOrderId || null;   // two requests at once: the other one made it
+    } catch(err){
+      log.error(`[razorpay] could not create a Razorpay order for ${order.ref}: ${err.message}`);
       return null;
     }
+  }
+
+  // The customer left the checkout window for the page's own UPI and Card tabs, or the window could not open (why:
+  // 'unavailable'). The window's order ends, so it cannot be paid by mistake; a payment that just arrived answers 409
+  // 'paid'. Answers with the options for the tabs.
+  async function otherWay(ref, body = {}){
+    const order = await find(ref);
+    await payments.leaveHosted(order, { broken:body.why === 'unavailable' });
+    return payOptions(ref, { allowHosted:false });
+  }
+
+  // the checkout page has just seen the checkout window close or finish: ask the gateway right now
+  async function checkNow(ref){
+    const order = await find(ref);
+    if (order.status === 'awaiting_payment') await payments.checkNow(order);
+    return publicStatus(await find(ref));
   }
 
   // the checkout page asking how the payment is going
@@ -248,7 +287,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   }
 
   return {
-    placeOrder, status, qr, upiLinks, confirmRazorpay, payTestCard, leaveCheckout, expireUnpaid, myOrders, myOrder, cancelMyOrder,
+    placeOrder, status, checkNow, otherWay, qr, upiLinks, confirmRazorpay, payTestCard, leaveCheckout, expireUnpaid, myOrders, myOrder, cancelMyOrder,
     myNotifications, readNotifications, reviewMyOrderItem, reviewWholeOrder
   };
 }

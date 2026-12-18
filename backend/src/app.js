@@ -37,6 +37,10 @@ import { productsRoutes } from './modules/products/products.routes.js';
 import { createProductService } from './modules/products/products.service.js';
 import { storiesRoutes, storyImageRoutes } from './modules/stories/stories.routes.js';
 import { createStoryService } from './modules/stories/stories.service.js';
+import { createIndexNow } from './modules/seo/indexnow.js';
+import { canonicalHost, seoRoutes } from './modules/seo/seo.routes.js';
+import { createSeoService } from './modules/seo/seo.service.js';
+import { createShells } from './modules/seo/seo.shell.js';
 import { createReportService } from './modules/reports/reports.service.js';
 import { createReturnService } from './modules/returns/returns.service.js';
 import { createSupportService } from './modules/support/support.service.js';
@@ -59,10 +63,14 @@ function createApp({ db, config, razorpay = null, cashfree = null, codes = null,
   const auth = createAuthService({ db, codes, log });
   const emailVerification = createEmailVerification({ db, mailer: infoMailer, testMode: !!config.otpTestMode, log });
   // the gateways that are set up, in the order the checkout tries them (PAYMENT_GATEWAYS)
-  const gateways = createGateways({ order: config.gateways || ['razorpay', 'cashfree'], clients: { razorpay, cashfree }, db, siteUrl: config.siteUrl || '', log });
+  const gateways = createGateways({ order: config.gateways || ['cashfree', 'razorpay'], clients: { razorpay, cashfree }, db, siteUrl: config.siteUrl || '', log });
   const payments = createPaymentService({ db, gateways, mailer, log });
   const products = createProductService({ db, log });
-  const stories = createStoryService({ db, log });
+  // search engines and AI assistants: the stories and products as pages they can read (modules/seo); a changed story is announced
+  const seoConfig = config.seo || {};
+  const indexNow = createIndexNow({ key: seoConfig.indexNowKey, siteUrl: seoConfig.siteUrl, log });
+  let seo = null;
+  const stories = createStoryService({ db, log, changed: id => (seo && indexNow.enabled ? indexNow.submit(seo.storyPaths(id)) : null) });
   const orders = createOrderService({ db, razorpay, payments, customers, products, merchant: config.merchant, mailer, log });
   // the admin panel's
   const admins = createAdminService({ db, firstOwner: { email: config.adminEmail, password: config.adminPassword }, log });
@@ -80,6 +88,7 @@ function createApp({ db, config, razorpay = null, cashfree = null, codes = null,
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
+  app.use(canonicalHost({ siteUrl: config.seo?.siteUrl || '' }));
   app.use('/api', securityHeaders, allowOrigin(config.allowedOrigin));
 
   app.get('/api/health', (req, res) => res.json({
@@ -98,9 +107,15 @@ function createApp({ db, config, razorpay = null, cashfree = null, codes = null,
   app.use('/api', adminRoutes({ db, admins, orderAdmin, customerAdmin, products, stories, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, mailer, log }));
   app.use('/api', (req, res) => res.status(404).json({ code: 'not_found', error: 'Not found.' }));
 
+  // the stories and products as pages for search engines and AI assistants, the sitemap and llms.txt (modules/seo)
+  seo = createSeoService({ products, stories, shells: createShells({ origin: seoConfig.shellOrigin, log }), siteUrl: seoConfig.siteUrl, log });
+  app.use(seoRoutes({ seo, log }));
+
   const staticDir = config.staticDir ?? fileURLToPath(new URL('../../frontend/dist', import.meta.url));
   if (staticDir && existsSync(join(staticDir, 'index.html'))) {
     app.use('/assets', express.static(join(staticDir, 'assets'), { immutable: true, maxAge: '1y' }));
+    // the page templates the SEO pages are made from (modules/seo) are never pages of their own
+    app.use('/_shell', (req, res, next) => { res.set('X-Robots-Tag', 'noindex, nofollow'); next(); });
     const cleanPages = new Map([
       ['/admin/', 'admin.html'],
       ['/account/', 'account.html']

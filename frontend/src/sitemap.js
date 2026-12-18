@@ -1,13 +1,14 @@
 // Sitemap page (sitemap.html): every page of the site as links, grouped by category like Flipkart's sitemap. The fixed
 // groups are in the HTML; this fills the ones that change on the admin panel. Every link goes to a real address:
 //   Shop                each product type (index.html#shop-<type>: the shop with that filter on) and each product
-//                       (index.html#product-<id>: its card in the shop). See app/arrival.js.
-//   Wellness Articles   each story category (stories.html#cat-<category>) and each published story (stories.html#<slug>)
+//                       (/products/<product>: its page). See app/arrival.js for the shop's own deep links.
+//   Wellness Articles   each story category (/stories?category=<category>) and each published story (/stories/<story>)
 //   Health & Wellness   each need in the product finder (index.html#finder-<product id>)
 import { esc } from './utils/html.js';
 import { loadCatalogue, shopProducts } from './features/products/catalogue.js';
 import { NEEDS } from './data/needs.js';
 import { PRODUCTS } from './data/products.js';
+import { productPath, storyPath, storiesPath } from './seo/slugs.js';
 
 const API = (import.meta.env.VITE_PAYMENT_API || '').trim().replace(/\/+$/, '');
 const slugify = t => t.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -29,7 +30,7 @@ async function fillShop(){
     .map(([key, label]) => [key, label, products.filter(p => (known.has(p.cat) ? p.cat : 'other') === key)])
     .filter(([, , list]) => list.length)
     .map(([key, label, list]) => column(label, key === 'other' ? '' : `index.html#shop-${key}`,
-      list.map(p => [`index.html#product-${p.id}`, p.name])))
+      list.map(p => [productPath(p.id), p.name])))
     .join('');
 }
 
@@ -48,7 +49,7 @@ async function fillStories(){
     byCat.get(s.category).push(s);
   }
   el.innerHTML = [...byCat].map(([cat, list]) =>
-    column(cat, `stories.html#cat-${slugify(cat)}`, list.map(s => [`stories.html#${s.id}`, s.title]))).join('');
+    column(cat, storiesPath(slugify(cat)), list.map(s => [storyPath(s.id), s.title]))).join('');
 }
 
 function fillHealth(){

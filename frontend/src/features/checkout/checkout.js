@@ -1,4 +1,6 @@
-// Checkout dialog: delivery details -> payment (UPI or card) -> receipt.
+// Checkout dialog: delivery details -> payment (one Pay button for the payment gateway's own window, or UPI / card tabs) -> receipt.
+//   Hosted (order.hosted): Pay -> the gateway's window over this page (UPI, card + the bank's OTP, net banking) -> confirmed by itself.
+//                          "Pay another way" (or a window that can't open) switches to the tabs below.
 // The payment step mirrors a clean 3-column UPI layout (method on the left, QR/UPI apps in the middle, summary on the right):
 //   UPI on a computer: "Show QR code" -> a QR code for this order -> scan it with any UPI app -> PIN in the app -> confirmed by itself.
 //   UPI on a phone:    tap Google Pay, PhonePe, Paytm, BHIM or another app -> PIN in the app -> confirmed by itself.
@@ -187,6 +189,14 @@ function template(){
             <p class="co-err" role="alert" hidden></p>
             <div class="co-pane" id="coPane-upi" role="tabpanel" aria-labelledby="coTab-upi" data-pane="upi"></div>
             ${gw.methods.includes('card') ? `<form class="co-pane co-card" id="coPane-card" role="tabpanel" aria-labelledby="coTab-card" data-pane="card" novalidate hidden>${cardPane()}</form>` : ''}
+            <div class="co-pane co-hosted" id="coPane-hosted" data-pane="hosted" hidden>
+              <span class="co-hosted-ic" aria-hidden="true">${ICONS.lock}</span>
+              <h5 class="co-pane-h">Pay <span data-amt></span> securely</h5>
+              <p class="co-pane-sub">Choose UPI, a debit or credit card, or net banking in the payment window. Your bank may ask for an OTP to confirm.</p>
+              <button class="btn-cream co-cta" type="button" data-hosted-pay><span>Pay <b data-amt></b></span><i aria-hidden="true">→</i></button>
+              <p class="co-hosted-safe">${ICONS.lock}<span>Your card details and UPI PIN go straight to the secure payment window, never to this website.</span></p>
+              <button class="co-link" type="button" data-hosted-other>Pay another way</button>
+            </div>
           </div>
         </div>
       </div>
@@ -294,6 +304,14 @@ function renderUpi(){
   if (upiView === 'qr') setQrState('idle');
 }
 const shownMethods = () => els('.co-method').filter(b => !b.hidden).map(b => b.dataset.m);
+// the payment step for this order: the one Pay button (hosted checkout window), or the UPI / Card tabs
+function showPay(){
+  const hosted = !!order.hosted;
+  box.classList.toggle('co-is-hosted', hosted);
+  if (!hosted) return selectMethod(order.methods.includes(method) ? method : order.methods[0], true);
+  stopQr(); showErr('');
+  els('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== 'hosted'; });
+}
 
 // ---------- step 1: details ----------
 async function submitDetails(e){
@@ -308,7 +326,7 @@ async function submitDetails(e){
   catch(err){ setBusy(''); showErr(err.message); return; }
   setBusy('');
   renderSummary(order); fillPayment(order);
-  setView('pay'); selectMethod(order.methods.includes(method) ? method : order.methods[0], true);
+  setView('pay'); showPay();
 }
 
 // ---------- quantities in the order summary ----------
@@ -356,7 +374,7 @@ function queueReorder(){
     // the server's prices (the same maths), keeping the focus on the − / + the customer was using
     const f = document.activeElement?.closest?.('.co-qty button');
     order = o; renderSummary(order, f && box.contains(f) ? { id:f.dataset.id, d:f.dataset.qty } : null); fillPayment(order);
-    selectMethod(order.methods.includes(method) ? method : order.methods[0], true);
+    showPay();
   }, REORDER_MS);
 }
 function cancelReorder(){ clearTimeout(reorderTimer); reorderRun++; box?.classList.remove('co-reordering'); }
@@ -368,6 +386,50 @@ function selectMethod(m, force){
   method = m; showErr('');
   els('.co-method').forEach(b => { const on = b.dataset.m === m; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
   els('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== m; });
+}
+
+// --- The checkout window (order.hosted): one Pay button opens the payment gateway's own window over this page, where the
+// customer picks UPI, card (the bank's OTP step is inside it) or net banking. gw.payHosted runs straight from the tap.
+function payHosted(){
+  if (busy || !order?.hosted) return;
+  showErr(''); const run = ++payRun;
+  const pay = gw.payHosted(order, { onWaiting:() => { if (run === payRun) setBusy('Confirming your payment with your bank…'); } });
+  payCancel = pay.cancel; setBusy('Complete your payment in the window that opened…', true);
+  pay.done.then(r => {
+    if (run !== payRun) return;
+    payCancel = null; setBusy('');
+    placed({ status:r.status, paymentId:r.paymentId || null, utr:null, via:'online', paidWith:'Online payment' });
+  }, err => {
+    if (run !== payRun) return;
+    payCancel = null; setBusy('');
+    if (err.code === 'cancelled') return;
+    if (err.code === 'unavailable') return otherWay('unavailable');
+    showErr(err.message);
+  });
+}
+
+// The customer chose "Pay another way", or the window could not open (why 'unavailable'): the page's own UPI and Card tabs
+// take over. If the payment had just arrived, the order is paid after all.
+async function otherWay(why){
+  if (busy || !order?.hosted) return;
+  const was = order; showErr(''); payRun++;
+  setBusy('One moment…');
+  try {
+    const o = await gw.otherWay(was, why);
+    if (order !== was) return setBusy('');
+    order = { ...was, ...o, hosted:null, upiMode:o.upiQr ? 'gateway' : 'company' };
+    setBusy(''); fillPayment(order); showPay();
+    if (why === 'unavailable') showErr("We couldn't open the payment window here, so you can pay with UPI or a card below instead.");
+  } catch(err){
+    setBusy('');
+    if (err.code === 'paid'){
+      try {
+        const s = await gw.status(was);
+        if (s.status === 'paid') return placed({ status:'paid', paymentId:s.paymentId || null, utr:null, via:'online', paidWith:'Online payment' });
+      } catch(e){}
+    }
+    showErr(err.message);
+  }
 }
 
 // --- UPI on a computer: the QR code for this order. It lasts 10 minutes; the page confirms by itself once it is paid.
@@ -712,6 +774,8 @@ function build(){
     if (t.closest('[data-busy-cancel]')) return payCancel?.();
     if (t.closest('[data-co-back]')){ stopQr(); cancelReorder(); leaveUnpaid(); order = null; setView('details'); return; }
     const q = t.closest('.co-qty button'); if (q) return changeQty(q.dataset.id, +q.dataset.qty);
+    if (t.closest('[data-hosted-pay]')) return payHosted();
+    if (t.closest('[data-hosted-other]')) return otherWay('choice');
     const m = t.closest('.co-method'); if (m) return selectMethod(m.dataset.m);
     if (t.closest('[data-qr-show]')) return upiView === 'company' ? revealCompanyQr() : showQr();
     const s = t.closest('[data-qr-sim]');

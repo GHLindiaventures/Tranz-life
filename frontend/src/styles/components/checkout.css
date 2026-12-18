@@ -83,6 +83,17 @@ html.co-open{overflow:hidden}
 .co-pane-center{text-align:center}
 .co-pane-sub{margin-top:2px;font-size:14px;color:var(--muted)}
 .co-upi-mark{flex:none;height:20px;width:auto}
+/* the checkout window (one Pay button, no tabs): shown while the payment gateway's own window takes the payment */
+.co.co-is-hosted .co-methods{display:none}
+.co.co-is-hosted .co-paybox{grid-template-columns:minmax(0,1fr)}
+.co-hosted{display:grid;justify-items:center;gap:10px;text-align:center;padding:clamp(22px,3vw,34px)}
+.co-hosted[hidden]{display:none}
+.co-hosted-ic{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--ground);color:var(--forest)}
+.co-hosted-ic svg{width:22px;height:22px}
+.co-hosted .co-pane-sub{max-width:44ch;margin:0 0 4px}
+.co-hosted .co-cta{width:min(100%,340px);margin-top:12px}
+.co-hosted-safe{display:flex;gap:8px;align-items:flex-start;max-width:44ch;margin:4px 0 2px;font-size:12.5px;line-height:1.4;color:var(--muted);text-align:left}
+.co-hosted-safe svg{flex:none;width:15px;height:15px;margin-top:1px;color:var(--sage)}
 .co-step{display:flex;align-items:center;gap:10px;font-weight:800;font-stretch:84%;font-size:17px;margin-bottom:14px}
 .co-step span{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--cream);color:var(--on-cream);font-size:13px;font-stretch:100%}
 

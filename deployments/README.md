@@ -14,7 +14,7 @@ All deployment configurations and multi-service orchestration scripts live in `d
 From the repository root:
 
 ```bash
-npm run deploy          # Production (tranz-life.vercel.app)
+npm run deploy          # Vercel production deployment (the live site, tranzlife.in, is nginx + the Node server: see README.md → Deploy)
 npm run deploy:preview  # Preview deployment
 ```
 

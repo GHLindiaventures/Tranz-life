@@ -71,6 +71,7 @@ backend/
 │       ├── orders/              placing orders, UTRs, My Orders; the admin panel's order steps
 │       ├── payments/            Razorpay: client, confirming payments, webhook
 │       ├── reports/             the dashboard: totals, the orders chart, time ranges on Indian clocks
+│       ├── seo/                 the stories and products as pages for search engines and AI assistants, the sitemap, llms.txt, IndexNow (docs/seo.md)
 │       └── admin/               staff accounts and sign-in, and the admin panel itself (panel/)
 └── tests/                       end-to-end tests, one file per module
 ```
@@ -163,7 +164,7 @@ Some decisions worth knowing:
 
 ## The admin panel
 
-`https://<your site>/api/admin`. Everyone signs in with their own email and password. **Owners** can do everything;
+`https://tranzlife.in/api/admin`. Everyone signs in with their own email and password. **Owners** can do everything;
 **staff** handle orders, customers and stock, but cannot change products or prices, record refunds, export data or
 manage the team.
 
@@ -213,6 +214,9 @@ All in `backend/.env` (copy `.env.example`). Real environment variables win over
 | `PORT` | Default 8787 |
 | `TRUST_PROXY` | `true` when a host or proxy sits in front (it is on almost every host) |
 | `ALLOWED_ORIGIN` | Only if the website and the API are on different domains: the website's address |
+| `SEO_SITE_URL` | The one address every page is filed under in search engines. Default `https://tranzlife.in` ([docs/seo.md](../docs/seo.md)) |
+| `SEO_SHELL_ORIGIN` | Where the built page templates are fetched from when they are not on disk (Vercel sets it) |
+| `INDEXNOW_KEY` | Turns on IndexNow: Bing is told when a story changes. The key's file is in `frontend/public/` |
 
 If a setting is wrong (a Twilio SID that is not `AC…`, only one of the two Razorpay keys), the server refuses to start and says exactly what to fix.
 
@@ -230,8 +234,8 @@ The backend runs on Vercel next to the website: `api/index.js` (repo root) runs 
    ```
    It **replaces** the live data (products, prices, stock, photos, staff, customers, orders, enquiries) with this computer's, so do it before the live shop takes real orders. Logins are not copied: everyone signs in again.
 
-5. **Razorpay webhook:** `https://<your site>/api/webhooks/razorpay` (see the main README, Payments).
-6. Check `https://<your site>/api/health`. It should say `"database":"postgres"` and `"login":"twilio"`.
+5. **Razorpay webhook:** `https://tranzlife.in/api/webhooks/razorpay` (see the main README, Payments).
+6. Check `https://tranzlife.in/api/health`. It should say `"database":"postgres"` and `"login":"twilio"`.
 
 A host that keeps a server running ([Render](https://render.com), [Railway](https://railway.app)) works too: root directory `backend`, start command `npm start`, `TRUST_PROXY=true`, and in `vercel.json` replace the `/api/:path*` rewrite's destination with `https://YOUR-BACKEND-ADDRESS/api/:path*`.
 
@@ -269,7 +273,7 @@ These need your accounts, money or decisions, so they can't be done from the cod
 
 15. Razorpay test keys, then the webhook, then KYC and live keys. Razorpay's KYC also checks that the site has Terms, Privacy, Refund, Shipping and Contact pages, which it does not have yet.
 
-**Once, on the admin panel** (`https://<your site>/api/admin`):
+**Once, on the admin panel** (`https://tranzlife.in/api/admin`):
 
 16. Set `ADMIN_EMAIL` (your email) and `ADMIN_PASSWORD` on the backend host, then sign in with them: that creates your owner account. If the password on the host was shared with anyone, change yours under **My account**.
 17. **Team:** add everyone who packs orders or answers customers, as **Staff** (orders, customers, stock) or **Owner** (also products, prices, refunds, exports and the team). Each person gets their own email and password.
