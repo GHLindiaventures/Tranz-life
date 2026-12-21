@@ -10,6 +10,13 @@ const toEnquiry = r => r && ({
   handledBy:r.handled_by, handledAt:r.handled_at, createdAt:r.created_at
 });
 
+// the same message from the same email in the last few minutes (a double click or a resend): it is not saved again
+async function recentDuplicate(db, { email, topic, message }, minutes = 2){
+  return !!await db.one(
+    `SELECT 1 FROM enquiries WHERE lower(email) = lower($1) AND topic = $2 AND message = $3
+       AND created_at > now() - make_interval(mins => $4) LIMIT 1`, [email, topic, message, minutes]);
+}
+
 async function insertEnquiry(db, { name, email, topic, message }){
   return toEnquiry(await db.one(
     'INSERT INTO enquiries (name, email, topic, message) VALUES ($1, $2, $3, $4) RETURNING *', [name, email, topic, message]));
@@ -44,4 +51,4 @@ async function setEnquiryStatus(db, id, status, admin){
      WHERE id = $1 RETURNING *`, [id, status, byName, adminId]));
 }
 
-export { STATUSES, insertEnquiry, searchEnquiries, countEnquiries, setEnquiryStatus };
+export { STATUSES, recentDuplicate, insertEnquiry, searchEnquiries, countEnquiries, setEnquiryStatus };

@@ -66,8 +66,25 @@ function initContactForm(){
   emailEl?.addEventListener('blur', () => { if (emailEl.value.trim()) checkEmail(); });
   emailEl?.addEventListener('input', () => { if (!hintEl?.hidden) showEmailHint(''); });
 
+  // while a message is on its way: the button says "Sending…", the form is locked, and further clicks or Enter presses
+  // do nothing (each send would otherwise be a new message and new emails)
+  let sending = false;
+  const sendBtn = form.querySelector('button[type="submit"]');
+  const sendLabel = sendBtn?.querySelector('b');
+  const idleText = sendLabel?.textContent.replace(/\s+/g, ' ').trim() || 'Send message';
+  function setSending(on){
+    sending = on;
+    form.classList.toggle('is-sending', on);
+    form.setAttribute('aria-busy', on ? 'true' : 'false');
+    form.querySelectorAll('input, select, textarea').forEach(el => { el.readOnly = on; if (el.tagName === 'SELECT') el.disabled = on; });
+    if (sendBtn) sendBtn.disabled = on;
+    if (sendLabel) sendLabel.textContent = on ? 'Sending…' : idleText;
+  }
+
   form.addEventListener('submit', async e => {
-    e.preventDefault(); const f = e.target, ok = $('#formOk');
+    e.preventDefault();
+    if (sending) return;
+    const f = e.target, ok = $('#formOk');
     const name = $('#f-name').value.trim(), email = $('#f-email').value.trim();
     const topic = $('#f-topic')?.value || 'Product question';
     const msg = ($('#f-msg')?.value || '').trim();
@@ -77,8 +94,8 @@ function initContactForm(){
 
     const endpoint = contactEndpoint();
     if (!endpoint){ say(NOT_CONNECTED(name)); f.reset(); return; }
-    const button = f.querySelector('button[type="submit"]');
-    if (button) button.disabled = true;
+    setSending(true);
+    ok.style.color = ''; ok.hidden = false; ok.textContent = 'Sending your message…';
     try {
       const res = await fetch(endpoint, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ name, email, topic, msg }) });
       const data = await res.json().catch(() => null);
@@ -89,7 +106,7 @@ function initContactForm(){
       say(`Thanks, ${name}. The TranzLife team endeavours to acknowledge enquiries within 48 hours.`);
       f.reset();
     } catch(err){ say('Sorry, the message could not be sent. Please try again in a moment.', true); }
-    finally { if (button) button.disabled = false; }
+    finally { setSending(false); }
   });
 }
 

@@ -1,0 +1,531 @@
+/* TranzLife AI floating orb: original 8.8s AI-assistant story (no website loader copy, no outer rotation, no words)
+   Scene 1: Calm sunlit TranzLife emblem
+   Scene 2: Deep emerald dusk swells upward
+   Scene 3A: Botanical AI listens/thinks (rhythmic 3-dot pulse)
+   Scene 3B: Insight sparks awaken (✦✧) as lime-mint horizon sweeps upward + warm golden leaf-smile draws
+   Scene 4: Horizon settles smoothly back to brand emblem */
+.tl-bot-root,
+.tl-bot-root * {
+  box-sizing: border-box;
+  font-family: var(--f-body, "Archivo", system-ui, sans-serif);
+  font-stretch: 100%;
+  letter-spacing: normal;
+}
+
+html.menu-open .tl-bot-root {
+  opacity: 0;
+  pointer-events: none
+}
+
+.tl-bot-orb {
+  --tl-dur: 8.8s;
+  position: fixed;
+  right: max(22px, env(safe-area-inset-right, 0px));
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  z-index: 65;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, .92);
+  background: #f5faf0;
+  color: #ffffff;
+  cursor: pointer;
+  overflow: hidden;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 12px 28px -8px rgba(14, 38, 18, .42), 0 0 22px rgba(140, 184, 106, .28);
+  transition: transform .24s var(--ease, ease), box-shadow .24s var(--ease, ease), border-color .24s, bottom .3s var(--ease, ease);
+}
+
+.tl-bot-orb:hover {
+  transform: translateY(-2px) scale(1.05);
+  border-color: #ffffff;
+  box-shadow: 0 16px 34px -8px rgba(14, 38, 18, .5), 0 0 28px rgba(176, 232, 120, .46);
+}
+
+.tl-bot-orb:active {
+  transform: scale(.95)
+}
+
+.tl-bot-orb:focus-visible {
+  outline: 2px solid var(--gold, #e3a21a);
+  outline-offset: 4px
+}
+
+/* ---------- Scene 1 & 4 Morning Botanical Pearl ---------- */
+.tl-bot-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle at 30% 24%, #ffffff 0%, #f4faee 58%, #dcebd0 100%);
+  box-shadow: inset 0 2px 4px #ffffff, inset 0 -4px 10px rgba(36, 80, 42, .12);
+}
+
+.tl-bot-bg::after {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  pointer-events: none;
+  background: linear-gradient(118deg, transparent 38%, rgba(255, 255, 255, .85) 50%, rgba(227, 162, 26, .16) 56%, transparent 65%);
+  transform: translateX(-115%);
+  animation: tl-ai-sheen var(--tl-dur) ease-in-out infinite;
+  will-change: transform;
+}
+
+/* ---------- Scene 2 & 3 Living Emerald AI Sphere + Sweeping Horizon Glow ---------- */
+.tl-bot-sky {
+  position: absolute;
+  inset: -4%;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: 46% 46% 50% 50% / 26% 26% 50% 50%;
+  background: radial-gradient(circle at 50% 28%, #1d4f25 0%, #0f3016 72%, #07190b 100%);
+  box-shadow: 0 -10px 18px 8px rgba(42, 128, 54, .45);
+  animation: tl-ai-sky var(--tl-dur) cubic-bezier(.4, 0, .2, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.tl-bot-horizon {
+  position: absolute;
+  width: 142%;
+  height: 86%;
+  left: -21%;
+  bottom: -26%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(ellipse 68% 62% at 50% 50%, rgba(208, 252, 152, .94) 0%, rgba(116, 222, 94, .72) 44%, rgba(42, 130, 52, .18) 70%, transparent 86%);
+  filter: blur(6px);
+  animation: tl-ai-horizon var(--tl-dur) ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* ---------- Story Viewport ---------- */
+.tl-bot-stage {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.tl-bot-em {
+  position: absolute;
+  display: block;
+  width: 42px;
+  aspect-ratio: 766/626;
+  background: url('../../assets/logo/logo-emblem.webp') center/contain no-repeat;
+  filter: drop-shadow(0 2px 4px rgba(20, 52, 24, .18));
+  animation: tl-ai-em var(--tl-dur) cubic-bezier(.4, 0, .2, 1) infinite;
+  will-change: transform, opacity;
+}
+
+/* Scene 3A: AI Listening / Thinking Pulse Dots (• • •) */
+.tl-bot-dots {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  animation: tl-ai-dots-wrap var(--tl-dur) cubic-bezier(.4, 0, .2, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.tl-bot-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #ffe38e 75%, #f0b938 100%);
+  box-shadow: 0 0 8px rgba(255, 224, 126, .85);
+  animation: tl-ai-dot-bounce var(--tl-dur) ease-in-out infinite;
+  will-change: transform;
+}
+
+.tl-bot-dot.d2 {
+  animation-delay: .16s
+}
+
+.tl-bot-dot.d3 {
+  animation-delay: .32s
+}
+
+/* Scene 3B: Botanical Care Sparkles + Warm Golden Leaf-Smile */
+.tl-bot-care-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.tl-bot-sparks {
+  transform-origin: 32px 28px;
+  animation: tl-ai-sparks var(--tl-dur) cubic-bezier(.38, .04, .22, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.tl-bot-spark-lg {
+  fill: #fffef2;
+  filter: drop-shadow(0 0 6px rgba(255, 234, 158, .9));
+}
+
+.tl-bot-spark-sm {
+  fill: #dcffd2;
+  transform-origin: 43px 22px;
+  filter: drop-shadow(0 0 4px rgba(190, 255, 168, .85));
+  animation: tl-ai-twinkle 1.6s ease-in-out infinite;
+}
+
+.tl-bot-smile {
+  fill: none;
+  stroke: #ffda73;
+  stroke-width: 2.15;
+  stroke-linecap: round;
+  stroke-dasharray: 1 1.1;
+  stroke-dashoffset: 1.05;
+  filter: drop-shadow(0 0 4px rgba(255, 218, 115, .55));
+  animation: tl-ai-smile var(--tl-dur) cubic-bezier(.4, 0, .2, 1) infinite;
+}
+
+/* Crisp glass highlight rim */
+.tl-bot-orb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(ellipse 68% 34% at 50% 10%, rgba(255, 255, 255, .32) 0%, rgba(255, 255, 255, 0) 74%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24);
+}
+
+/* Click toggle -> crisp Close cross */
+.tl-bot-x-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: 50%;
+  background: #24502a;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: scale(.6);
+  pointer-events: none;
+  transition: opacity .2s var(--ease, ease), transform .24s var(--ease, ease);
+}
+
+.tl-bot-x {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: #f4f8ef;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+}
+
+.tl-bot-orb.is-active {
+  border-color: rgba(244, 248, 239, .34)
+}
+
+.tl-bot-orb.is-active .tl-bot-bg,
+.tl-bot-orb.is-active .tl-bot-sky,
+.tl-bot-orb.is-active .tl-bot-stage {
+  opacity: 0
+}
+
+.tl-bot-orb.is-active .tl-bot-x-wrap {
+  opacity: 1;
+  transform: scale(1)
+}
+
+/* ================================================================
+   Original 8.8s AI Story Choreography (strict 0% == 100% seam)
+   ================================================================ */
+
+/* Gentle morning sheen on pearl surface */
+@keyframes tl-ai-sheen {
+
+  0%,
+  5% {
+    transform: translateX(-115%)
+  }
+
+  21%,
+  100% {
+    transform: translateX(115%)
+  }
+}
+
+/* Scene 1 Brand Emblem holds cleanly, gently recedes for AI story, returns cleanly */
+@keyframes tl-ai-em {
+  0% {
+    opacity: 1;
+    transform: scale(1)
+  }
+
+  13% {
+    opacity: 1;
+    transform: scale(1.04)
+  }
+
+  24% {
+    opacity: 1;
+    transform: scale(1)
+  }
+
+  34% {
+    opacity: 0;
+    transform: scale(.82)
+  }
+
+  89% {
+    opacity: 0;
+    transform: scale(.88)
+  }
+
+  97%,
+  100% {
+    opacity: 1;
+    transform: scale(1)
+  }
+}
+
+/* Scene 2 -> 4 Emerald AI sky rises smoothly and retreats */
+@keyframes tl-ai-sky {
+
+  0%,
+  23% {
+    opacity: 0;
+    transform: translate3d(0, 104%, 0)
+  }
+
+  35%,
+  84% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0)
+  }
+
+  95%,
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 104%, 0)
+  }
+}
+
+/* Sweeping lime-mint horizon glow across the emerald orb */
+@keyframes tl-ai-horizon {
+
+  0%,
+  30% {
+    opacity: .45;
+    transform: translate3d(0, 44%, 0) scale(.94)
+  }
+
+  54% {
+    opacity: .9;
+    transform: translate3d(0, 26%, 0) scale(1)
+  }
+
+  68% {
+    opacity: 1;
+    transform: translate3d(0, -46%, 0) scale(1.08)
+  }
+
+  81% {
+    opacity: .86;
+    transform: translate3d(0, 22%, 0) scale(.98)
+  }
+
+  92%,
+  100% {
+    opacity: .45;
+    transform: translate3d(0, 44%, 0) scale(.94)
+  }
+}
+
+/* Scene 3A AI Typing Dots appear, pulse smoothly, then dissolve upward into spark */
+@keyframes tl-ai-dots-wrap {
+
+  0%,
+  33% {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(.45)
+  }
+
+  38% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1)
+  }
+
+  53% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1)
+  }
+
+  58%,
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(.35)
+  }
+}
+
+@keyframes tl-ai-dot-bounce {
+
+  0%,
+  37%,
+  58%,
+  100% {
+    transform: translateY(0)
+  }
+
+  41% {
+    transform: translateY(-5px)
+  }
+
+  45% {
+    transform: translateY(0)
+  }
+
+  49% {
+    transform: translateY(-5px)
+  }
+
+  53% {
+    transform: translateY(0)
+  }
+}
+
+/* Scene 3B Insight Sparkles sweep upward across the lit horizon */
+@keyframes tl-ai-sparks {
+
+  0%,
+  54% {
+    opacity: 0;
+    transform: translate3d(4px, 5px, 0) scale(.4)
+  }
+
+  60% {
+    opacity: 1;
+    transform: translate3d(3px, 2px, 0) scale(1)
+  }
+
+  70% {
+    opacity: 1;
+    transform: translate3d(-3px, -3px, 0) scale(1.06)
+  }
+
+  80% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(.96)
+  }
+
+  86%,
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(.35)
+  }
+}
+
+@keyframes tl-ai-twinkle {
+
+  0%,
+  100% {
+    transform: scale(.82);
+    opacity: .78
+  }
+
+  50% {
+    transform: scale(1.14);
+    opacity: 1
+  }
+}
+
+/* Scene 3B Warm golden smile-arc draws beneath AI sparkles */
+@keyframes tl-ai-smile {
+
+  0%,
+  59% {
+    stroke-dashoffset: 1.05;
+    opacity: 0
+  }
+
+  61% {
+    opacity: .94
+  }
+
+  68%,
+  77% {
+    stroke-dashoffset: 0;
+    opacity: 1
+  }
+
+  83% {
+    stroke-dashoffset: -1.05;
+    opacity: 0
+  }
+
+  84%,
+  100% {
+    stroke-dashoffset: 1.05;
+    opacity: 0
+  }
+}
+
+@media (max-width:1080px) {
+  html.mb-on .tl-bot-orb {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px))
+  }
+}
+
+@media (max-width:620px) {
+  .tl-bot-orb {
+    right: 14px;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    width: 56px;
+    height: 56px
+  }
+
+  .tl-bot-em {
+    width: 36px
+  }
+
+  .tl-bot-dots {
+    gap: 4px
+  }
+
+  .tl-bot-dot {
+    width: 5px;
+    height: 5px
+  }
+}
+
+@media (prefers-reduced-motion:reduce) {
+
+  .tl-bot-bg::after,
+  .tl-bot-sky,
+  .tl-bot-horizon,
+  .tl-bot-em,
+  .tl-bot-dots,
+  .tl-bot-dot,
+  .tl-bot-sparks,
+  .tl-bot-spark-sm,
+  .tl-bot-smile {
+    animation: none !important
+  }
+
+  .tl-bot-sky,
+  .tl-bot-dots,
+  .tl-bot-sparks,
+  .tl-bot-smile {
+    opacity: 0 !important
+  }
+
+  .tl-bot-em {
+    opacity: 1 !important;
+    transform: none !important
+  }
+}

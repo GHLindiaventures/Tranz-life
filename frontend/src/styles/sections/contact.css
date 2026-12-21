@@ -20,3 +20,12 @@ input.is-invalid{border-color:var(--gold)}
 .c-gst{grid-column:1/-1;justify-self:end;margin:calc(-1 * clamp(30px,5vw,80px) + 12px) 0 0;font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .c-gst span{color:var(--ink);letter-spacing:.06em}
 .c-mail a{color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+
+/* sending: the button shows "Sending…" with a turning ring, and the form is locked until it finishes */
+#form.is-sending .send{cursor:progress;opacity:.85}
+#form.is-sending .send i{animation:send-spin .9s linear infinite}
+#form.is-sending .send i{font-size:0}
+#form.is-sending .send i::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent}
+#form.is-sending input,#form.is-sending select,#form.is-sending textarea{opacity:.7}
+@keyframes send-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#form.is-sending .send i{animation:none}}

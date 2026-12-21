@@ -28,13 +28,24 @@ function createEnquiryService({ db, mailer = null, acceptsMail = createDomainChe
     if (problem) throw fieldError('email', problem);
     if (!await acceptsMail(email.split('@')[1])) throw fieldError('email', `We cannot send email to ${email}. Please check the address for typos.`);
     const enquiry = { name, email, topic, message };
-    await repo.insertEnquiry(db, enquiry);
+    // the same message sent again within 2 minutes (a double click): already received, so no second record or emails.
+    // Checked and saved under a lock per email address, so sends arriving at the same instant cannot both get in.
+    const saved = await db.tx(async t => {
+      await t.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`enquiry:${email.toLowerCase()}`]);
+      if (await repo.recentDuplicate(t, enquiry)) return false;
+      await repo.insertEnquiry(t, enquiry);
+      return true;
+    });
+    if (!saved) return { ok:true, duplicate:true };
     // a receipt to the sender (their reply goes to the contact inbox), and an alert to the contact inbox
-    // (CONTACT_EMAIL, info@tranzlife.in by default), which can reply to the sender straight from it
+    // (CONTACT_EMAIL, info@tranzlife.in by default), which can reply to the sender straight from it. Both go out
+    // together, so the visitor waits for one send, not two.
     if (mailer?.isReady){
       const inbox = mailer.contactTo || mailer.notifyTo;
-      await mailer.notify(enquiryReceiptEmail({ enquiry, replyTo:inbox }));
-      if (inbox) await mailer.notify(enquiryAdminAlertEmail({ enquiry, to:inbox }));
+      await Promise.all([
+        mailer.notify(enquiryReceiptEmail({ enquiry, replyTo:inbox })),
+        inbox ? mailer.notify(enquiryAdminAlertEmail({ enquiry, to:inbox })) : null
+      ]);
     }
     return { ok:true };
   }
