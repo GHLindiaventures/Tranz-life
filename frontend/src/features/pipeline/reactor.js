@@ -1,4 +1,4 @@
-// Centered continuous process video with synced top overlay, custom video controls, and fullscreen modal.
+// Process video that plays on its own (no controls on the page) with a synced step overlay, plus a fullscreen modal that has controls.
 import { NSTAGE, RX } from '../../data/pipeline.js';
 import { $ } from '../../utils/dom.js';
 import processVideoUrl from '../../assets/process vedios/process vedio.mp4';
@@ -35,10 +35,12 @@ function initReactor(getProgress) {
     <div class="wrap process-layout">
       <div class="process-header">
         <p class="eyebrow">The TranzLife process</p>
-        <h3 class="h2 process-heading">From the roots of nature to the infinity of science</h3>
+        <!-- the empty pill is only the video's resting place inside the sentence; the video itself (#processGrow, below) is laid over it
+             by process-grow.js, which also grows it to full screen -->
+        <h3 class="h2 process-heading" aria-hidden="true"><span class="ph-line">From the roots <span class="process-slot" id="processSlot"></span> of nature</span> <span class="ph-line">to the infinity of science</span></h3>
       </div>
 
-      <div class="process-stage-wrap">
+       <div class="process-grow" id="processGrow">
         <div class="process-mini-card" id="processMiniCard">
           <video class="process-mini-video" id="processMiniVideo" src="${processVideoUrl}" muted playsinline loop preload="auto"></video>
           <div class="process-mini-scrim"></div>
@@ -50,19 +52,9 @@ function initReactor(getProgress) {
               </div>
               <p class="st-desc" id="processStepDesc">${RX[0].d}</p>
             </div>
-            <button class="process-fs-btn" id="miniFsBtn" type="button" aria-label="Full screen">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="15 3 21 3 21 9"></polyline>
-                <polyline points="9 21 3 21 3 15"></polyline>
-                <line x1="21" y1="3" x2="14" y2="10"></line>
-                <line x1="3" y1="21" x2="10" y2="14"></line>
-              </svg>
-            </button>
           </div>
-          <button class="pc-center-play" id="miniPlayBtn" type="button" aria-label="Pause video">${PAUSE_ICON}</button>
-          ${controlsMarkup('mini')}
         </div>
-      </div>
+       </div>
     </div>`;
 
   // Fullscreen modal mounted on document.body so it covers navbar/dock cleanly
@@ -98,11 +90,6 @@ function initReactor(getProgress) {
   const modalVideo = $('#processModalVideo', modal);
   const closeBtn = $('#processModalClose', modal);
 
-  const miniControls = $('#miniControls', slidesEl);
-  const miniPlayBtn = $('#miniPlayBtn', slidesEl);
-  const miniSeek = $('#miniSeek', slidesEl);
-  const miniFsBtn = $('#miniFsBtn', slidesEl);
-
   const modalControls = $('#modalControls', modal);
   const modalPlayBtn = $('#modalPlayBtn', modal);
   const modalSeek = $('#modalSeek', modal);
@@ -127,8 +114,6 @@ function initReactor(getProgress) {
   function syncPlayButtons() {
     const v = activeVideo();
     const isPaused = v.paused;
-    miniPlayBtn.innerHTML = isPaused ? PLAY_ICON : PAUSE_ICON;
-    miniPlayBtn.setAttribute('aria-label', isPaused ? 'Play video' : 'Pause video');
     modalPlayBtn.innerHTML = isPaused ? PLAY_ICON : PAUSE_ICON;
     modalPlayBtn.setAttribute('aria-label', isPaused ? 'Play video' : 'Pause video');
   }
@@ -157,9 +142,7 @@ function initReactor(getProgress) {
 
     const total = dur && !isNaN(dur) ? dur : 49.53;
     const pct = Math.min(100, Math.max(0, (t / total) * 100));
-    miniSeek.value = pct.toFixed(1);
     modalSeek.value = pct.toFixed(1);
-    miniSeek.style.setProperty('--pct', `${pct}%`);
     modalSeek.style.setProperty('--pct', `${pct}%`);
   }
 
@@ -184,11 +167,8 @@ function initReactor(getProgress) {
     syncUI(target, total);
   }
 
-  miniControls.addEventListener('click', (e) => e.stopPropagation());
   modalControls.addEventListener('click', (e) => e.stopPropagation());
-  miniPlayBtn.addEventListener('click', togglePlay);
   modalPlayBtn.addEventListener('click', togglePlay);
-  miniSeek.addEventListener('input', () => handleSeek(miniSeek));
   modalSeek.addEventListener('input', () => handleSeek(modalSeek));
 
   // Real full screen where the browser allows it (desktop, Android, iPad): no address bar, and on a phone it turns
@@ -241,12 +221,13 @@ function initReactor(getProgress) {
     if (!modalVideo.paused) modalVideo.pause();
     modal.classList.remove('is-open');
     modal.setAttribute('aria-hidden', 'true');
-    if (wasVisible && !userPaused) miniVideo.play().catch(() => {});
+    // the video on the page has no pause button and plays all the time, so a pause made inside the full screen view ends with it
+    userPaused = false;
+    if (wasVisible) miniVideo.play().catch(() => {});
     syncPlayButtons();
   }
 
   miniCard.addEventListener('click', openModal);
-  miniFsBtn.addEventListener('click', openModal);
   closeBtn.addEventListener('click', closeModal);
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && isOpen) closeModal();
