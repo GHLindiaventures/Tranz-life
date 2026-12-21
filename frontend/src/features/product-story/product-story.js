@@ -64,16 +64,25 @@ function initStory(){
     // feature cards: on wide screens they glide up past the product, beside it. On phones (stacked) the card spans the
     // screen under the product, so it rises into the space below the product, rests there and fades away as the next
     // one comes up: it never slides over the product, and only one card is on show at a time.
-    cards.forEach((el, i) => { const t = clamp((p - sOf(i)) / tm.dur, 0, 1), on = t > 0 && t < 1;
-      el.style.visibility = on ? 'visible' : 'hidden';
-      if (on && mobile){
-        const rise = ease.out(clamp(t/.35, 0, 1)), leave = smooth(.68, .98, t);
-        const y = lerp(.48, .18, rise)*vh + leave*vh*.05;          // card centre rises smoothly from .98vh to .68vh right below the jar
-        el.style.opacity = (1 - leave).toFixed(3);
-        el.style.transform = `translate(0, calc(-50% + ${y.toFixed(1)}px)) rotate(${(rot[i]*.3*rise).toFixed(2)}deg)`;
-      } else if (on){ el.style.opacity = ''; const y = lerp(.66, -.66, ease.glide(t))*vh, xs = (i % 2 ? -1 : 1)*4*(1 - t); el.style.transform = `translate(${xs.toFixed(2)}%, calc(-50% + ${y.toFixed(1)}px)) rotate(${(rot[i]*t).toFixed(2)}deg)`; }
-      const n = notes[i], vis = smooth(mobile ? .15 : .22, mobile ? .28 : .38, t)*(1 - smooth(.64, .82, t));
-      n.style.opacity = vis.toFixed(3); n.style.transform = `translateY(${((.5 - t)*vh*(mobile ? .12 : .35)).toFixed(1)}px) rotate(${(i % 2 ? 4 : -4)}deg)`; });
+    cards.forEach((el, i) => { const t = clamp((p - sOf(i)) / tm.dur, 0, 1); let mv = 0;
+      if (mobile){
+        // phones: each card shows exactly while its own product is on screen (from the previous product's hand-over to
+        // its own), so only one card is ever up. It fades up from a little below, rests under the product, then fades
+        // as the next product takes over. The first card is already in place as the section arrives.
+        const A = i === 0 ? -9 : mOf(i - 1), B = i === NP - 1 ? tm.fin : mOf(i);
+        const inn = i === 0 ? 1 : ease.out(clamp((p - A) / (tm.st*.3), 0, 1)), out = ease.out(clamp((B - p) / (tm.st*.22), 0, 1));
+        const vis = Math.min(inn, out), on = vis > .004; mv = vis;
+        el.style.visibility = on ? 'visible' : 'hidden';
+        if (on){
+          const y = (.18 + (1 - inn)*.07 - (1 - out)*.025)*vh;      // card centre rests at .68vh, right below the product
+          el.style.opacity = vis.toFixed(3);
+          el.style.transform = `translate(0, calc(-50% + ${y.toFixed(1)}px)) rotate(${(rot[i]*.3*inn).toFixed(2)}deg)`;
+        }
+      } else { const on = t > 0 && t < 1; el.style.visibility = on ? 'visible' : 'hidden'; }
+      if (!mobile && t > 0 && t < 1){ el.style.opacity = ''; const y = lerp(.66, -.66, ease.glide(t))*vh, xs = (i % 2 ? -1 : 1)*4*(1 - t); el.style.transform = `translate(${xs.toFixed(2)}%, calc(-50% + ${y.toFixed(1)}px)) rotate(${(rot[i]*t).toFixed(2)}deg)`; }
+      // the handwritten note beside the product (tablets only on stacked screens: phones hide it) follows its card
+      const n = notes[i], vis = mobile ? mv : smooth(.22, .38, t)*(1 - smooth(.64, .82, t));
+      n.style.opacity = vis.toFixed(3); n.style.transform = `translateY(${(mobile ? (1 - vis)*vh*.03 : (.5 - t)*vh*.35).toFixed(1)}px) rotate(${(i % 2 ? 4 : -4)}deg)`; });
 
     // the finale plays once you reach it, and rewinds if you scroll back
     const fin = ease.io(clamp((p - tm.fin) / tm.finSpan, 0, 1));
@@ -84,7 +93,7 @@ function initStory(){
 
     // products: one at a time (coming forward out of a blur), then they all line up: in one row, or on narrow screens
     // in two rows (the first one the longer)
-    const gap = Math.min(W*(mobile ? .19 : .8/NP), mobile ? 120 : 1350/NP), blurMax = reduce ? 0 : 16;
+    const gap = Math.min(W*(mobile ? .19 : .8/NP), mobile ? 120 : 1350/NP), blurMax = reduce || mobile ? 0 : 16;   // phones: no blur (costly every frame); the fade and scale carry it
     const perRow = Math.ceil(NP/2);
     PRODUCTS.forEach((pr, i) => {
       const a = i === 0 ? -9 : mOf(i - 1), b = mOf(i);

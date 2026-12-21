@@ -20,7 +20,11 @@ function authRoutes({ auth, customers, crossSite }){
   });
 
   r.post('/auth/logout', async (req, res) => {
-    await auth.logout(readCookie(req, COOKIE));
+    try {
+      await auth.logout(readCookie(req, COOKIE));
+    } catch (err) {
+      console.warn('[auth] logout cleanup error:', err?.message || err);
+    }
     clearLoginCookie(res);
     res.json({ ok:true });
   });

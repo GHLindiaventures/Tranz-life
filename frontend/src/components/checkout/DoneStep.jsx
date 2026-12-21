@@ -1,8 +1,23 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { dayDateTime } from '../../features/account/order-status.js';
 import { ICONS, METHOD_NAMES } from './PaymentIcons.jsx';
 import { inr } from '../../utils/format.js';
+import { reduce } from '../../utils/media.js';
+
+const CELEBRATE_MS = 1450;
+const PETALS = [
+  { tx: '-88px', ty: '-58px', rot: '-28deg', c: '#6f9e4c', d: '90ms', k: 'leaf' },
+  { tx: '86px', ty: '-62px', rot: '32deg', c: '#e3a21a', d: '120ms', k: 'dot' },
+  { tx: '-102px', ty: '14px', rot: '-46deg', c: '#e3a21a', d: '150ms', k: 'dot' },
+  { tx: '104px', ty: '18px', rot: '42deg', c: '#6f9e4c', d: '110ms', k: 'leaf' },
+  { tx: '-64px', ty: '78px', rot: '22deg', c: '#8cb86a', d: '170ms', k: 'leaf' },
+  { tx: '68px', ty: '76px', rot: '-18deg', c: '#24502a', d: '140ms', k: 'dot' },
+  { tx: '0px', ty: '-92px', rot: '0deg', c: '#e3a21a', d: '80ms', k: 'spark' },
+  { tx: '-44px', ty: '-82px', rot: '-15deg', c: '#24502a', d: '130ms', k: 'dot' },
+  { tx: '48px', ty: '-84px', rot: '18deg', c: '#8cb86a', d: '160ms', k: 'leaf' },
+  { tx: '0px', ty: '88px', rot: '12deg', c: '#e3a21a', d: '190ms', k: 'spark' }
+];
 
 const DONE_TEXT = {
   paid: {
@@ -31,6 +46,10 @@ const utrText = (u) => String(u ?? '').replace(/(\d{4})(?=\d)/g, '$1 ');
 // Step 3 of checkout: confirmation receipt, live status banner, delivery address & tracking summary.
 export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
   const [hasUser, setHasUser] = useState(false);
+  const [phase, setPhase] = useState('receipt'); // celebrate | receipt
+  const playedRef = useRef(null);
+  const timerRef = useRef(0);
+  const rootRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -47,6 +66,31 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
     };
   }, []);
 
+  useEffect(() => {
+    clearTimeout(timerRef.current);
+    if (hidden || !order?.ref || !receipt) {
+      if (hidden) playedRef.current = null;
+      return;
+    }
+    if (playedRef.current === order.ref) return;
+    playedRef.current = order.ref;
+
+    if (reduce) {
+      setPhase('receipt');
+      return;
+    }
+
+    setPhase('celebrate');
+    timerRef.current = setTimeout(() => {
+      setPhase('receipt');
+      setTimeout(() => {
+        rootRef.current?.querySelector('.co-done-hero .co-h')?.focus({ preventScroll: true });
+      }, 40);
+    }, CELEBRATE_MS);
+
+    return () => clearTimeout(timerRef.current);
+  }, [hidden, order?.ref, receipt]);
+
   if (!order || !receipt) {
     return <div className="co-view co-done" data-view="done" aria-live="polite" hidden={hidden} />;
   }
@@ -59,6 +103,14 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
   const placedText = dayDateTime(order.placedAt || new Date().toISOString());
   const methodText = receipt.paidWith || METHOD_NAMES[receipt.via] || 'Card';
   const ordHref = `${typeof window !== 'undefined' && location.protocol === 'file:' ? '' : '/'}account.html#orders/${encodeURIComponent(order.ref)}`;
+
+  const showReceiptNow = () => {
+    clearTimeout(timerRef.current);
+    setPhase('receipt');
+    setTimeout(() => {
+      rootRef.current?.querySelector('.co-done-hero .co-h')?.focus({ preventScroll: true });
+    }, 30);
+  };
 
   const handleViewOrders = (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
@@ -73,11 +125,71 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
     }
   };
 
+  if (phase === 'celebrate') {
+    return (
+      <div ref={rootRef} className="co-view co-done is-celebrating" data-view="done" aria-live="polite" hidden={hidden}>
+        <section className={`co-done-stage${paid ? '' : ' is-wait'}`}>
+          <div className="co-stage-burst" aria-hidden="true">
+            <span className="co-stage-ring" />
+            <span className="co-stage-ring r2" />
+            {PETALS.map((p, idx) => (
+              <i
+                key={idx}
+                className={`co-petal is-${p.k}`}
+                style={{ '--tx': p.tx, '--ty': p.ty, '--rot': p.rot, '--pc': p.c, '--pd': p.d }}
+              />
+            ))}
+            <div className={`co-stage-seal${paid ? '' : ' wait'}`}>
+              <svg className="co-stage-wreath" viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="46" pathLength={1} />
+              </svg>
+              <span className="co-stage-core">
+                {paid ? (
+                  <svg className="co-stage-check" viewBox="0 0 24 24">
+                    <path d="m5.5 12.6 4.4 4.4 8.6-9.2" pathLength={1} />
+                  </svg>
+                ) : (
+                  ICONS.wait
+                )}
+              </span>
+            </div>
+          </div>
+
+          <span className={`co-done-badge co-stage-pill${paid ? '' : ' wait'}`}>
+            {t.badge} · {order.ref}
+          </span>
+          <h4 className="co-h co-stage-h" tabIndex={-1}>
+            Thank you, {first}!
+          </h4>
+          <p className="co-lead co-stage-sub">
+            {paid
+              ? `Order for ${inr(order.total)} confirmed · Preparing your TranzLife wellness order`
+              : `${t.title} · Checking confirmation for ${inr(order.total)}`}
+          </p>
+          <div className="co-stage-bar" aria-hidden="true">
+            <i />
+          </div>
+          <button type="button" className="co-link co-stage-skip" onClick={showReceiptNow}>
+            View receipt →
+          </button>
+        </section>
+      </div>
+    );
+  }
+
   return (
-    <div className="co-view co-done" data-view="done" aria-live="polite" hidden={hidden}>
+    <div ref={rootRef} className="co-view co-done is-receipt" data-view="done" aria-live="polite" hidden={hidden}>
       <section className={`co-done-hero${paid ? '' : ' is-wait'}`}>
         <div className="co-done-toprow">
-          <div className={`co-done-mark${paid ? '' : ' wait'}`}>{paid ? ICONS.check : ICONS.wait}</div>
+          <div key={receipt.status} className={`co-done-mark${paid ? '' : ' wait'}`}>
+            {paid ? (
+              <svg className="co-done-check" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m5 12.5 4.5 4.5L19 7.5" pathLength={1} />
+              </svg>
+            ) : (
+              ICONS.wait
+            )}
+          </div>
           <div className="co-done-copy">
             <span className={`co-done-badge${paid ? '' : ' wait'}`}>{t.badge}</span>
             <h4 className="co-h" tabIndex={-1}>

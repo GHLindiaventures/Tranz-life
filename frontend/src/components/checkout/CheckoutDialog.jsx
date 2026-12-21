@@ -339,7 +339,7 @@ export default function CheckoutDialog() {
             st.status
           );
         }
-      } catch {}
+      } catch { }
 
       setReceipt(st);
       setView('done');
@@ -501,7 +501,7 @@ export default function CheckoutDialog() {
   } else if (lines.length) {
     try {
       summaryPriced = priceOrder(lines, shopProducts());
-    } catch {}
+    } catch { }
   }
 
   const isPay = view === 'pay';

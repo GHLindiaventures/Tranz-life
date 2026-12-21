@@ -110,6 +110,13 @@ button.link{font-size:inherit}
 .field small{font-size:12.5px}
 .field.narrow{flex:0 1 240px!important}
 input,select,textarea{width:100%;min-height:40px;padding:8px 12px;border-radius:12px;border:1px solid var(--line-strong);background:var(--field)}
+.password-wrap{position:relative;display:flex;align-items:center}
+.password-wrap input{padding-right:42px}
+.password-wrap input::-ms-reveal,.password-wrap input::-ms-clear{display:none}
+.password-eye{position:absolute;right:4px;width:34px;height:34px;border-radius:9px;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer;transition:color .15s,background .15s}
+.password-eye:hover{color:var(--ink);background:var(--well)}
+.password-eye:focus-visible{outline:2px solid var(--sage);outline-offset:-2px}
+.password-eye svg{width:18px;height:18px;display:block}
 textarea{min-height:90px;resize:vertical}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--sage);box-shadow:0 0 0 3px var(--tint)}
 input:disabled,select:disabled,textarea:disabled{background:var(--panel-2);color:var(--muted)}

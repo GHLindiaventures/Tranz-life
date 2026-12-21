@@ -39,9 +39,6 @@ export default function HomeLoader() {
           <i id="loadBar" />
         </div>
       </div>
-      <div className="loader-pct" id="loadPct">
-        GROWING 0%
-      </div>
     </div>
   );
 }

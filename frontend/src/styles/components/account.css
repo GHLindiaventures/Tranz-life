@@ -42,7 +42,58 @@ html.lg-open{overflow:hidden}
 .lg-x:hover{background:var(--ground)}
 /* one column: the home page's contact styles give every <form> two columns, so say it here */
 .lg-step{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.lg-step:not([hidden]){animation:lg-step-in .32s var(--ease) both}
 .lg-step[hidden]{display:none}
+@keyframes lg-step-in{from{opacity:0;transform:translateY(10px) scale(.99)}to{opacity:1;transform:none}}
+
+/* dedicated animated OTP dispatch stage shown right after submitting mobile number / email */
+.lg-dispatch{justify-items:center;text-align:center;padding-block:8px;gap:10px}
+.lg-dispatch-stage{width:100%;max-width:260px;margin-inline:auto}
+.lg-dispatch-svg{width:100%;height:auto;display:block;overflow:visible}
+.lg-dp-origin-halo{fill:rgba(111,158,76,.22);transform-box:fill-box;transform-origin:center;animation:lg-dp-pulse 1.3s ease-in-out infinite}
+.lg-dp-origin{fill:var(--forest)}
+.lg-dp-leaf{fill:#f4f8ef}
+.lg-dp-route-bg{fill:none;stroke:rgba(36,80,42,.12);stroke-width:2;stroke-linecap:round}
+.lg-dp-route{fill:none;stroke:var(--sage);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:5 6;animation:lg-dp-dash 1.1s linear infinite}
+.lg-dp-phone{fill:var(--forest);stroke:#17361c;stroke-width:1.5}
+.lg-dp-screen{fill:#f4f8ef;transition:fill .3s ease}
+.lg-dp-speaker{stroke:rgba(244,248,239,.45);stroke-width:2;stroke-linecap:round}
+.lg-dp-ring{fill:none;stroke:var(--sage);stroke-width:1.6;opacity:0;transform-box:fill-box;transform-origin:center;animation:lg-dp-ripple 1.4s ease-out infinite}
+.lg-dp-ring-2{animation-delay:.5s;stroke:#e3a21a}
+.lg-dp-fly{animation:lg-dp-fly .92s cubic-bezier(.35,.05,.25,1) forwards}
+.lg-dp-env{fill:#fff;stroke:var(--forest);stroke-width:2;filter:drop-shadow(0 6px 10px rgba(31,70,35,.2))}
+.lg-dp-env-flap{fill:none;stroke:var(--forest);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.lg-dp-spark{fill:#e3a21a}
+.lg-dp-sp{fill:#8cb86a;opacity:0;animation:lg-dp-twinkle .9s ease-in-out infinite}
+.lg-dp-sp2{fill:#e3a21a;animation-delay:.22s}
+.lg-dp-sp3{animation-delay:.44s}
+.lg-dp-burst{fill:none;stroke:#e3a21a;stroke-width:2;opacity:0;transform-box:fill-box;transform-origin:center}
+.lg-dp-done-bg{fill:var(--forest);opacity:0;transform-box:fill-box;transform-origin:center}
+.lg-dp-done-check{fill:none;stroke:#f4f8ef;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1}
+.lg-dispatch.is-delivered .lg-dp-screen{fill:#e6f2d8}
+.lg-dispatch.is-delivered .lg-dp-fly{opacity:0;transition:opacity .15s}
+.lg-dispatch.is-delivered .lg-dp-route{stroke:var(--forest);stroke-dasharray:none}
+.lg-dispatch.is-delivered .lg-dp-burst{animation:lg-dp-burst .55s ease-out forwards}
+.lg-dispatch.is-delivered .lg-dp-done-bg{animation:lg-check-pop .38s cubic-bezier(.34,1.56,.64,1) forwards}
+.lg-dispatch.is-delivered .lg-dp-done-check{animation:lg-check-draw .34s ease .12s forwards}
+.lg-dispatch-title{margin:2px 0 0;font-size:20px;font-weight:800;font-stretch:84%;color:var(--forest)}
+.lg-dispatch-sub{margin:0;font-size:14.5px;color:var(--muted)}
+.lg-dispatch-bar{width:min(220px,80%);height:4px;margin-top:4px;border-radius:999px;background:rgba(36,80,42,.12);overflow:hidden}
+.lg-dispatch-bar i{display:block;width:100%;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--sage),var(--forest),#e3a21a);transform-origin:left;transform:scaleX(.18);animation:lg-dp-bar .92s cubic-bezier(.25,.7,.2,1) forwards}
+.lg-dispatch.is-delivered .lg-dispatch-bar i{animation:none;transform:scaleX(1);transition:transform .28s var(--ease)}
+@keyframes lg-dp-pulse{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.22);opacity:.35}}
+@keyframes lg-dp-dash{to{stroke-dashoffset:-22}}
+@keyframes lg-dp-ripple{0%{transform:scale(.62);opacity:.55}100%{transform:scale(1.18);opacity:0}}
+@keyframes lg-dp-fly{
+  0%{transform:translate(46px,56px) scale(.55) rotate(-14deg);opacity:0}
+  18%{transform:translate(66px,42px) scale(1) rotate(-10deg);opacity:1}
+  58%{transform:translate(122px,28px) scale(1.06) rotate(4deg);opacity:1}
+  90%{transform:translate(182px,52px) scale(.9) rotate(8deg);opacity:1}
+  100%{transform:translate(192px,62px) scale(.5) rotate(0deg);opacity:0}
+}
+@keyframes lg-dp-twinkle{0%,100%{opacity:0;transform:scale(.6)}50%{opacity:.95;transform:scale(1.15)}}
+@keyframes lg-dp-burst{0%{transform:scale(.5);opacity:.9}100%{transform:scale(1.45);opacity:0}}
+@keyframes lg-dp-bar{0%{transform:scaleX(.15)}75%{transform:scaleX(.84)}100%{transform:scaleX(.9)}}
 .lg-by{display:grid;gap:10px}
 .lg-by[hidden]{display:none}
 /* "Use email instead" / "Use mobile number instead", right under the field */
@@ -52,28 +103,66 @@ html.lg-open{overflow:hidden}
 .lg-switch[hidden]{display:none}
 .lg-label{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .lg-label small{text-transform:none;letter-spacing:0;font-weight:500;color:var(--faint)}
-.lg-phone{display:flex;align-items:center;border:1.5px solid var(--line-strong);border-radius:14px;overflow:hidden;background:#fff;transition:border-color .2s}
+.lg-phone{display:flex;align-items:center;border:1.5px solid var(--line-strong);border-radius:14px;overflow:hidden;background:#fff;transition:border-color .2s,box-shadow .2s,opacity .2s}
 .lg-phone:focus-within{border-color:var(--forest)}
+.lg-phone.is-busy{border-color:var(--sage);background:#f7faf3;opacity:.85}
 .lg-phone span{padding:0 4px 0 16px;font-size:18px;font-weight:700;color:var(--muted)}
 .lg-phone input{flex:1;min-width:0;border:0;outline:0;padding:15px 16px 15px 8px;font-size:18px;font-weight:600;letter-spacing:.04em;background:none}
 .lg-input{border:1.5px solid var(--line-strong);border-radius:14px;padding:13px 16px;font-size:16px;background:#fff;outline:0}
 .lg-input:focus{border-color:var(--forest)}
 .lg-fine{margin:0;font-size:13.5px;line-height:1.45;color:var(--faint)}
-.lg-sent{margin:0 0 4px;font-size:15px;color:var(--muted);line-height:1.5}
+.lg-sent{margin:0 0 2px;font-size:15px;color:var(--muted);line-height:1.5}
 .lg-sent b{color:var(--ink);white-space:nowrap}
+.lg-otp-status{display:inline-flex;align-items:center;gap:8px;justify-self:start;padding:5px 12px 5px 6px;border-radius:999px;background:#edf5e4;border:1px solid rgba(36,80,42,.14);color:var(--forest);font-size:13px;font-weight:700;animation:lg-badge-in .38s var(--ease) both}
+.lg-otp-check{width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:var(--forest);color:#f4f8ef;animation:lg-check-pop .42s cubic-bezier(.34,1.56,.64,1) both}
+.lg-otp-check svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.lg-otp-check circle{opacity:.25}
+.lg-otp-check path{stroke-dasharray:1;stroke-dashoffset:1;animation:lg-check-draw .36s ease .14s forwards}
+@keyframes lg-badge-in{from{opacity:0;transform:translateY(-6px) scale(.95)}to{opacity:1;transform:none}}
+@keyframes lg-check-pop{from{transform:scale(.4)}to{transform:scale(1)}}
+@keyframes lg-check-draw{to{stroke-dashoffset:0}}
+
+/* 6-digit animated OTP input backed by single accessible native input */
+.lg-otp{position:relative;margin-block:2px}
+.lg .lg-code-input,.lg .lg-code-input:focus{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;opacity:0;z-index:2;font-size:24px;border:0;outline:none;background:transparent;box-shadow:none;caret-color:transparent;cursor:text}
+.lg-otp-slots{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.lg-otp-cell{position:relative;height:58px;border-radius:14px;border:1.5px solid var(--line-strong);background:#fff;display:grid;place-items:center;font-size:26px;font-weight:800;color:var(--forest);font-variant-numeric:tabular-nums;transition:border-color .18s,background-color .18s,box-shadow .18s,transform .18s;animation:lg-slot-in .32s var(--ease) calc(var(--i,0) * 38ms) both}
+.lg-otp-cell b{font-weight:800;line-height:1;animation:lg-digit-pop .22s cubic-bezier(.34,1.56,.64,1) both}
+.lg-otp-cell em{width:6px;height:6px;border-radius:50%;background:rgba(31,70,35,.2)}
+.lg-otp:focus-within .lg-otp-cell.is-active{border-color:var(--forest);box-shadow:0 0 0 3px rgba(36,80,42,.14);transform:translateY(-1px)}
+.lg-otp-cell.is-filled{border-color:var(--sage);background:#f5f9ef}
+.lg-otp-caret{display:none;width:2px;height:24px;border-radius:2px;background:var(--forest);animation:lg-caret 1s steps(2,start) infinite}
+.lg-otp:focus-within .lg-otp-cell.is-active .lg-otp-caret{display:block}
+.lg-otp.is-busy .lg-otp-cell{border-color:var(--forest);background:#edf5e4;animation:lg-cell-wave .85s ease-in-out calc(var(--i,0) * 75ms) infinite}
+.lg-otp.is-error{animation:lg-shake .38s ease}
+.lg-otp.is-error .lg-otp-cell{border-color:#b23c0a;background:#fff6f2}
+@keyframes lg-slot-in{from{opacity:0;transform:translateY(10px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes lg-digit-pop{from{opacity:0;transform:scale(.6) translateY(5px)}to{opacity:1;transform:none}}
+@keyframes lg-caret{50%{opacity:0}}
+@keyframes lg-cell-wave{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes lg-shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+
 .lg-code{width:100%;border:1.5px solid var(--line-strong);border-radius:14px;padding:14px 12px;text-align:center;font-size:30px;font-weight:800;letter-spacing:.5em;text-indent:.5em;font-variant-numeric:tabular-nums;outline:0;background:#fff}
 .lg-code:focus{border-color:var(--forest)}
 .lg-test{margin:0;padding:10px 12px;border-radius:12px;background:#fff4d9;color:#6d4c06;font-size:13.5px;line-height:1.4}
 .lg-test b{margin-right:6px}
 .lg-test code{font:inherit;font-weight:800;letter-spacing:.12em}
-.lg-cta{min-height:52px;border-radius:999px;background:var(--forest);color:#f4f8ef;font-size:16px;font-weight:750;margin-top:6px;transition:opacity .2s,transform .2s}
+.lg-cta{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:52px;border-radius:999px;background:var(--forest);color:#f4f8ef;font-size:16px;font-weight:750;margin-top:6px;transition:opacity .2s,transform .2s,background-color .2s}
 .lg-cta:hover{transform:translateY(-1px)}
-.lg-cta:disabled{opacity:.6;cursor:wait;transform:none}
+.lg-cta:disabled{opacity:.88;cursor:wait;transform:none}
+.lg-cta.busy::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 25%,rgba(255,255,255,.18) 50%,transparent 75%);transform:translateX(-100%);animation:lg-shimmer 1.1s linear infinite}
+.lg-spin{width:17px;height:17px;border-radius:50%;border:2px solid rgba(244,248,239,.35);border-top-color:#f4f8ef;animation:lg-spin .65s linear infinite;flex:none}
+@keyframes lg-spin{to{transform:rotate(360deg)}}
+@keyframes lg-shimmer{to{transform:translateX(100%)}}
 .lg-link{color:var(--forest);font-weight:700;text-decoration:underline;text-underline-offset:3px;padding:2px}
-.lg-resend{margin:2px 0 0;font-size:14px;color:var(--faint);text-align:center}
+.lg-resend{margin:2px 0 0;min-height:22px;font-size:14px;color:var(--faint);text-align:center}
+.lg-resend [hidden]{display:none}
+.lg-pulse-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--sage);margin-right:7px;vertical-align:1px;animation:lg-dot-pulse 1.5s ease-in-out infinite}
+.lg-resend-ready{animation:lg-step-in .25s ease both}
+@keyframes lg-dot-pulse{0%,100%{transform:scale(1);opacity:.95}50%{transform:scale(.68);opacity:.4}}
 .lg-skip{justify-self:center;font-size:14px;color:var(--muted)}
 .lg-hi{margin:0;font-size:24px;font-weight:850;font-stretch:82%;color:var(--forest)}
-.lg-err{margin:14px 0 0;color:#b23c0a;font-size:14px;font-weight:600;line-height:1.4}
+.lg-err{margin:14px 0 0;color:#b23c0a;font-size:14px;font-weight:600;line-height:1.4;animation:lg-step-in .2s ease both}
 .lg-err[hidden]{display:none}
 
 /* the email code box (features/account/email-verify.js): login window and Profile information */
@@ -108,6 +197,8 @@ html.lg-open{overflow:hidden}
   .lg-main{padding:24px 22px calc(26px + env(safe-area-inset-bottom,0px))}
   .lg-x{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3);color:#f4f8ef}
   .lg-x:hover{background:rgba(255,255,255,.24)}
+  .lg-otp-slots{gap:6px}
+  .lg-otp-cell{height:52px;border-radius:12px;font-size:22px}
 }
 
 /* ---------- account strip in the checkout ---------- */

@@ -54,7 +54,7 @@ export default function HeroSection() {
         </h1>
         <p className="st-lede">
           Plant-based care in lung booster gummies, a calming inhaler, soothing roll-ons, liver and energy tonics{' '}
-          <u>you&apos;ll actually reach for.</u>
+          you&apos;ll actually reach for.
         </p>
         <a className="pill st-buy" href="#shop">
           <i aria-hidden="true">↗</i>

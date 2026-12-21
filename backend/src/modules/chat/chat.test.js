@@ -178,6 +178,11 @@ describe('chat instructions (what the assistant is told)', () => {
     expect(prompt).toMatch(/always include the precautions that apply/);
   });
 
+  it('leads with commercial product details first and puts doctor/wellness disclaimers at the bottom', () => {
+    expect(prompt).toMatch(/LEAD FIRST with the matching TranzLife product/i);
+    expect(prompt).toMatch(/NEVER open the reply with a medical or doctor disclaimer/i);
+  });
+
   it('answers in English unless the latest message is itself Tanglish or Tamil', () => {
     expect(prompt).toMatch(/reply in ENGLISH by default/);
     expect(prompt).toMatch(/A single word such as "vanakkam" or "hi" does not switch the language/);

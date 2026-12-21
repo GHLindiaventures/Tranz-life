@@ -159,6 +159,7 @@ export default function AdminShell() {
 
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [signinError, setSigninError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
@@ -290,6 +291,7 @@ export default function AdminShell() {
     setAdmin(null);
     adminRef.current = null;
     setToken(null);
+    setShowPassword(false);
     clearInterval(pulseTimerRef.current);
     clearInterval(alertsTimerRef.current);
     setPaletteOpen(false);
@@ -433,6 +435,7 @@ export default function AdminShell() {
         } catch {}
       }
       setPasswordInput('');
+      setShowPassword(false);
       enter(r.admin);
     } catch (ex) {
       setSigninError(ex.message);
@@ -605,15 +608,39 @@ export default function AdminShell() {
           </label>
           <label className="field">
             <span>Password</span>
-            <input
-              ref={passwordRef}
-              id="signinPassword"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={passwordInput}
-              onChange={(e) => setPasswordInput(e.target.value)}
-            />
+            <div className="password-wrap">
+              <input
+                ref={passwordRef}
+                id="signinPassword"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                required
+                value={passwordInput}
+                onChange={(e) => setPasswordInput(e.target.value)}
+              />
+              <button
+                type="button"
+                className="password-eye"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                title={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                {showPassword ? (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a18.45 18.45 0 0 1 5.06-5.94" />
+                    <path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19" />
+                    <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                    <path d="M2 2l20 20" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                )}
+              </button>
+            </div>
           </label>
           <label className="check small">
             <input
@@ -629,10 +656,6 @@ export default function AdminShell() {
           </button>
           <p id="signinError" className="form-error" role="alert" hidden={!signinError}>
             {signinError}
-          </p>
-          <p className="hint">
-            The first time, the owner signs in with the email and password set on the server (ADMIN_EMAIL and
-            ADMIN_PASSWORD). If ADMIN_EMAIL is not set, leave the email empty.
           </p>
           <a href="/" className="back-link">
             ← Back to the TranzLife website

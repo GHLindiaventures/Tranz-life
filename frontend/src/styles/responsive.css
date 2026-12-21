@@ -37,19 +37,20 @@
   .stage-space{order:3;height:clamp(360px,60vw,490px);min-height:0}
   .curve-band svg{width:100%}
   .mq-track span{font-size:clamp(70px,18vw,120px)}
+  #insider{isolation:auto}
   #insider > .band{padding-top:clamp(16px,3vw,32px);padding-bottom:clamp(16px,3vw,28px)}
-  .in-h{font-size:clamp(2.15rem,8.8vw,3.6rem);line-height:.94}
+  .in-h{position:relative;z-index:1;font-size:clamp(2.15rem,8.8vw,3.6rem);line-height:.94}
   .in-grid,.sci,.finder-grid,.contact-card,.lab-head{grid-template-columns:minmax(0,1fr)}
   .in-grid{margin-top:clamp(22px,4.5vw,44px);gap:clamp(20px,4.5vw,36px)}
-  .in-cards{height:clamp(270px,78vw,420px);width:100%;max-width:440px;margin-inline:auto}
-  .in-copy{padding:26px 20px;border-radius:24px;text-align:center}
+  .in-cards{z-index:1;height:clamp(270px,78vw,420px);width:100%;max-width:440px;margin-inline:auto}
+  .in-copy{z-index:45;padding:26px 20px;border-radius:24px;text-align:center}
   .in-copy .in-tag{margin-inline:auto}
   .in-copy .in-lead,.in-copy .in-body{max-width:none;margin-inline:auto}
   .in-row{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px}
   .in-copy .in-row span{max-width:none}
   .in-copy::after{background:linear-gradient(180deg,rgba(248,250,243,.92) 0%,rgba(248,250,243,.84) 58%,rgba(248,250,243,.66) 100%)}
-  .in-why{justify-content:center;padding-right:0}
-  .seq{height:520vh}
+  .in-why{position:relative;z-index:45;justify-content:center;padding-right:0}
+  .seq{height:780vh}   /* about .8 of a screen of scrolling per product, so one flick never skips past two */
   .sn{top:20%;font-size:clamp(20px,3.2vw,26px);white-space:normal;max-width:min(24vw,190px);line-height:1.04}
   .sn svg{width:clamp(54px,9vw,88px);height:auto}
   .sn-r{left:4vw;right:auto;text-align:left}
@@ -124,11 +125,8 @@
   .in-why{margin-top:10px}
   .in-why .hand{font-size:24px}
   .in-why svg{height:38px}
-  .seq{height:460vh}
-  .sn{top:18%;font-size:clamp(16px,4.3vw,20px);max-width:min(26vw,136px)}
-  .sn svg{width:clamp(44px,12vw,66px);margin-top:2px}
-  .sn-r{left:10px}
-  .sn-l{right:10px}
+  .seq{height:760vh}
+  .sn{display:none}   /* no room beside the product on a narrow phone: the notes would sit on top of it */
   #shop > .band{padding-block:56px}
   .shop-head .h2{font-size:clamp(2.05rem,9.2vw,2.75rem);line-height:.94}
   .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:22px}

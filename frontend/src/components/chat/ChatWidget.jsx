@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { cart } from '../../site/state.js';
 import { loadSavedCart } from '../../features/cart/cart.js';
 import { loadCatalogue } from '../../features/products/catalogue.js';
@@ -20,10 +20,39 @@ import ChatRichText from './ChatRichText.jsx';
 import ChatProductCards from './ChatProductCards.jsx';
 import ChatSupportCard from './ChatSupportCard.jsx';
 
-function ChatBubbleSvg({ className = '' }) {
+function ChatBubbleSvg({ className = '', showGlow = true }) {
+  const gradId = useId();
   return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
+    <svg className={className} viewBox="0 0 64 64" aria-hidden="true">
+      {showGlow ? (
+        <>
+          <defs>
+            <radialGradient id={gradId} cx="50%" cy="46%" r="54%">
+              <stop offset="0%" stopColor="#edf5e3" />
+              <stop offset="68%" stopColor="#dceac8" />
+              <stop offset="100%" stopColor="#cfe2b8" />
+            </radialGradient>
+          </defs>
+          <circle cx="32" cy="32" r="22.5" fill={`url(#${gradId})`} />
+          <circle cx="19" cy="19.5" r="1.1" fill="#e3a21a" opacity="0.82" />
+          <circle cx="46.2" cy="21" r="0.95" fill="#6f9e4c" opacity="0.6" />
+          <circle cx="20.2" cy="44.8" r="0.9" fill="#6f9e4c" opacity="0.48" />
+        </>
+      ) : null}
+      {/* Robot speech-bubble emblem in TranzLife forest green */}
+      <g fill="#24502a">
+        <circle cx="32" cy="14.2" r="2.7" />
+        <rect x="30.8" y="16" width="2.4" height="7" rx="1.2" />
+        <rect x="12.6" y="29" width="4" height="10" rx="2" />
+        <rect x="47.4" y="29" width="4" height="10" rx="2" />
+        <rect x="16.4" y="22.2" width="31.2" height="22.4" rx="7.8" />
+        <path d="M39.4 43.2 42.4 48.8C38.6 47.7 36.1 45.7 34.4 43.4Z" />
+      </g>
+      {/* Inner face screen & friendly expression */}
+      <rect x="20.6" y="26.2" width="22.8" height="14.4" rx="4.8" fill="#f7faf2" />
+      <circle cx="27.2" cy="32.2" r="2.25" fill="#24502a" />
+      <circle cx="36.8" cy="32.2" r="2.25" fill="#24502a" />
+      <path d="M29.8 36.4 Q32 38.1 34.2 36.4" fill="none" stroke="#24502a" strokeWidth="1.65" strokeLinecap="round" />
     </svg>
   );
 }
@@ -448,7 +477,7 @@ export default function ChatWidget() {
               <div className="tl-chat-intro">
                 <div className="tl-chat-intro-head">
                   <span className="tl-chat-intro-mark" aria-hidden="true">
-                    <ChatBubbleSvg className="tl-chat-intro-icon" />
+                    <ChatBubbleSvg className="tl-chat-intro-icon" showGlow={false} />
                   </span>
                   <b>What’s on your mind today?</b>
                 </div>
