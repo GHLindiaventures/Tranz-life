@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { allowOrigin, errorHandler, securityHeaders } from './lib/http.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
+import { createAdminLoginCodes } from './modules/admin/admin-login-code.js';
 import { createAdminService } from './modules/admin/admins.service.js';
 import { createWorkspaceService } from './modules/admin/workspace.service.js';
 import { loadCustomer } from './modules/auth/auth.middleware.js';
@@ -74,6 +75,8 @@ function createApp({ db, config, razorpay = null, cashfree = null, codes = null,
   const orders = createOrderService({ db, razorpay, payments, customers, products, merchant: config.merchant, mailer, log });
   // the admin panel's
   const admins = createAdminService({ db, firstOwner: { email: config.adminEmail, password: config.adminPassword }, log });
+  // the second step of signing in: a 6-digit code by email (sent from info@, like the customers' email codes)
+  const adminLoginCodes = createAdminLoginCodes({ db, mailer: infoMailer, mode: config.adminLoginOtp || 'auto', log });
   const orderAdmin = createOrderAdminService({ db, payments, mailer, log });
   const customerAdmin = createCustomerAdminService({ db });
   const reports = createReportService({ db, products });
@@ -83,7 +86,7 @@ function createApp({ db, config, razorpay = null, cashfree = null, codes = null,
   const returns = createReturnService({ db, mailer, log });
   const support = createSupportService({ db, mailer, log });
   const loginMode = codes?.name || null;
-  const workspace = createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, payments, loginMode, mailer });
+  const workspace = createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, payments, loginMode, mailer, adminLoginCodes });
 
   const app = express();
   app.disable('x-powered-by');
@@ -104,7 +107,7 @@ function createApp({ db, config, razorpay = null, cashfree = null, codes = null,
   app.use('/api', productsRoutes({ products }), storiesRoutes({ stories }));
   app.use('/api', ordersRoutes({ orders, returns, support }));
   app.use('/api', enquiriesRoutes({ enquiries }));
-  app.use('/api', adminRoutes({ db, admins, orderAdmin, customerAdmin, products, stories, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, mailer, log }));
+  app.use('/api', adminRoutes({ db, admins, loginCodes: adminLoginCodes, orderAdmin, customerAdmin, products, stories, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, mailer, log }));
   app.use('/api', (req, res) => res.status(404).json({ code: 'not_found', error: 'Not found.' }));
 
   // the stories and products as pages for search engines and AI assistants, the sitemap and llms.txt (modules/seo)

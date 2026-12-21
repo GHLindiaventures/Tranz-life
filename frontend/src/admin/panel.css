@@ -156,6 +156,11 @@ input[type="checkbox"]{width:18px;min-height:18px;height:18px;accent-color:var(-
 .signin-card{width:min(420px,100%);padding:34px 32px 26px;display:flex;flex-direction:column;gap:14px;border-radius:30px;background:linear-gradient(180deg,var(--sheen),transparent 40%),var(--glass-strong)}
 .signin-head{text-align:center;margin:4px 0 6px}
 .signin-head h1{margin-bottom:6px}
+.signin-step{display:flex;flex-direction:column;gap:14px}
+.signin-code-hint{margin:0;text-align:center;font-size:14px;line-height:1.5}
+.signin-code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:26px;font-weight:700;letter-spacing:.4em;text-align:center}
+.signin-code::placeholder{letter-spacing:.4em;font-weight:500}
+.signin-code-actions{display:flex;justify-content:space-between;gap:8px}
 .back-link{font-size:13px;color:var(--faint);text-decoration:none;text-align:center}
 
 /* ---------- layout ---------- */

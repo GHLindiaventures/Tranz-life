@@ -4,6 +4,9 @@
 //   GET  /api/admin                      the panel (one page; its scripts and styles come from /api/admin/assets/)
 //   GET  /api/admin/assets/:file
 //   POST /api/admin/login                { email, password } -> { token, expiresAt, admin }   (email empty: the first owner)
+//                                        with the emailed sign-in code on (ADMIN_LOGIN_OTP, admin-login-code.js) there is no
+//                                        token yet: -> { step:'code', challenge, to, resendIn, expiresMinutes }, and
+//   POST /api/admin/login/verify         { challenge, code } -> { token, expiresAt, admin }
 //   POST /api/admin/logout
 //   GET  /api/admin/me                   -> { admin }
 //   POST /api/admin/me/password          { current, next }
@@ -74,17 +77,33 @@ async function sendAsset(req, res){
   res.send(await readFile(new URL(name, SCRIPTS)));
 }
 
-function adminRoutes({ db, admins, orderAdmin, customerAdmin, products, stories, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, mailer = null, log = console }){
+function adminRoutes({ db, admins, loginCodes, orderAdmin, customerAdmin, products, stories, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, mailer = null, log = console }){
   const r = Router();
   const limitLogin = rateLimit(10, 15 * 60e3, 'Too many sign-in attempts. Wait 15 minutes and try again.');
+  const limitCode = rateLimit(15, 15 * 60e3, 'Too many wrong codes. Wait 15 minutes and try again.');
+
+  // a signed-in staff member: the session, and a line in the activity log
+  async function signedIn(admin){
+    const session = await admins.completeSignIn(admin);
+    await insertActivity(db, session.admin, { action:'staff.login', entity:'staff', entityId:session.admin.email }).catch(err => log.error('[activity]', err));
+    return session;
+  }
 
   r.get('/admin', (req, res) => sendPage(res));
   r.get('/admin/assets/:file', sendAsset);
+  // step 1: the password. With the emailed code on (loginCodes.enabled()) the answer is { step:'code', challenge, … } and
+  // no token yet; with it off, the token straight away.
   r.post('/admin/login', async (req, res) => {
     limitLogin(req.ip);
-    const signedIn = await admins.signIn(req.body.email, req.body.password);
-    await insertActivity(db, signedIn.admin, { action:'staff.login', entity:'staff', entityId:signedIn.admin.email }).catch(err => log.error('[activity]', err));
-    res.json(signedIn);
+    const admin = await admins.authenticate(req.body.email, req.body.password);
+    if (!loginCodes.enabled()) return res.json(await signedIn(admin));
+    res.json(await loginCodes.issue(admin, req.ip));
+  });
+  // step 2: the 6-digit code from the email (and the challenge step 1 gave) -> the token
+  r.post('/admin/login/verify', async (req, res) => {
+    limitCode(req.ip);
+    const adminId = await loginCodes.verify(req.body.challenge, req.body.code);
+    res.json(await signedIn(await admins.activeAdmin(adminId)));
   });
 
   // everything below needs a signed-in staff member (req.admin), and every change is logged

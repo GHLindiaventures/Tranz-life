@@ -38,6 +38,9 @@ function loadConfig(env = process.env){
   if (!validEmail(contactEmail)) problems.push(`CONTACT_EMAIL "${contactEmail}" does not look like an email address.`);
 
   const seo = readSeo(get, problems);
+  // the emailed sign-in code of the admin panel: true (always), false (never), empty: when email (SMTP) is set up
+  const adminOtpRaw = get('ADMIN_LOGIN_OTP').toLowerCase();
+  if (!['', 'true', 'false'].includes(adminOtpRaw)) problems.push('ADMIN_LOGIN_OTP must be true, false or empty.');
 
   if (problems.length) throw new ConfigError(problems);
   // the website's public address: links in emails, and where Cashfree sends its webhooks (SITE_URL, else ALLOWED_ORIGIN)
@@ -68,7 +71,9 @@ function loadConfig(env = process.env){
     otpTestMode:get('OTP_TEST_MODE') === 'true',    // the first owner of the admin panel, created at the first sign-in while there are no staff accounts yet
     // (ADMIN_EMAIL empty: they sign in with the password alone, as "owner")
     adminEmail:adminEmail || 'owner',
-    adminPassword:get('ADMIN_PASSWORD')
+    adminPassword:get('ADMIN_PASSWORD'),
+    // 'on' | 'off' | 'auto' (asked for when SMTP is set up): modules/admin/admin-login-code.js
+    adminLoginOtp:adminOtpRaw === 'true' ? 'on' : adminOtpRaw === 'false' ? 'off' : 'auto'
   };
 }
 

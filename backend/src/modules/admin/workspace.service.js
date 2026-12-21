@@ -14,7 +14,7 @@ const words = q => String(q ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
 // ₹1,234 (whole rupees, Indian grouping)
 const rupees = n => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
-function createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, payments = null, loginMode, mailer = null }){
+function createWorkspaceService({ db, products, enquiries, certificates, returns, support, config, payments = null, loginMode, mailer = null, adminLoginCodes = null }){
   async function search(q){
     const text = words(q);
     if (text.length < 2) return { orders:[], customers:[], products:[] };
@@ -73,6 +73,13 @@ function createWorkspaceService({ db, products, enquiries, certificates, returns
       ['cashfree', !!cashfree, 'Online payments: Cashfree', cashfree ? `Connected, ${cashfree.mode === 'live' ? 'live' : 'sandbox'} mode${order.length > 1 ? ` · tried ${order.indexOf('cashfree') === 0 ? 'first' : 'second'}` : ''}${/^https:/.test(config.siteUrl || '') ? '' : ' · no https SITE_URL, so no webhooks: payments are checked when the customer or this panel looks'}` : 'Not set up (CASHFREE_CLIENT_ID, CASHFREE_CLIENT_SECRET). Optional: a second gateway the checkout uses when the first cannot take a payment.', cashfree ? (cashfree.mode === 'live' ? 'ok' : 'wait') : 'wait'],
       ['upi', !!config.merchant.upiId, 'Fallback UPI QR code', config.merchant.upiId ? `Shown when no payment gateway is set up (${config.merchant.upiId})` : 'No MERCHANT_UPI_ID', config.merchant.upiId ? 'ok' : 'wait'],
       ['smtp', !!mailer?.isReady, 'Email delivery (SMTP)', mailer?.isReady ? `${mailer.host}:${mailer.port} · from ${mailer.from}${mailer.notifyTo ? ` · alerts to ${mailer.notifyTo}` : ''}` : 'Not set up: set SMTP_HOST, SMTP_USER and SMTP_PASS in backend/.env (order, shipping, refund and support emails are off)', mailer?.isReady ? 'ok' : 'wait'],
+      ['adminlogin', !!adminLoginCodes?.enabled(), 'Admin sign-in code',
+        adminLoginCodes?.enabled()
+          ? (adminLoginCodes.canEmail() ? 'Staff get a 6-digit code by email after their password'
+            : 'On, but email (SMTP) is not set up, so nobody can sign in. Set up SMTP, or ADMIN_LOGIN_OTP=false.')
+          : adminLoginCodes?.mode === 'off' ? 'Switched off (ADMIN_LOGIN_OTP=false): the password alone signs in. Turn it on before launch.'
+          : 'Off: email (SMTP) is not set up, so the password alone signs in. Set up SMTP, or ADMIN_LOGIN_OTP=true.',
+        adminLoginCodes?.enabled() && adminLoginCodes.canEmail() ? 'ok' : 'bad'],
       ['login', loginMode === 'twilio', 'Customer login codes', loginMode === 'twilio' ? 'Sent by SMS (Twilio Verify)' : loginMode === 'test' ? 'Test mode: the code is shown on screen. Turn off before launch.' : 'Off', loginMode === 'twilio' ? 'ok' : 'bad'],
     ].map(([key, on, label, detail, tone]) => ({ key, on, label, detail, tone }));
     const mem = process.memoryUsage();

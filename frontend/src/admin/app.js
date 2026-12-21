@@ -337,28 +337,89 @@ function signOut(message) {
   fill($('view'));
   closePalette(); closeAlerts();
   show(false);
+  showPasswordStep();
   const err = $('signinError');
   err.hidden = !message; err.textContent = message || '';
 }
 onSignedOut(message => { if (admin) signOut(message || 'Please sign in again.'); });
 
+// Signing in is two steps when the server asks for the emailed code (ADMIN_LOGIN_OTP): the password, then the 6-digit
+// code sent to the account's email. The server answers the password with { step:'code', challenge, to, resendIn, … }
+// instead of a token; the challenge goes back with the code to /login/verify, which gives the token.
+let challenge = null, resendTimer = null;
+
+function showPasswordStep() {
+  challenge = null; clearInterval(resendTimer);
+  $('signinCreds').hidden = false; $('signinCodeStep').hidden = true;
+  $('signinSubmit').textContent = 'Sign in';
+  $('signinCode').value = '';
+}
+
+function startResendCountdown(seconds) {
+  clearInterval(resendTimer);
+  const btn = $('signinResend');
+  let left = seconds;
+  const paint = () => { btn.disabled = left > 0; btn.textContent = left > 0 ? `Resend code in ${left}s` : 'Resend code'; };
+  paint();
+  resendTimer = setInterval(() => { left -= 1; paint(); if (left <= 0) clearInterval(resendTimer); }, 1000);
+}
+
+function showCodeStep(r) {
+  challenge = r.challenge;
+  $('signinCreds').hidden = true; $('signinCodeStep').hidden = false;
+  $('signinSubmit').textContent = 'Verify and sign in';
+  $('signinCodeHint').textContent = `We emailed a 6-digit code to ${r.to}. It is valid for ${r.expiresMinutes} minutes. Check your spam folder if it does not arrive.`;
+  $('signinCode').value = '';
+  startResendCountdown(r.resendIn || 30);
+  $('signinCode').focus();
+}
+
+async function finishSignIn(r) {
+  const email = $('signinEmail').value.trim();
+  setToken(r.token, $('signinRemember') ? $('signinRemember').checked : true);
+  if (email) { try { localStorage.setItem('tl-admin-email', email); } catch(e) { } }
+  $('signinPassword').value = '';
+  showPasswordStep();
+  await enter(r.admin);
+}
+
 $('signinForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const button = e.target.querySelector('button[type="submit"]'), err = $('signinError');
+  const button = $('signinSubmit'), err = $('signinError');
+  if (button.disabled) return;
   err.hidden = true; button.disabled = true;
-  const email = $('signinEmail').value.trim();
-  const remember = $('signinRemember') ? $('signinRemember').checked : true;
   try {
-    const r = await api('/login', { email, password:$('signinPassword').value });
-    setToken(r.token, remember);
-    if (email) { try { localStorage.setItem('tl-admin-email', email); } catch(e) { } }
-    $('signinPassword').value = '';
-    await enter(r.admin);
+    if (challenge) {
+      await finishSignIn(await api('/login/verify', { challenge, code:$('signinCode').value.trim() }));
+    } else {
+      const r = await api('/login', { email:$('signinEmail').value.trim(), password:$('signinPassword').value });
+      if (r.step === 'code') showCodeStep(r); else await finishSignIn(r);
+    }
   } catch(ex) {
     err.hidden = false;
     err.textContent = ex.message;
+    // this code cannot be used any more (expired, or too many wrong tries): start again from the password
+    if (challenge && (ex.status === 410 || ex.status === 429)) showPasswordStep();
+    else if (challenge) { $('signinCode').select(); }
   }
   finally { button.disabled = false; }
+});
+
+// the code is digits only, and is sent as soon as all six are in
+$('signinCode').addEventListener('input', e => {
+  e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+  if (e.target.value.length === 6) $('signinForm').requestSubmit();
+});
+$('signinResend').addEventListener('click', async () => {
+  const err = $('signinError'), btn = $('signinResend');
+  err.hidden = true; btn.disabled = true;
+  try { showCodeStep(await api('/login', { email:$('signinEmail').value.trim(), password:$('signinPassword').value })); }
+  catch(ex) { err.hidden = false; err.textContent = ex.message; btn.disabled = false; }
+});
+$('signinBack').addEventListener('click', () => {
+  showPasswordStep();
+  $('signinError').hidden = true;
+  $('signinPassword').focus();
 });
 
 $('signOut').addEventListener('click', () => { api('/logout', {}).catch(() => { }); signOut(); });

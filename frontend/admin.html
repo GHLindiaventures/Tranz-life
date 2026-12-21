@@ -26,14 +26,27 @@
         <h1>Welcome back</h1>
         <p class="muted">Sign in to manage orders, products and customers.</p>
       </div>
-      <label class="field"><span>Email</span>
-        <input id="signinEmail" type="text" autocomplete="username" inputmode="email" placeholder="you@tranzlife.in">
-      </label>
-      <label class="field"><span>Password</span>
-        <input id="signinPassword" type="password" autocomplete="current-password" required>
-      </label>
-      <label class="check small"><input id="signinRemember" type="checkbox" checked> <span>Stay signed in on this device</span></label>
-      <button class="btn primary wide" type="submit">Sign in</button>
+      <div id="signinCreds" class="signin-step">
+        <label class="field"><span>Email</span>
+          <input id="signinEmail" type="text" autocomplete="username" inputmode="email" placeholder="you@tranzlife.in">
+        </label>
+        <label class="field"><span>Password</span>
+          <input id="signinPassword" type="password" autocomplete="current-password" required>
+        </label>
+        <label class="check small"><input id="signinRemember" type="checkbox" checked> <span>Stay signed in on this device</span></label>
+      </div>
+      <!-- Step 2, only when the server asks for the emailed code (ADMIN_LOGIN_OTP) -->
+      <div id="signinCodeStep" class="signin-step" hidden>
+        <p id="signinCodeHint" class="muted signin-code-hint" aria-live="polite"></p>
+        <label class="field"><span>6-digit code</span>
+          <input id="signinCode" class="signin-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="000000" aria-describedby="signinCodeHint">
+        </label>
+        <div class="signin-code-actions">
+          <button id="signinBack" class="btn ghost small" type="button">← Back</button>
+          <button id="signinResend" class="btn ghost small" type="button" disabled>Resend code</button>
+        </div>
+      </div>
+      <button id="signinSubmit" class="btn primary wide" type="submit">Sign in</button>
       <p id="signinError" class="form-error" role="alert" hidden></p>
       <p class="hint">The first time, the owner signs in with the email and password set on the server (ADMIN_EMAIL and
         ADMIN_PASSWORD). If ADMIN_EMAIL is not set, leave the email empty.</p>
