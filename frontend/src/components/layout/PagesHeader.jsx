@@ -3,18 +3,18 @@ import { markQuickHome } from '../../utils/quick-home.js';
 import BagButton from '../cart/BagButton.jsx';
 
 const NAV_ITEMS = [
-  { href: 'index.html#home', label: 'Home', key: 'home', quick: true },
-  { href: 'index.html#products', label: 'Products', key: 'products', quick: true },
-  { href: 'index.html#benefits', label: 'Benefits', key: 'benefits', quick: true },
-  { href: 'index.html#science', label: 'Science', key: 'science', quick: true },
-  { href: 'stories.html', label: 'Stories', key: 'stories', quick: false }
+  { href: '/#home', label: 'Home', key: 'home', quick: true },
+  { href: '/#products', label: 'Products', key: 'products', quick: true },
+  { href: '/#benefits', label: 'Benefits', key: 'benefits', quick: true },
+  { href: '/#science', label: 'Science', key: 'science', quick: true },
+  { href: '/stories', label: 'Stories', key: 'stories', quick: false }
 ];
 
 // Shared top header for subpages (Policies, Sitemap, and Stories).
 export default function PagesHeader({ active = '', showBag = false }) {
   return (
     <header className="nav scrolled" id="nav">
-      <a className="brand" href="index.html#home" aria-label="TranzLife Biosciences home" onClick={markQuickHome}>
+      <a className="brand" href="/#home" aria-label="TranzLife Biosciences home" onClick={markQuickHome}>
         <span className="logo-em" aria-hidden="true" />
         <span className="logo-word" aria-hidden="true" />
       </a>
@@ -34,7 +34,7 @@ export default function PagesHeader({ active = '', showBag = false }) {
         {showBag && (
           <BagButton />
         )}
-        <a className="pill" href="index.html#shop" onClick={markQuickHome}>
+        <a className="pill" href="/#shop" onClick={markQuickHome}>
           <i aria-hidden="true">↗</i>
           <b>Shop</b>
         </a>

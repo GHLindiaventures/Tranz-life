@@ -1,6 +1,10 @@
-// Payment logic for the checkout. The customer only ever sees "UPI" and "Card": the server takes each payment through
-// whichever payment gateway is working (Razorpay or Cashfree, backend/src/modules/payments) and never says which. Every
-// payment is tied to this order, so the gateway reports it and the order confirms by itself, with no UTR:
+// Payment logic for the checkout. Our pages never name a payment gateway: the server takes each payment through the first
+// one that works (Cashfree, then Razorpay: backend/src/modules/payments). Every payment is tied to this order, so the
+// gateway reports it and the order confirms by itself, with no UTR.
+//   Hosted (order.hosted, while Cashfree works): one "Pay" button opens the gateway's own checkout window on this page
+//                      (UPI, cards with the bank's OTP, net banking). If it can't open, or the customer prefers, otherWay()
+//                      switches the page to its own UPI and Card tabs below (they run on Razorpay).
+//   Own tabs:
 //   UPI on a computer: a UPI QR code made for this order (single use, exactly the order's amount) appears on the page;
 //                      the customer scans it with any UPI app on their phone. The server gets it from the first gateway
 //                      that can make one. The page draws it itself from its upi:// link (or shows the gateway's picture).
@@ -25,6 +29,11 @@
 //                                       framed, expiresAt }) when it is ready (upi: a link to draw as a QR code; image: a
 //                                       picture of one; demo: onQr({ uri, expiresAt })). The page counts down to expiresAt
 //                                       and then cancels. Rejects with code 'qr_unavailable' when no QR code can be made.
+//   payHosted(order, { onWaiting }) -> { done, cancel }  opens the checkout window (order.hosted). onWaiting() when the window
+//                                       has closed after a payment that the bank has not confirmed yet. Rejects with code
+//                                       'unavailable' when the window can't open: the page then calls otherWay()
+//   otherWay(order, why)             -> { upiQr, appPay, testPayments, razorpay? }  the tabs' details; rejects with code 'paid'
+//                                       when the payment had just arrived. why: 'unavailable' | 'choice'
 //   payUpi(order, { app, ask })      -> { done, cancel }  phone: opens the UPI app
 //   payCard(order, { card, ask })    -> { done, cancel }  card { number, name, month, year, cvv }: the card details go
 //                                       straight from the browser to the payment gateway (never to our server); the bank's
@@ -79,6 +88,21 @@ function loadRazorpay(){
   return scriptLoad;
 }
 
+// The hosted checkout window's script (cashfree.js). It has to come from the gateway's own address, not our bundle.
+const HOSTED_SCRIPT = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+let hostedLoad = null, hostedFailed = false;
+function loadHosted(){
+  if (!hostedLoad) hostedLoad = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = HOSTED_SCRIPT; s.async = true;
+    s.onload = () => window.Cashfree ? resolve(window.Cashfree) : (hostedFailed = true, reject(new PaymentError('unavailable', 'The payment window did not load.')));
+    s.onerror = () => { hostedLoad = null; hostedFailed = true; s.remove(); reject(new PaymentError('unavailable', 'The payment window could not load.')); };
+    document.head.appendChild(s);
+  });
+  return hostedLoad;
+}
+const HOSTED_FAILED = 'The payment did not go through. If any money left your account it is returned automatically. Try again, or pay another way.';
+
 // The payment script's error (payment.error) as a message for the customer. Its descriptions sometimes lack the full stop.
 const rzError = err => err?.error || err || {};
 const sentence = (s, fallback) => { const t = String(s || fallback).trim(); return /[.!?]$/.test(t) ? t : `${t}.`; };
@@ -130,6 +154,7 @@ function liveGateway(api){
     document.addEventListener('visibilitychange', onBack);
     return {
       done, check,
+      succeed:s => finish(resolve, s),
       fail:err => finish(reject, err),
       isOver:() => over,
       cancel:() => finish(reject, new PaymentError('cancelled', 'Payment cancelled.'))
@@ -209,9 +234,52 @@ function liveGateway(api){
       return { ...o, customer, methods:['upi', 'card'], upiMode:o.upiQr ? 'gateway' : 'company' };
     },
     prepare(order){
+      if (order?.hosted) loadHosted().catch(() => {});
       if (order?.razorpay) loadRazorpay().catch(() => {});
       if (order?.appPay === 'link' && device() !== 'desktop' && !readyLinks(order)) fetchLinks(order);
     },
+
+    // The hosted checkout window for this order (order.hosted): the gateway's own window opens over this page, with UPI,
+    // cards (the bank's OTP step is inside it) and net banking. When it closes we ask our server right away whether the
+    // payment arrived; the watch keeps asking too (the webhook may be first, a UPI app may return late). Closing the window
+    // without paying is "cancelled". A window that cannot open (script blocked, session refused, or it closes at once with
+    // an error) rejects with 'unavailable', so the page can move to its own tabs.
+    payHosted(order, { onWaiting } = {}){
+      const h = order.hosted;
+      if (!h) return failedPay(new PaymentError('unavailable', 'The payment window is not available right now.'));
+      if (!window.Cashfree){
+        if (hostedFailed) return failedPay(new PaymentError('unavailable', 'The payment window could not load.'));
+        loadHosted().catch(() => {});
+        return failedPay(new PaymentError('loading', 'The payment window is still loading. Please tap again in a moment.'));
+      }
+      const w = watchPaid(order), openedAt = Date.now();
+      // asks our server now; true once this payment has ended (paid, or sold out meanwhile)
+      const settle = async () => {
+        let s = null;
+        try { s = await call(`/orders/${order.ref}/check`, {}); } catch(err){}
+        if (w.isOver()) return true;
+        if (s?.status === 'paid'){ w.succeed(s); return true; }
+        if (s?.status === 'cancelled' && s.paymentId){ w.fail(soldOut()); return true; }
+        return false;
+      };
+      let checkout;
+      try { checkout = window.Cashfree({ mode:h.mode }).checkout({ paymentSessionId:h.sessionId, redirectTarget:'_modal' }); }
+      catch(err){ w.fail(new PaymentError('unavailable', 'The payment window could not open.')); return { done:w.done, cancel:w.cancel }; }
+      Promise.resolve(checkout).then(async result => {
+        if (w.isOver() || await settle()) return;
+        if (result?.paymentDetails){
+          // a payment was made but is not confirmed yet: give the bank a moment, then look once more
+          onWaiting?.();
+          setTimeout(async () => { if (!w.isOver() && !await settle()) w.fail(new PaymentError('failed', HOSTED_FAILED)); }, 15000);
+        } else if (Date.now() - openedAt < 2500) w.fail(new PaymentError('unavailable', 'The payment window could not open.'));
+        else w.cancel();
+      }, () => w.fail(new PaymentError('unavailable', 'The payment window could not open.')));
+      return { done:w.done, cancel:w.cancel };
+    },
+
+    // The customer left the checkout window for the page's own UPI and Card tabs (why 'choice'), or it could not open
+    // ('unavailable'). Our server ends the window's order so it cannot be paid by mistake, and sends the tabs' details.
+    otherWay:(order, why = 'choice') => call(`/orders/${order.ref}/other-way`, { why }),
 
     // QR code on this page, for this order: our server has the first payment gateway that can make one make a UPI QR code
     // for exactly the order's amount, and the page shows it for 10 minutes. The customer pays it from their phone, the

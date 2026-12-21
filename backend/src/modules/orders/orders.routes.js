@@ -1,8 +1,11 @@
 // Orders.
 // Checkout (logged in: every order belongs to the customer's account)
-//   POST /api/orders                  { items:[{ id, qty }], customer } -> 201 order number, totals, Razorpay and/or UPI details
-//                                     (401 when nobody is logged in)
+//   POST /api/orders                  { items:[{ id, qty }], customer } -> 201 order number, totals and how it is paid: `hosted`
+//                                     ({ sessionId, mode }: the checkout window) or the UPI / card tabs' details (401 when
+//                                     nobody is logged in)
 //   GET  /api/orders/:ref             -> { ref, status, total, utr, reason, paymentId }
+//   POST /api/orders/:ref/check       -> the same, asking the payment gateway right now (the checkout window just closed)
+//   POST /api/orders/:ref/other-way   { why? } -> the UPI / card tabs' details (the customer left the checkout window)
 //   POST /api/orders/:ref/qr          -> { upi | image, framed, expiresAt }   the order's UPI QR code (computer checkout),
 //                                     from whichever payment gateway is working
 //   POST /api/orders/:ref/upi-links   { device } -> { links:{ gpay, phonepe, paytm, bhim, any } }   links that open a UPI
@@ -30,6 +33,19 @@ function ordersRoutes({ orders, returns, support }){
 
   r.get('/orders/:ref', async (req, res) => {
     res.json(await orders.status(req.params.ref));
+  });
+
+  // the checkout window closed or finished: ask the payment gateway now -> the same as GET /orders/:ref
+  r.post('/orders/:ref/check', async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.checkNow(req.params.ref));
+  });
+
+  // the customer chose the page's own UPI and Card tabs instead of the checkout window (or it could not open:
+  // { why:'unavailable' }) -> the options for those tabs. 409 'paid' when the payment had just arrived.
+  r.post('/orders/:ref/other-way', async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.otherWay(req.params.ref, req.body));
   });
 
   r.post('/orders/:ref/qr', async (req, res) => {

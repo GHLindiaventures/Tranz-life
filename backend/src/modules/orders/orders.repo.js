@@ -310,9 +310,16 @@ async function markQrClosed(db, id){
   await db.query('UPDATE payment_qrs SET closed_at = coalesce(closed_at, now()) WHERE id = $1', [id]);
 }
 
-// the order's Cashfree order, made the first time the order is paid through Cashfree
+// the order's Cashfree order (and its payment session), made when the checkout opens
 async function saveCashfreeOrder(db, ref, { orderId, sessionId }){
   await db.query('UPDATE orders SET cashfree_order_id = $2, cashfree_session_id = $3 WHERE order_ref = $1', [ref, orderId, sessionId]);
+}
+
+// the order's Razorpay order, made only when the order is paid through Razorpay's own tabs (not when Cashfree takes it).
+// Returns false when the order already has one (two requests at once): read it again.
+async function saveRazorpayOrder(db, ref, razorpayOrderId){
+  const row = await db.one('UPDATE orders SET razorpay_order_id = $2 WHERE order_ref = $1 AND razorpay_order_id IS NULL RETURNING id', [ref, razorpayOrderId]);
+  return !!row;
 }
 
 // a gateway's payment for the order: { id, gateway, method, vpa, rrn, amount (paise) } (gateways.js). Returns true when
@@ -334,7 +341,7 @@ async function addEvent(db, ref, type, detail = {}, adminId = null){
 
 export {
   ADMIN_VIEWS, getOrder, getOrderByRazorpayId, getOrderByCashfreeId, getOrderByQr, listCustomerOrders, listCustomerNotifications, markNotificationsRead,
-  orderQrs, saveQr, markQrClosed, saveCashfreeOrder,
+  orderQrs, saveQr, markQrClosed, saveCashfreeOrder, saveRazorpayOrder,
   searchOrders, countOrdersByView, ordersPlacedSince, customerOrderStats, recentUnpaidOnlineOrders,
   insertOrder, lockOrderStatus, lockOrderForCancel, markPaid, markPaidAfterCancel,
   markExpired, staleUnpaidRefs, saveDeliveryStep, saveShipment, markDeliveryFailed, markCancelled, markRefunded, saveOrderFeedback, addPayment, addEvent

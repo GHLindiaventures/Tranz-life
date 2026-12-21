@@ -8,8 +8,10 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 // so it is hosted like a plain static site: plain files behind nginx or the backend, /api to the backend.
 // In development (`npm run dev`), /api goes to the backend on PAYMENT_PORT (8787), and the old addresses
 // (policies.html, account.html, ...) open the same pages as /policies, /account, ...
+// /stories/<story> and /products/<product> open the Stories and Products pages, which draw themselves here; on the
+// live site the backend sends them filled in (backend/src/modules/seo), and it also makes the sitemap and llms.txt.
 const backend = `http://localhost:${process.env.PAYMENT_PORT || 8787}`;
-const PAGES = ['stories', 'policies', 'sitemap', 'account', 'admin'];
+const PAGES = ['stories', 'products', 'policies', 'sitemap', 'account', 'admin'];
 
 export default function config(phase) {
   const build = phase === PHASE_PRODUCTION_BUILD;
@@ -30,6 +32,11 @@ export default function config(phase) {
       async rewrites() {
         return [
           { source: '/api/:path*', destination: `${backend}/api/:path*` },
+          { source: '/sitemap.xml', destination: `${backend}/sitemap.xml` },
+          { source: '/llms.txt', destination: `${backend}/llms.txt` },
+          { source: '/stories/:story', destination: '/stories' },
+          { source: '/products/:product', destination: '/products' },
+          { source: '/product.html', destination: '/products' },
           { source: '/index.html', destination: '/' },
           ...PAGES.map(p => ({ source: `/${p}.html`, destination: `/${p}` }))
         ];

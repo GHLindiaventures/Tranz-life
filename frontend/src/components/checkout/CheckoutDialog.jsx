@@ -514,6 +514,7 @@ export default function CheckoutDialog() {
     'co',
     openClass && 'open',
     isPay && 'co-is-pay',
+    isPay && order?.hosted && 'co-is-hosted',
     isDone && 'co-is-done',
     reordering && 'co-reordering'
   ]
@@ -611,6 +612,13 @@ export default function CheckoutDialog() {
                 isCurrentPayRun={(r) => r === payRunRef.current}
                 askSim={askSim}
                 onPlaced={handlePlaced}
+                onOrderUpdate={(o) => {
+                  // the customer left the payment window for the page's own UPI / Card tabs (PaymentStep otherWay)
+                  setOrder(o);
+                  paymentRef.current?.clearCard();
+                  gwRef.current?.prepare(o);
+                  setMethod((prev) => (o.methods.includes(prev) ? prev : o.methods[0]));
+                }}
               />
 
               <DoneStep

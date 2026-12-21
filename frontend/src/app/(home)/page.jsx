@@ -1,3 +1,5 @@
+import { homeNoscriptHtml, pageMetadata } from '../../seo/next-meta.js';
+import JsonLd from '../../components/seo/JsonLd.jsx';
 import '../../styles/main.css';
 import BagDrawerShell from '../../components/ui/BagDrawerShell.jsx';
 import ChatMount from '../../components/chat/ChatMount.jsx';
@@ -13,15 +15,13 @@ import ProductsSection from '../../components/home/ProductsSection.jsx';
 import ScienceSection from '../../components/home/ScienceSection.jsx';
 import ShopSection from '../../components/home/ShopSection.jsx';
 
-export const metadata = {
-  title: 'TranzLife Biosciences',
-  description:
-    'TranzLife Biosciences: nature meets science. Lung Booster gummies, a calming inhaler, soothing roll-ons, a liver tonic and an energy booster.'
-};
+export const metadata = pageMetadata('index.html');
 
 export default function HomePage() {
   return (
     <CertificationProvider>
+      <noscript dangerouslySetInnerHTML={{ __html: homeNoscriptHtml() }} />
+      <JsonLd file="index.html" />
       <HomeLoader />
       <HomeHeader />
       <main>

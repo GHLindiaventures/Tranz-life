@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, confirmDialog, SHOP_API, shrinkPhoto, toast } from '../../../features/admin/lib.js';
 import { DataTable, Empty, Loading, PageHead, Problem } from '../AdminUi.jsx';
 
-const SITE = '/stories.html';
+const SITE = '/stories';
 const coverUrl = (s) =>
   s.imageVersion ? `${SHOP_API}/stories/${encodeURIComponent(s.id)}/image?v=${s.imageVersion}` : s.coverUrl || '';
 const fmtStoryDate = (iso) =>
@@ -383,7 +383,7 @@ export function StoryFormView({ id, admin, go }) {
         sub={
           creating
             ? 'It shows on the Stories page once it is saved as Shown with a cover photo.'
-            : `Website address: stories.html#${s.id}`
+            : `Website address: /stories/${s.id}`
         }
       />
 
@@ -589,7 +589,7 @@ export function StoryFormView({ id, admin, go }) {
             {creating ? 'Add story' : 'Save changes'}
           </button>
           {s?.onWebsite && (
-            <a className="btn ghost" href={`${SITE}#${encodeURIComponent(s.id)}`} target="_blank" rel="noopener">
+            <a className="btn ghost" href={`${SITE}/${encodeURIComponent(s.id)}`} target="_blank" rel="noopener">
               View on the website ↗
             </a>
           )}

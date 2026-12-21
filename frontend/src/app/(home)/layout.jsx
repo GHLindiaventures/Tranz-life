@@ -6,9 +6,6 @@ const QUICK_INTRO = "try{var q=+sessionStorage.getItem('tl.quickHome');sessionSt
 // :where(...) keeps zero specificity because Next.js places component stylesheets before custom <style> tags in <head>.
 const FIRST_PAINT = ':where(html,body){margin:0;background:#b6cba5}:where(.loader){position:fixed;inset:0;z-index:100;background:#b6cba5;display:grid;place-items:center;color:#24502a}:where(.ld-sk){display:none}';
 
-// tab icon: declared here so Next.js manages the tag (a hand-written <link> can be dropped when React refreshes <head>)
-export const metadata = { icons: { icon: { url: '/favicon.png', type: 'image/png' }, apple: '/apple-touch-icon.png' } };
-
 export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#b6cba5' };
 
 export default function HomeLayout({ children }) {

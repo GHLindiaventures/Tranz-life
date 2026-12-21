@@ -7,7 +7,6 @@ export default function PagesLayout({ children }) {
     <html lang="en">
       <head>
         <Fonts />
-        <link rel="icon" type="image/webp" href="/assets/logo-emblem.webp" />
       </head>
       <body>
         {children}

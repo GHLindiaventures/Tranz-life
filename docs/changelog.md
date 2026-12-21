@@ -1,5 +1,35 @@
 # Changelog
 
+## 21 Dec 2026: admin sign-in needs a code emailed to the account
+- After the right email and password, the admin panel asks for a **6-digit code emailed to the staff member** (`POST /api/admin/login` now answers `{ step:'code', challenge, to, … }` with no token; `POST /api/admin/login/verify { challenge, code }` gives the token). A stolen or guessed password alone no longer opens the panel.
+- The code lasts 10 minutes, allows 5 tries, works once, is stored hashed, is tied to its own sign-in (a code for one account does nothing for another), and a new code replaces the old one. 30 seconds between codes, and hourly caps, like the customers' codes. Sent from info@ (same sender as the customers' email codes). The code is only ever emailed: never in an API answer, a page or the console, and `OTP_TEST_MODE` does not change that.
+- **`ADMIN_LOGIN_OTP`**: `true` always asks (if the email cannot be sent nobody signs in: it never skips the code), `false` password alone, empty: asks whenever SMTP is set up. A computer without SMTP signs in as before (with `true` it cannot sign in until SMTP is filled in). System health shows whether it is on.
+- **Manual steps before turning it on live:** check Admin → System health → *Send test email* works, check each staff member's email on the Team page is real, then set `ADMIN_LOGIN_OTP=true`. If email ever breaks: set it to `false`, restart, fix SMTP, set it back.
+- **`npm run check-email`** (backend folder): logs in to the mail server named in `.env` and says plainly if it fails (with the Gmail App Password hint); `-- --send [address]` also emails a test message. Use it before setting `ADMIN_LOGIN_OTP=true`, because with `true` and broken email nobody can open the panel to use *Send test email*.
+- 22 new backend tests (`admin-login.test.js`).
+
+## 17 Dec 2026: Cashfree first (its own checkout window), Razorpay as the fallback
+- **Cashfree no longer uses the server-to-server "Order Pay" API** (Cashfree had not approved it for the account). The payment step is now one **Pay** button that opens Cashfree's own checkout window (`cashfree.js`, popup) for the order's payment session: UPI, cards with the bank's OTP, and net banking, all inside it. Card and UPI details never touch our server.
+- **Fallback to Razorpay:** if Cashfree can't create the order, its window can't open (script blocked, closes at once with an error), or the customer taps **Pay another way**, the page switches to its own UPI and Card tabs, which run on Razorpay. The Cashfree order ends so it can't be paid by mistake, a payment that had just arrived still counts (409 `paid`), and a Cashfree that failed rests for 3 minutes. The Razorpay order is now made only when those tabs are used.
+- Default `PAYMENT_GATEWAYS` is `cashfree,razorpay` (Cashfree has to be first). New routes `POST /api/orders/:ref/check` (look at the payment right now) and `POST /api/orders/:ref/other-way`. Each Cashfree order also carries `return_url` (`account.html#orders/<ref>`).
+- No gateway name appears on our pages or receipts. Cashfree's own window shows Cashfree's name (we cannot change that).
+- **Manual step:** whitelist `https://tranzlife.in` in the Cashfree dashboard (Developers → Whitelisting); production payments don't open until it is approved.
+- 14 new backend tests (`payments.checkout.test.js`).
+
+## 17 Dec 2026 (earlier): `https://tranzlife.in` is the one live address
+- README, the deployment notes and `backend/src/config.js` no longer point at `tranz-life.vercel.app`; `policies.html` names `https://tranzlife.in` as the website (it said `tranz-life.com`).
+- Payment webhooks go to `https://tranzlife.in/api/webhooks/razorpay` and `https://tranzlife.in/api/webhooks/cashfree` (set `SITE_URL=https://tranzlife.in` in the live server's `.env`; Cashfree also gets the address per order from it).
+
+## 16 Dec 2026: search engines and AI assistants (SEO)
+- **Real addresses for stories and products:** `/stories`, `/stories/<story>`, `/products`, `/products/<product>` (six built-in products have keyword addresses such as `/products/lung-booster-gummies`). The old `stories.html#<story>` links are sent to the new addresses.
+- **Pages crawlers can read without running scripts:** the backend (`backend/src/modules/seo`) sends each story and product page with its whole text, title, description, canonical address (`https://tranzlife.in`), social cards and structured data (Organization, Product, BlogPosting, FAQPage, BreadcrumbList). The browser draws the same markup (`frontend/src/seo/views.js`).
+- **Live `/sitemap.xml` and `/llms.txt`** from the database (the static sitemap is gone); `robots.txt` is written at build and welcomes search engines and AI crawlers (it used to block `/api/`, which hid story and product pictures).
+- **IndexNow** announces a changed story to Bing (set `INDEXNOW_KEY`). Every static page got a generated title, description, canonical, share card and JSON-LD; the home page lists its products for visitors without scripts.
+- New share pictures (`frontend/public/assets/seo/`, from `scripts/make-seo-images.py`), a `www` → apex redirect, and `docs/seo.md` with the manual steps (Search Console, Bing Webmaster, domain).
+- **Logo in search results:** one icon set on every page (`/favicon.ico` 16/32/48, 96, 192, 512, apple-touch-icon, `site.webmanifest`; the old 96 px favicon was small and there was no `/favicon.ico`), a 600 × 600 `Organization.logo`, and the names TranzLife / Tranz Life in the structured data.
+- The Node server itself now sends `www.tranzlife.in` and `stories.html` to their canonical addresses (the live site is nginx + Node, not Vercel) and marks `/_shell/` noindex.
+- Needs a deploy: pull, restart with `npm start` (it builds first; nginx must pass `/stories`, `/products`, `/sitemap.xml`, `/llms.txt` to Node; see `docs/seo.md`). 29 new backend tests.
+
 ## v15.1 (30 Nov 2026): one command for the website and the backend, local PostgreSQL
 - `npm run dev` now starts the website and the backend together in one terminal (`[web]` and `[api]` lines; Ctrl+C stops both), with the website using the backend (`VITE_PAYMENT_API=/api` unless set). The website alone is `npm run dev:web`.
 - `DATABASE_URL` can point at PostgreSQL on this computer (the one pgAdmin 4 shows): a missing database is created on first start. Clear messages when the database cannot be reached (not running, wrong password, unknown database).

@@ -58,7 +58,8 @@ export async function api(path, body) {
   }
   const data = await res.json().catch(() => null);
   if (data === null) throw new Error('The admin server is not connected on this website.');
-  if (res.status === 401 && path !== '/login') signedOut(data.error);
+  // a 401 on the sign-in itself (wrong password, wrong emailed code) is an answer to show, not a signed-out session
+  if (res.status === 401 && !path.startsWith('/login')) signedOut(data.error);
   if (!res.ok) {
     const err = new Error(data.error || `Something went wrong (${res.status}).`);
     err.field = data.field;

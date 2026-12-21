@@ -169,3 +169,13 @@ button.bl-pg:hover{background:var(--panel-2);transform:translateY(-2px)}
 /* nothing to show yet, or the stories could not be loaded */
 .bl-none{margin:0 0 24px;font-size:17px;color:var(--muted)}
 .bl-retry{cursor:pointer;border:0}
+
+/* every story as a plain link, at the foot of the list (so every story can be reached from the list page) */
+.bl-index{margin-top:clamp(44px,6vw,80px);padding-top:clamp(28px,4vw,44px);border-top:1px solid var(--line)}
+.bl-index h2{margin:0 0 20px;font-family:var(--f-display);font-stretch:75%;font-weight:850;font-size:clamp(1.5rem,3vw,2.1rem);color:var(--ink)}
+.bl-index-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:26px 34px}
+.bl-index h3{margin:0 0 10px;font-size:13px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--gold)}
+.bl-index h3 a:hover{color:var(--forest)}
+.bl-index ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.bl-index li a{color:var(--muted);font-size:15.5px;line-height:1.4}
+.bl-index li a:hover{color:var(--forest);text-decoration:underline}

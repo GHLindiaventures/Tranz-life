@@ -3,12 +3,13 @@ import BadgeList from '../ui/BadgeList.jsx';
 import { markQuickHome } from '../../utils/quick-home.js';
 
 function getFooterColumns(isHome) {
-  const sec = (hash) => (isHome ? hash : `index.html${hash}`);
+  const sec = (hash) => (isHome ? hash : `/${hash}`);
   return [
     {
       title: 'Shop',
       links: [
         { href: sec('#shop'), label: 'All products', quick: !isHome },
+        { href: '/products', label: 'Product details' },
         { href: sec('#finder'), label: 'Product finder', quick: !isHome },
         { href: sec('#products'), label: 'Products', quick: !isHome }
       ]
@@ -16,13 +17,13 @@ function getFooterColumns(isHome) {
     {
       title: 'Customer policy',
       links: [
-        { href: 'policies.html#terms', label: 'Terms & Conditions' },
-        { href: 'policies.html#privacy', label: 'Privacy Policy' },
-        { href: 'policies.html#shipping', label: 'Shipping & Delivery' },
-        { href: 'policies.html#refunds', label: 'Cancellation & Refunds' },
-        { href: 'policies.html#disclaimer', label: 'Health Disclaimer' },
-        { href: 'policies.html#grievance', label: 'Contact & Grievance' },
-        { href: 'sitemap.html', label: 'Sitemap' }
+        { href: '/policies#terms', label: 'Terms & Conditions' },
+        { href: '/policies#privacy', label: 'Privacy Policy' },
+        { href: '/policies#shipping', label: 'Shipping & Delivery' },
+        { href: '/policies#refunds', label: 'Cancellation & Refunds' },
+        { href: '/policies#disclaimer', label: 'Health Disclaimer' },
+        { href: '/policies#grievance', label: 'Contact & Grievance' },
+        { href: '/sitemap', label: 'Sitemap' }
       ]
     },
     {
@@ -32,7 +33,7 @@ function getFooterColumns(isHome) {
         { href: sec('#process'), label: 'Pipeline', quick: !isHome },
         { href: sec('#lab'), label: 'R&D', quick: !isHome },
         { href: sec('#science'), label: 'Science', quick: !isHome },
-        { href: 'stories.html', label: 'Stories' }
+        { href: '/stories', label: 'Stories' }
       ]
     },
     {
@@ -143,7 +144,7 @@ export default function SiteFooter({
   copyright = '© 2026 TranzLife Biosciences. All Rights Reserved.'
 }) {
   const columns = getFooterColumns(isHome);
-  const shopAllHref = isHome ? '#shop' : 'index.html#shop';
+  const shopAllHref = isHome ? '#shop' : '/#shop';
 
   return (
     <footer>

@@ -4,6 +4,7 @@ import { NEEDS } from '../../data/needs.js';
 import { PRODUCTS } from '../../data/products.js';
 import { loadCatalogue, shopProducts } from '../../features/products/catalogue.js';
 import { markQuickHome } from '../../utils/quick-home.js';
+import { productPath, storiesPath, storyPath } from '../../seo/slugs.js';
 
 const API = (process.env.NEXT_PUBLIC_PAYMENT_API || '').trim().replace(/\/+$/, '');
 const slugify = (t) =>
@@ -32,7 +33,7 @@ function buildShopColumns(products) {
     quick: key !== 'other',
     items: products
       .filter((p) => (KNOWN_TYPES.has(p.cat) ? p.cat : 'other') === key)
-      .map((p) => ({ href: `index.html#product-${p.id}`, label: p.name, quick: true }))
+      .map((p) => ({ href: productPath(p.id), label: p.name }))
   })).filter((col) => col.items.length > 0);
 }
 
@@ -146,9 +147,9 @@ export default function SitemapView() {
             [...byCat].map(([cat, list]) => ({
               key: cat,
               label: cat,
-              href: `stories.html#cat-${slugify(cat)}`,
+              href: storiesPath(slugify(cat)),
               quick: false,
-              items: list.map((s) => ({ href: `stories.html#${s.id}`, label: s.title, quick: false }))
+              items: list.map((s) => ({ href: storyPath(s.id), label: s.title, quick: false }))
             }))
           );
         })
@@ -182,7 +183,7 @@ export default function SitemapView() {
 
           <section className="sm-group" aria-labelledby="smStoriesTitle">
             <h2 id="smStoriesTitle">
-              <a href="stories.html">Wellness Articles &amp; Guides</a>
+              <a href="/stories">Wellness Articles &amp; Guides</a>
             </h2>
             <div className="sm-cols" id="smStories">
               {storyCols.map((col) => (

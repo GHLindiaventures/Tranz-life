@@ -5,7 +5,6 @@ export default function AdminLayout({ children }) {
     <html lang="en">
       <head>
         <Fonts set="admin" />
-        <link rel="icon" type="image/webp" href="/assets/logo-emblem.webp" />
       </head>
       <body>{children}</body>
     </html>

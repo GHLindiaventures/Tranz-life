@@ -2,7 +2,7 @@
 
 Marketing and shop site for TranzLife Biosciences ("Innovating Life Beyond Limits"): six plant-based products (gummies, a calming inhaler, a period relief roll-on, the Reviva foot-care roll-on, a liver booster liquid and an energy booster oral liquid).
 
-**Live site:** https://tranz-life.vercel.app
+**Live site:** https://tranzlife.in
 
 | Folder | What it is |
 |---|---|
@@ -21,7 +21,7 @@ The website is the home page (`index.html`) plus the customer account, policies,
 - a molecule "seed to shelf" pipeline
 - smooth scrolling (Lenis) with GSAP ScrollTrigger animations
 - a left dock menu
-- a bag and a checkout where customers pay by **UPI** (a QR code on a computer, their UPI app on a phone) or **card**, through Razorpay with Cashfree as a second gateway, confirmed by itself; a fallback QR code to TranzLife's own UPI ID with a UTR; and an admin page for orders (see [Payments](#payments))
+- a bag and a checkout where customers pay with one **Pay** button (UPI, card or net banking in Cashfree's payment window), falling back to the page's own **UPI** (a QR code on a computer, their UPI app on a phone) and **card** tabs on Razorpay when Cashfree can't take the payment, confirmed by itself; a fallback QR code to TranzLife's own UPI ID with a UTR; and an admin page for orders (see [Payments](#payments))
 - customer accounts: log in with your mobile number (or email) and a one-time code, then My Orders (with delivery tracking), profile and saved addresses (see [Customer accounts](#customer-accounts))
 - the policy pages (`policies.html`): Terms & Conditions, Privacy Policy, Shipping & Delivery, Cancellation & Refunds, Health Disclaimer, Contact & Grievance
 - a contact form: messages are emailed from info@tranzlife.in and listed on the admin panel's Enquiries page
@@ -70,11 +70,13 @@ Open `frontend/out/` through a web server (`npm run preview` or your host), not 
 
 ## Deploy
 
-The live site runs on Vercel: the website from `frontend/out`, and `/api` as a Vercel Function (`api/index.js`) on a PostgreSQL database. Pushing to GitHub does **not** deploy (automatic deploys are switched off in `vercel.json`), so deploy by hand from the repository root:
+The live site is **https://tranzlife.in**: nginx in front of the unified Node server (`npm start` builds `frontend/` and serves `frontend/out` and `/api` together). Pushing to GitHub does **not** deploy it: update the server by pulling the code, building, and restarting the Node process.
+
+The repository can also run on Vercel (the website from `frontend/out`, `/api` as a Vercel Function, `api/index.js`). That deployment is separate from the live site, and automatic deploys are switched off in `vercel.json`, so deploy by hand from the repository root:
 
 ```bash
-npm run deploy          # production: https://tranz-life.vercel.app
-npm run deploy:preview  # a preview deployment
+npm run deploy          # a Vercel production deployment (not tranzlife.in)
+npm run deploy:preview  # a Vercel preview deployment
 ```
 
 Details: [deployments/README.md](deployments/README.md) and [backend/README.md → Going live](backend/README.md#going-live).
@@ -129,7 +131,7 @@ Why no "enter your UPI ID": NPCI stopped online shops sending UPI collect reques
 3. **Or card.** Card number, name, expiry and CVV, then **Pay**. The details go from the browser straight to Razorpay (they never reach your server), Razorpay's window shows the bank's OTP page, and the page confirms by itself.
 4. **Fallback QR (your own UPI ID).** A UPI QR for the exact amount, with the order number as the payment note, so it shows next to the payment in your bank app. Then they **send the UTR**. It's in their UPI app's payment details ("UPI transaction ID" in Google Pay, "UTR" in PhonePe, "UPI Ref. No." in Paytm). The order moves to **verifying**, and the page says "Payment submitted". It checks every 15 seconds, and changes to **Payment confirmed** when you confirm. If you reject the UTR, they see your reason and can send a corrected one.
 
-**Two gateways, one checkout.** The shop can take payments through **Razorpay** and **Cashfree** at once. The customer only ever sees "UPI" and "Card" (as on Flipkart): when they click "Show QR code", the server asks the first gateway in `PAYMENT_GATEWAYS` for a QR code made for that order, and if that gateway is down or refuses, the next one makes it. The page draws the QR code itself, so no gateway's name or logo shows. A payment through either gateway confirms the order, and the admin page shows which one took it (refund it there). Cards go through Razorpay's script; phones open the UPI app through Razorpay's script, or through Cashfree's UPI links when Razorpay isn't available.
+**Two gateways, one checkout: Cashfree first, Razorpay as the fallback.** The customer never sees a gateway's name on our pages. With **Cashfree** working, the payment step is one **Pay** button that opens Cashfree's own checkout window (UPI, cards with the bank's OTP, net banking), and the order confirms by itself once Cashfree reports the payment. If Cashfree can't start (it is down, refuses, or its window can't open in the customer's browser), or the customer taps "Pay another way", the page switches to its own **UPI** and **Card** tabs, which run on **Razorpay** (the page draws the QR code itself, phones open the UPI app, the card form sends the card to Razorpay and the bank's OTP page opens). A Cashfree that failed rests for 3 minutes, so the next checkouts go straight to Razorpay. A payment through either gateway confirms the order, and the admin page shows which one took it (refund it there). Cashfree's own window shows Cashfree's name (we can't change that); our pages, emails and receipts don't.
 
 How a Razorpay payment is confirmed (`backend/src/modules/payments/`): the server creates a Razorpay order for the exact amount it priced, and every payment (QR code, UPI app or card) is made against that order. The server marks the order paid only after **Razorpay itself** reports the payment captured, for this order and the full amount. Three things can report it, and any one is enough: the checkout's signed response, Razorpay's signed **webhook**, and the server asking Razorpay (whenever the customer's page or the admin page checks an unpaid order; the customer's page asks every few seconds while a QR code is showing). So an order is still confirmed if the customer closes the page right after paying. The browser's word alone never marks an order paid.
 
@@ -152,22 +154,22 @@ A UTR typed by a customer is **not proof of payment**. Confirm only after you se
 
 1. Sign up at Razorpay. **Test mode works straight away**, before KYC, with no real money.
 2. Dashboard → Account & Settings → **API Keys**: generate test keys. In `backend/.env` set `RAZORPAY_KEY_ID` (`rzp_test_…`) and `RAZORPAY_KEY_SECRET`. The secret stays on the server and never reaches the browser.
-3. Dashboard → **Webhooks** → Add: URL `https://<your site>/api/webhooks/razorpay`, events `payment.captured`, `order.paid` and `qr_code.credited`, and a secret, which goes in `RAZORPAY_WEBHOOK_SECRET`. (Webhooks need a public HTTPS address, so set this up once the server is hosted.)
+3. Dashboard → **Webhooks** → Add: URL `https://tranzlife.in/api/webhooks/razorpay`, events `payment.captured`, `order.paid` and `qr_code.credited`, and a secret, which goes in `RAZORPAY_WEBHOOK_SECRET`. (Webhooks need a public HTTPS address, so set this up once the server is hosted.)
 4. Keep **automatic capture** on (Payment Capture settings, the default). An order is marked paid once its payment is captured.
 5. **QR code on a computer:** when the customer clicks "Show QR code", the server has Razorpay make a QR code for that order with **Razorpay QR Codes** (single use, exactly the order's amount, closes after 10 minutes, order number in its notes), and the page shows Razorpay's QR image. Its payment confirms the order like any other. Razorpay QR Codes must be enabled on the account (it is on TranzLife's). Don't put a QR code made in the Razorpay dashboard on the site: it has no amount and no order, so its payments can't confirm an order.
 6. Cards are typed into the site's own form and sent straight to Razorpay by its script (Custom Checkout). Razorpay may ask for a PCI DSS self-assessment questionnaire (SAQ A-EP) for this. If you'd rather avoid it, the card tab can open Razorpay's own card window instead.
 7. Complete Razorpay's KYC for live payments: PAN, bank account, GST if registered, business proof, probably an FSSAI licence for supplements. Razorpay also checks the website for **Terms, Privacy, Refund/Cancellation, Shipping and Contact pages**, which the site has on `policies.html`. When approved, swap in the `rzp_live_…` keys and a live webhook. With live keys the default test card (4111 1111 1111 1111, CVV 123) is refused by the server by itself.
-8. Register every website address the shop runs on (for example `tranz-life.vercel.app` and `tranzlife.in`) in Razorpay's account settings: Razorpay fails payments that come from unregistered websites.
+8. Register the website address the shop runs on (`tranzlife.in`) in Razorpay's account settings: Razorpay fails payments that come from unregistered websites.
 
 9. Optional: ask Razorpay support to switch on **QR image content** (`qr_image_content`) for QR Codes. With it, Razorpay sends the QR code's `upi://` link and the page draws a clean QR code itself; without it, the page shows the middle of Razorpay's QR picture (the white card with the QR code), cropped so its branding stays out of view.
 
-**Cashfree (second gateway, optional):**
+**Cashfree (primary gateway):**
 
-1. Sign up at Cashfree Payments. Dashboard → Developers → **API Keys**: copy the sandbox App ID and Secret Key into `backend/.env` as `CASHFREE_CLIENT_ID` and `CASHFREE_CLIENT_SECRET`, with `CASHFREE_ENV=sandbox`. The secret stays on the server.
-2. **Ask Cashfree support to enable S2S (seamless) UPI payments** ("Order Pay" with UPI QR and UPI intent). The site makes its own QR codes and UPI app links through it, so it doesn't work until Cashfree switches it on for the account.
-3. Set `SITE_URL` to the site's public https address. Each Cashfree order tells Cashfree to send its webhook to `https://<your site>/api/webhooks/cashfree` (signed with the secret key, so there is no separate webhook secret). In the dashboard, under Developers → Webhooks, add the same URL and turn on the payment success, failed and user-dropped events.
-4. Choose the order the gateways are tried in with `PAYMENT_GATEWAYS` (default `razorpay,cashfree`; for Cashfree first: `cashfree,razorpay`).
-5. Complete Cashfree's KYC, then switch to the production keys with `CASHFREE_ENV=production`, and whitelist the site's domain in the dashboard.
+1. Sign up at Cashfree Payments. Dashboard → Developers → **API Keys**: copy the App ID and Secret Key into `backend/.env` as `CASHFREE_CLIENT_ID` and `CASHFREE_CLIENT_SECRET` (`CASHFREE_ENV=sandbox` for the test keys, `production` for the live ones). The secret stays on the server.
+2. **Whitelist the website** in Dashboard → Developers → **Whitelisting** → Add New → `https://tranzlife.in` (https only; Cashfree checks the site has Contact, Terms and Refund pages and prices in INR; most requests are reviewed within 24 hours). Production payments do not open until this is approved. Sandbox testing doesn't need it.
+3. Set `SITE_URL` to the site's public https address. Each Cashfree order tells Cashfree to send its webhook to `https://tranzlife.in/api/webhooks/cashfree` (signed with the secret key, so there is no separate webhook secret). In the dashboard, under Developers → Webhooks, add the same URL (version 2023-08-01) and turn on the payment success, failed and user-dropped events.
+4. `PAYMENT_GATEWAYS` is `cashfree,razorpay` by default: Cashfree first, Razorpay as the fallback. Cashfree has to be first (it is a hosted window, not a tab).
+5. The server-to-server "Order Pay" API (our own QR codes and UPI links through Cashfree) is **not used**, so Cashfree doesn't need to approve it.
 
 **Fallback QR (your own UPI ID), optional:**
 
@@ -210,10 +212,11 @@ frontend/                the website (Next.js, React)
 │   ├── data/            content: products, product details, delivery fees and states, policies, product story cards, herbs, needs, lab, sections, pipeline stages
 │   ├── assets/          images, videos and logo parts (imported by code/CSS, hashed at build)
 │   ├── lib/             GSAP setup
+│   ├── seo/             search engines and AI assistants: page tags, structured data, robots/sitemap/llms.txt text, the story and product page markup, shared with the backend (docs/seo.md)
 │   ├── styles/          main.css (home and pages), account-page.css, admin-page.css; base/, components/, sections/, account/ parts
 │   └── utils/           dom, html, math/easing, formatting, media preferences, order pricing, card/UPI checks, account checks
-├── public/              files copied as-is (favicons, robots.txt, sitemap.xml)
-├── scripts/             postbuild.mjs (tidies the static export in out/)
+├── public/              files copied as-is (favicons, share pictures in assets/seo/, the IndexNow key file)
+├── scripts/             postbuild.mjs (tidies the static export in out/, writes robots.txt and the page templates the backend fills in) and Python tools that regenerate the share pictures
 └── next.config.mjs      static export to out/ on build; /api forwarded to the backend in dev
 backend/                 the API: Express + PostgreSQL. Login, accounts, orders, payments (Razorpay, Cashfree), enquiries, admin (backend/README.md)
 ├── src/modules/         one folder per area: auth, customers, orders, payments, returns, products, enquiries, stories, support, admin and more
@@ -224,7 +227,7 @@ docs/                    architecture notes and changelog
 vercel.json              Vercel settings: headers, clean URLs, rewrites, the /api function
 ```
 
-See `docs/architecture.md` for how the pieces talk to each other.
+See `docs/architecture.md` for how the pieces talk to each other, and `docs/seo.md` for how the site is found by Google, Bing and AI assistants.
 
 ## Editing content
 

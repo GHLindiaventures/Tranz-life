@@ -102,6 +102,35 @@ It expires in ${expiresMinutes} minutes. If you did not ask for it, you can igno
   return { to, subject, text, html };
 }
 
+// ---------- 1c. Admin panel sign-in code (second step after the password) ----------
+function adminLoginCodeEmail({ to, code, name = '', ip = '', expiresMinutes = 10 }){
+  const subject = `Your TranzLife admin sign-in code: ${code}`;
+  const hi = name ? `Hi ${name.split(' ')[0]},` : 'Hi,';
+  const from = ip ? `\nRequested from: ${ip}` : '';
+  const text = `${hi}
+
+Your TranzLife admin panel sign-in code is ${code}.${from}
+
+It expires in ${expiresMinutes} minutes. If this was not you, someone knows your password: change it under My account on the admin panel (or ask the shop owner to reset it) and do not share this code.
+
+— TranzLife Biosciences`;
+  const html = layout({
+    preheader:`Your admin sign-in code is ${code}`,
+    title:'Admin sign-in',
+    subtitle:'One-time sign-in code',
+    bodyHtml:`
+      <p style="margin:0 0 12px;">${esc(hi)}</p>
+      <p style="margin:0 0 14px;">Enter this 6-digit code on the TranzLife admin panel to finish signing in:</p>
+      <div style="margin:18px 0;padding:16px 20px;background:#e6eddf;border:1px solid #cfdcc4;border-radius:12px;text-align:center;font-size:32px;font-weight:800;letter-spacing:0.24em;color:#24502a;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;">
+        ${esc(code)}
+      </div>
+      <p style="margin:14px 0 0;font-size:13px;color:#5d695e;">This code is valid for <b>${expiresMinutes} minutes</b>. Never share it with anyone.${ip ? ` Requested from <b>${esc(ip)}</b>.` : ''}</p>
+      <p style="margin:12px 0 0;font-size:13px;color:#5d695e;">If this was not you, someone knows your password. Change it under <b>My account</b> on the admin panel, or ask the shop owner to reset it.</p>
+    `
+  });
+  return { to, subject, text, html };
+}
+
 // "Track your order": this order in My Orders (the customer signs in first, if they are not already)
 const trackOrderUrl = (siteUrl, ref) => (siteUrl ? `${String(siteUrl).replace(/\/+$/, '')}/account.html#orders/${encodeURIComponent(ref)}` : '');
 const trackButtonHtml = url => (url
@@ -448,6 +477,7 @@ function testSmtpEmail({ to, from, host }){
 export {
   otpCodeEmail,
   emailVerifyCodeEmail,
+  adminLoginCodeEmail,
   orderConfirmedEmail,
   orderAdminAlertEmail,
   orderUtrRejectedEmail,

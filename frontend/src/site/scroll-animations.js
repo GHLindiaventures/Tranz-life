@@ -1,5 +1,6 @@
 // Scroll-triggered reveals, word splits and parallax.
 import { ScrollTrigger, gsap, hasGsap } from '../lib/gsap.js';
+import { initProcessGrow } from '../features/pipeline/process-grow.js';
 import { $, $$ } from '../utils/dom.js';
 
 function splitWords(el){
@@ -20,6 +21,8 @@ function initScroll(){
   $$('.in-why .draw').forEach(p => { const len = p.getTotalLength(); p.style.strokeDasharray = len; gsap.fromTo(p, { strokeDashoffset:len }, { strokeDashoffset:0, duration:1.4, ease:'power2.out', scrollTrigger:{ trigger:p, start:'top 85%', once:true } }); });
   // the hero copy lifts away
   gsap.to('.st-copy', { yPercent:-18, opacity:.2, ease:'none', scrollTrigger:{ trigger:'#home', start:'top top', end:'bottom top', scrub:true } });
+  // the process video starts small and grows as you scroll to it (runs after initReactor has drawn the section's markup)
+  initProcessGrow();
   // lab bars fill in
   $$('.b-bar i').forEach(i => i.style.setProperty('--s', 0));
   ScrollTrigger.create({ trigger:'#board', start:'top 80%', once:true, onEnter:() => $$('.b-bar i').forEach((i, k) => setTimeout(() => i.style.setProperty('--s', 1), k*140)) });

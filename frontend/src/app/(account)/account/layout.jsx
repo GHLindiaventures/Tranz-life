@@ -5,7 +5,6 @@ export default function AccountLayout({ children }) {
     <html lang="en">
       <head>
         <Fonts />
-        <link rel="icon" type="image/webp" href="/assets/logo-emblem.webp" />
       </head>
       <body className="t-cream">{children}</body>
     </html>

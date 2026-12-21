@@ -163,6 +163,12 @@ export default function AdminShell() {
   const [remember, setRemember] = useState(true);
   const [signinError, setSigninError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
+  // Signing in is two steps when the server asks for the emailed code (ADMIN_LOGIN_OTP): the password, then the 6-digit
+  // code sent to the account's email. The server answers the password with { step:'code', challenge, to, resendIn, … }
+  // instead of a token; the challenge goes back with the code to /login/verify, which gives the token.
+  const [codeStep, setCodeStep] = useState(null);   // { challenge, to, expiresMinutes } while the code step shows
+  const [codeInput, setCodeInput] = useState('');
+  const [resendLeft, setResendLeft] = useState(0);
 
   // start like the server-rendered page; enter() switches to the #/section in the address bar after sign-in
   const [routeInfo, setRouteInfo] = useState({ key: 'dashboard', section: 'Dashboard', match: null, params: new URLSearchParams(), rawPath: '#/dashboard' });
@@ -183,6 +189,7 @@ export default function AdminShell() {
 
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
+  const codeRef = useRef(null);
   const bellRef = useRef(null);
   const alertsRef = useRef(null);
   const paletteInputRef = useRef(null);
@@ -292,6 +299,8 @@ export default function AdminShell() {
     adminRef.current = null;
     setToken(null);
     setShowPassword(false);
+    setCodeStep(null);
+    setCodeInput('');
     clearInterval(pulseTimerRef.current);
     clearInterval(alertsTimerRef.current);
     setPaletteOpen(false);
@@ -421,27 +430,92 @@ export default function AdminShell() {
     }
   }, [admin, routeInfo.section]);
 
-  const handleSignIn = async (e) => {
-    e.preventDefault();
+  // the "Resend code" countdown
+  useEffect(() => {
+    if (resendLeft <= 0) return undefined;
+    const t = setTimeout(() => setResendLeft((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendLeft]);
+
+  const showPasswordStep = () => {
+    setCodeStep(null);
+    setCodeInput('');
+    setResendLeft(0);
+  };
+
+  const showCodeStep = (r) => {
+    setCodeStep({ challenge: r.challenge, to: r.to, expiresMinutes: r.expiresMinutes });
+    setCodeInput('');
+    setResendLeft(r.resendIn || 30);
+    setTimeout(() => codeRef.current?.focus(), 0);
+  };
+
+  const finishSignIn = (r) => {
+    const email = emailInput.trim();
+    setToken(r.token, remember);
+    if (email) {
+      try {
+        localStorage.setItem('tl-admin-email', email);
+      } catch {}
+    }
+    setPasswordInput('');
+    setShowPassword(false);
+    showPasswordStep();
+    enter(r.admin);
+  };
+
+  const signingInRef = useRef(false);
+  const submitSignIn = async (code = codeInput) => {
+    if (signingInRef.current) return;
+    signingInRef.current = true;
     setSigninError('');
     setSigningIn(true);
-    const email = emailInput.trim();
     try {
-      const r = await api('/login', { email, password: passwordInput });
-      setToken(r.token, remember);
-      if (email) {
-        try {
-          localStorage.setItem('tl-admin-email', email);
-        } catch {}
+      if (codeStep) {
+        finishSignIn(await api('/login/verify', { challenge: codeStep.challenge, code: code.trim() }));
+      } else {
+        const r = await api('/login', { email: emailInput.trim(), password: passwordInput });
+        if (r.step === 'code') showCodeStep(r);
+        else finishSignIn(r);
       }
-      setPasswordInput('');
-      setShowPassword(false);
-      enter(r.admin);
     } catch (ex) {
       setSigninError(ex.message);
+      // this code cannot be used any more (expired, or too many wrong tries): start again from the password
+      if (codeStep && (ex.status === 410 || ex.status === 429)) showPasswordStep();
+      else if (codeStep) setTimeout(() => codeRef.current?.select(), 0);
     } finally {
+      signingInRef.current = false;
       setSigningIn(false);
     }
+  };
+
+  const handleSignIn = (e) => {
+    e.preventDefault();
+    submitSignIn();
+  };
+
+  // the code is digits only, and is sent as soon as all six are in
+  const onCodeInput = (e) => {
+    const value = e.target.value.replace(/\D/g, '').slice(0, 6);
+    setCodeInput(value);
+    if (value.length === 6) submitSignIn(value);
+  };
+
+  const resendCode = async () => {
+    setSigninError('');
+    setResendLeft(1);   // keeps the button off while the request runs
+    try {
+      showCodeStep(await api('/login', { email: emailInput.trim(), password: passwordInput }));
+    } catch (ex) {
+      setSigninError(ex.message);
+      setResendLeft(0);
+    }
+  };
+
+  const backToPassword = () => {
+    showPasswordStep();
+    setSigninError('');
+    setTimeout(() => passwordRef.current?.focus(), 0);
   };
 
   // Search palette entries
@@ -593,6 +667,7 @@ export default function AdminShell() {
             <h1>Welcome back</h1>
             <p className="muted">Sign in to manage orders, products and customers.</p>
           </div>
+          <div id="signinCreds" className="signin-step" hidden={Boolean(codeStep)}>
           <label className="field">
             <span>Email</span>
             <input
@@ -651,8 +726,42 @@ export default function AdminShell() {
             />{' '}
             <span>Stay signed in on this device</span>
           </label>
-          <button className="btn primary wide" type="submit" disabled={signingIn}>
-            Sign in
+          </div>
+          {/* Step 2, only when the server asks for the emailed code (ADMIN_LOGIN_OTP) */}
+          <div id="signinCodeStep" className="signin-step" hidden={!codeStep}>
+            <p id="signinCodeHint" className="muted signin-code-hint" aria-live="polite">
+              {codeStep
+                ? `We emailed a 6-digit code to ${codeStep.to}. It is valid for ${codeStep.expiresMinutes} minutes. Check your spam folder if it does not arrive.`
+                : ''}
+            </p>
+            <label className="field">
+              <span>6-digit code</span>
+              <input
+                ref={codeRef}
+                id="signinCode"
+                className="signin-code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                pattern="[0-9]*"
+                placeholder="000000"
+                aria-describedby="signinCodeHint"
+                value={codeInput}
+                onChange={onCodeInput}
+              />
+            </label>
+            <div className="signin-code-actions">
+              <button id="signinBack" className="btn ghost small" type="button" onClick={backToPassword}>
+                ← Back
+              </button>
+              <button id="signinResend" className="btn ghost small" type="button" disabled={resendLeft > 0} onClick={resendCode}>
+                {resendLeft > 0 ? `Resend code in ${resendLeft}s` : 'Resend code'}
+              </button>
+            </div>
+          </div>
+          <button id="signinSubmit" className="btn primary wide" type="submit" disabled={signingIn}>
+            {codeStep ? 'Verify and sign in' : 'Sign in'}
           </button>
           <p id="signinError" className="form-error" role="alert" hidden={!signinError}>
             {signinError}

@@ -1,14 +1,21 @@
 // The payment gateways behind the checkout (Razorpay, Cashfree), each turned into the same small interface, so the rest
-// of the shop never needs to know which one took a payment. The customer never sees it either: the checkout page only
-// says "UPI" and "Card", and draws the QR code itself.
+// of the shop never needs to know which one took a payment. The customer never sees it either: our pages never name a
+// gateway. There are two ways a gateway takes a payment:
+//   own form   (Razorpay) the checkout page's own "UPI" and "Card" tabs: we draw the QR code, the UPI app buttons and the
+//              card form, and the gateway's script opens the bank's OTP window
+//   hosted     (Cashfree) one "Pay" button that opens the gateway's own checkout window for the order's payment session
+//              (UPI, cards with the bank's OTP, net banking): hostedCheckout()
 //
 //   name                       'razorpay' | 'cashfree'
 //   mode                       'test' | 'live'
+//   hostedCheckout(order)      -> { sessionId, mode:'sandbox'|'production' }   the hosted gateway's payment session for the
+//                                 order (made now when the order has none). Absent for a gateway with its own form
 //   makeQr(order, { minutes }) -> { ref, upi, image, framed, expiresAt:Date }   a UPI QR code for exactly the order's
 //                                 amount. upi: the upi://pay link inside it (the page draws the QR code), or else image:
-//                                 the gateway's picture of it (framed: a tall card around the QR code)
+//                                 the gateway's picture of it (framed: a tall card around the QR code). Null when the
+//                                 gateway has no QR code of its own (hosted)
 //   appLinks(order, device)    -> { gpay, phonepe, paytm, bhim, any }   links that open a UPI app on a phone. Null for a
-//                                 gateway whose script opens the UPI app from the page instead (Razorpay)
+//                                 gateway whose script opens the UPI app from the page instead (Razorpay), or that is hosted
 //   payments(order, qrs)       -> [payment]   the order's successful payments (no API call when it never used this gateway)
 //   closeQr(qr)                -> that QR code can no longer be paid. Null when the gateway cannot close one QR code
 //   endOrder(order)            -> nothing of this order can be paid through this gateway any more
@@ -96,19 +103,20 @@ function razorpayGateway({ client, log }){
 }
 
 // ---------- Cashfree ----------
-// The Cashfree order (order_id = our order number) is made the first time the order is paid through Cashfree. Each QR
-// code or UPI app link is one payment attempt on it; ending the Cashfree order stops all of them.
-const APP_LINK = /^(upi|tez|gpay|phonepe|paytmmp|paytm|bhim):/i;
+// Hosted: the Cashfree order (order_id = our order number) is made when the checkout opens, and its payment session is what
+// the page's Cashfree window pays. Whatever the customer chooses there (UPI, card, net banking) is a payment on that order;
+// ending the Cashfree order stops them all.
 const CARD_GROUPS = ['credit_card', 'debit_card', 'prepaid_card', 'card', 'credit_card_emi', 'debit_card_emi'];
 
-function cashfreeGateway({ client, db, notifyUrl = null, log }){
+// accountUrl: the page a customer lands on when Cashfree's window has to send them back (account.html), or null
+function cashfreeGateway({ client, db, notifyUrl = null, accountUrl = null, log }){
   function toPayment(p){
     const m = p.payment_method || {}, card = m.card || null, upi = m.upi || null;
     const group = String(p.payment_group || Object.keys(m)[0] || 'upi').toLowerCase();
     return {
       gateway:'cashfree', id:String(p.cf_payment_id), amount:toPaise(Number(p.payment_amount)), currency:p.payment_currency || 'INR',
       method:CARD_GROUPS.includes(group) ? 'card' : group === 'net_banking' ? 'netbanking' : group,
-      vpa:upi?.upi_id || null, rrn:p.bank_reference || null, qrRef:upi?.channel === 'qrcode' ? String(p.cf_payment_id) : null,
+      vpa:upi?.upi_id || null, rrn:p.bank_reference || null, qrRef:null,
       card:card ? { last4:String(card.card_number || '').slice(-4) || null, network:card.card_network ? String(card.card_network).toLowerCase() : null, type:card.card_type || null } : null,
       bank:m.netbanking?.netbanking_bank_name || null, wallet:m.app?.provider || null
     };
@@ -123,7 +131,7 @@ function cashfreeGateway({ client, db, notifyUrl = null, log }){
     let made;
     try {
       made = await client.createOrder({
-        orderId:order.ref, amount:order.total, expiresAt, notifyUrl,
+        orderId:order.ref, amount:order.total, expiresAt, notifyUrl, returnUrl:accountUrl ? `${accountUrl}#orders/${order.ref}` : null,
         customer:{ id:`tlcustomer${order.customerId || 0}`, phone:c.phone, email:c.email, name:c.name }
       });
     } catch(err){
@@ -139,21 +147,11 @@ function cashfreeGateway({ client, db, notifyUrl = null, log }){
 
   return {
     name:'cashfree', mode:client.mode,
-    async makeQr(order, { minutes }){
-      const r = await client.payUpi({ sessionId:await session(order), channel:'qrcode' });
-      const image = r.data?.payload?.qrcode;
-      if (!/^data:image\/(png|jpeg|svg\+xml);base64,/i.test(image || '')) throw new Error('Cashfree returned no QR code');
-      if (!r.cf_payment_id) throw new Error('Cashfree returned a QR code without its payment id');
-      return { ref:String(r.cf_payment_id), upi:null, image, framed:false, expiresAt:new Date(Date.now() + minutes * 60e3) };
+    async hostedCheckout(order){
+      return { sessionId:await session(order), mode:client.mode === 'live' ? 'production' : 'sandbox' };
     },
-    async appLinks(order, device){
-      const r = await client.payUpi({ sessionId:await session(order), channel:'link', device });
-      const p = r.data?.payload || {};
-      const any = APP_LINK.test(p.default || '') ? p.default : null;
-      if (!any) throw new Error('Cashfree returned no UPI app link');
-      const pick = key => APP_LINK.test(p[key] || '') ? p[key] : any;
-      return { gpay:pick('gpay'), phonepe:pick('phonepe'), paytm:pick('paytm'), bhim:pick('bhim'), any };
-    },
+    makeQr:null,
+    appLinks:null,
     async payments(order){
       if (!order.cashfreeOrderId) return [];
       const list = await client.orderPayments(order.cashfreeOrderId);
@@ -179,13 +177,16 @@ function cashfreeGateway({ client, db, notifyUrl = null, log }){
   };
 }
 
-// The gateways that are set up, in the order the checkout tries them (PAYMENT_GATEWAYS in backend/.env).
+// The gateways that are set up, in the order the checkout tries them (PAYMENT_GATEWAYS in backend/.env): Cashfree first,
+// Razorpay when Cashfree cannot take the payment.
 // clients: { razorpay, cashfree } (the API clients, or null)
-function createGateways({ order = ['razorpay', 'cashfree'], clients = {}, db, siteUrl = '', log = console }){
-  const notifyUrl = /^https:\/\//.test(siteUrl) ? `${siteUrl}/api/webhooks/cashfree` : null;
+function createGateways({ order = ['cashfree', 'razorpay'], clients = {}, db, siteUrl = '', log = console }){
+  const https = /^https:\/\//.test(siteUrl);
+  const notifyUrl = https ? `${siteUrl}/api/webhooks/cashfree` : null;
+  const accountUrl = https ? `${siteUrl}/account.html` : null;
   const make = {
     razorpay:client => razorpayGateway({ client, log }),
-    cashfree:client => cashfreeGateway({ client, db, notifyUrl, log })
+    cashfree:client => cashfreeGateway({ client, db, notifyUrl, accountUrl, log })
   };
   return order.filter(name => clients[name]).map(name => make[name](clients[name]));
 }

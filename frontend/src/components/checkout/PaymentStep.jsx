@@ -47,7 +47,8 @@ const PaymentStep = forwardRef(function PaymentStep(
     nextPayRun,
     isCurrentPayRun,
     askSim,
-    onPlaced
+    onPlaced,
+    onOrderUpdate
   },
   ref
 ) {
@@ -61,6 +62,9 @@ const PaymentStep = forwardRef(function PaymentStep(
   const [cardErrors, setCardErrors] = useState({});
 
   const qrPayRef = useRef(null);
+  const orderRef = useRef(order);
+  orderRef.current = order;
+  const hosted = Boolean(order?.hosted);
   const qrTimerRef = useRef(0);
   const ccvvInputRef = useRef(null);
 
@@ -290,6 +294,67 @@ const PaymentStep = forwardRef(function PaymentStep(
     );
   };
 
+  // --- The checkout window (order.hosted): one Pay button opens the payment gateway's own window over this page, where
+  // the customer picks UPI, card (the bank's OTP step is inside it) or net banking. gw.payHosted runs straight from the tap.
+  const payHosted = () => {
+    if (busy || !order?.hosted) return;
+    onSetError('');
+    const run = nextPayRun();
+    const pay = gw.payHosted(order, {
+      onWaiting: () => {
+        if (isCurrentPayRun(run)) setBusy('Confirming your payment with your bank…');
+      }
+    });
+    setPayCancel(pay.cancel);
+    setBusy('Complete your payment in the window that opened…', true);
+    pay.done.then(
+      (r) => {
+        if (!isCurrentPayRun(run)) return;
+        setPayCancel(null);
+        setBusy('');
+        onPlaced({ status: r.status, paymentId: r.paymentId || null, utr: null, via: 'online', paidWith: 'Online payment' });
+      },
+      (err) => {
+        if (!isCurrentPayRun(run)) return;
+        setPayCancel(null);
+        setBusy('');
+        if (err.code === 'cancelled') return;
+        if (err.code === 'unavailable') return otherWay('unavailable');
+        onSetError(err.message);
+      }
+    );
+  };
+
+  // The customer chose "Pay another way", or the window could not open (why 'unavailable'): the page's own UPI and Card
+  // tabs take over. If the payment had just arrived, the order is paid after all.
+  const otherWay = async (why) => {
+    const was = orderRef.current;
+    if (!was?.hosted) return;
+    onSetError('');
+    nextPayRun();
+    setBusy('One moment…');
+    try {
+      const o = await gw.otherWay(was, why);
+      if (orderRef.current !== was) return setBusy('');
+      setBusy('');
+      onOrderUpdate({ ...was, ...o, hosted: null, upiMode: o.upiQr ? 'gateway' : 'company' });
+      if (why === 'unavailable') {
+        onSetError("We couldn't open the payment window here, so you can pay with UPI or a card below instead.");
+      }
+    } catch (err) {
+      setBusy('');
+      if (err.code === 'paid') {
+        try {
+          const st = await gw.status(was);
+          if (st.status === 'paid') {
+            return onPlaced({ status: 'paid', paymentId: st.paymentId || null, utr: null, via: 'online', paidWith: 'Online payment' });
+          }
+        } catch { }
+      }
+      onSetError(err.message);
+    }
+  };
+
   const methods = gw?.methods || ['upi', 'card'];
   const shownMethods = order ? methods.filter((m) => order.methods.includes(m)) : methods;
 
@@ -392,7 +457,7 @@ const PaymentStep = forwardRef(function PaymentStep(
             role="tabpanel"
             aria-labelledby="coTab-upi"
             data-pane="upi"
-            hidden={method !== 'upi'}
+            hidden={hosted || method !== 'upi'}
           >
             {upiView === 'apps' ? (
               <>
@@ -563,7 +628,7 @@ const PaymentStep = forwardRef(function PaymentStep(
               aria-labelledby="coTab-card"
               data-pane="card"
               noValidate
-              hidden={method !== 'card'}
+              hidden={hosted || method !== 'card'}
               onSubmit={payCard}
             >
               <div className="co-cardbox">
@@ -673,6 +738,32 @@ const PaymentStep = forwardRef(function PaymentStep(
               )}
             </form>
           )}
+
+          <div className="co-pane co-hosted" id="coPane-hosted" data-pane="hosted" hidden={!hosted}>
+            <span className="co-hosted-ic" aria-hidden="true">
+              {ICONS.lock}
+            </span>
+            <h5 className="co-pane-h">
+              Pay <span data-amt>{amtText}</span> securely
+            </h5>
+            <p className="co-pane-sub">
+              Choose UPI, a debit or credit card, or net banking in the payment window. Your bank may ask for an OTP to
+              confirm.
+            </p>
+            <button className="btn-cream co-cta" type="button" onClick={payHosted}>
+              <span>
+                Pay <b data-amt>{amtText}</b>
+              </span>
+              <i aria-hidden="true">→</i>
+            </button>
+            <p className="co-hosted-safe">
+              {ICONS.lock}
+              <span>Your card details and UPI PIN go straight to the secure payment window, never to this website.</span>
+            </p>
+            <button className="co-link" type="button" onClick={() => { if (!busy) otherWay('choice'); }}>
+              Pay another way
+            </button>
+          </div>
         </div>
       </div>
     </div>

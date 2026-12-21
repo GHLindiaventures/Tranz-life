@@ -71,6 +71,7 @@ backend/
 │       ├── orders/              placing orders, UTRs, My Orders; the admin panel's order steps
 │       ├── payments/            Razorpay: client, confirming payments, webhook
 │       ├── reports/             the dashboard: totals, the orders chart, time ranges on Indian clocks
+│       ├── seo/                 the stories and products as pages for search engines and AI assistants, the sitemap, llms.txt, IndexNow (docs/seo.md)
 │       └── admin/               staff accounts and sign-in, and the admin panel itself (panel/)
 └── tests/                       end-to-end tests, one file per module
 ```
@@ -163,7 +164,7 @@ Some decisions worth knowing:
 
 ## The admin panel
 
-`https://<your site>/api/admin`. Everyone signs in with their own email and password. **Owners** can do everything;
+`https://tranzlife.in/api/admin`. Everyone signs in with their own email and password. **Owners** can do everything;
 **staff** handle orders, customers and stock, but cannot change products or prices, record refunds, export data or
 manage the team.
 
@@ -210,9 +211,13 @@ All in `backend/.env` (copy `.env.example`). Real environment variables win over
 | `RAZORPAY_WEBHOOK_SECRET` | The secret of the Razorpay webhook to `https://<site>/api/webhooks/razorpay` |
 | `MERCHANT_UPI_ID`, `MERCHANT_NAME` | Your own UPI ID for the fallback QR code, and the payee name |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first owner of the admin panel (password 12+ characters). Used once, to create the owner at the first sign-in while there are no staff accounts; after that, passwords live in the database. `ADMIN_EMAIL` empty: the owner signs in with the password alone |
+| `ADMIN_LOGIN_OTP` | The 6-digit code emailed after the password (`modules/admin/admin-login-code.js`). `true`: always (if the email cannot be sent, sign-in fails: the code is never skipped). `false`: the password alone. Empty: on whenever SMTP is set up. The code only ever travels by email: no test mode, never shown on a page or in the console |
 | `PORT` | Default 8787 |
 | `TRUST_PROXY` | `true` when a host or proxy sits in front (it is on almost every host) |
 | `ALLOWED_ORIGIN` | Only if the website and the API are on different domains: the website's address |
+| `SEO_SITE_URL` | The one address every page is filed under in search engines. Default `https://tranzlife.in` ([docs/seo.md](../docs/seo.md)) |
+| `SEO_SHELL_ORIGIN` | Where the built page templates are fetched from when they are not on disk (Vercel sets it) |
+| `INDEXNOW_KEY` | Turns on IndexNow: Bing is told when a story changes. The key's file is in `frontend/public/` |
 
 If a setting is wrong (a Twilio SID that is not `AC…`, only one of the two Razorpay keys), the server refuses to start and says exactly what to fix.
 
@@ -230,8 +235,8 @@ The backend runs on Vercel next to the website: `api/index.js` (repo root) runs 
    ```
    It **replaces** the live data (products, prices, stock, photos, staff, customers, orders, enquiries) with this computer's, so do it before the live shop takes real orders. Logins are not copied: everyone signs in again.
 
-5. **Razorpay webhook:** `https://<your site>/api/webhooks/razorpay` (see the main README, Payments).
-6. Check `https://<your site>/api/health`. It should say `"database":"postgres"` and `"login":"twilio"`.
+5. **Razorpay webhook:** `https://tranzlife.in/api/webhooks/razorpay` (see the main README, Payments).
+6. Check `https://tranzlife.in/api/health`. It should say `"database":"postgres"` and `"login":"twilio"`.
 
 A host that keeps a server running ([Render](https://render.com), [Railway](https://railway.app)) works too: root directory `backend`, start command `npm start`, `TRUST_PROXY=true`, and in `vercel.json` replace the `/api/:path*` rewrite's destination with `https://YOUR-BACKEND-ADDRESS/api/:path*`.
 
@@ -263,15 +268,16 @@ These need your accounts, money or decisions, so they can't be done from the cod
 **For hosting:**
 
 13. Create the backend host account (Render or Railway), connect the GitHub repo and paste the settings (step 2 of Going live). Choose a plan that does not sleep.
-14. On Vercel: set `VITE_PAYMENT_API=/api`, add the `vercel.json` forward, and make sure the production branch is the one with this code (`develop`, or merge it into `main`).
+14. On Vercel: set `NEXT_PUBLIC_PAYMENT_API=/api` (the default), add the `vercel.json` forward, and make sure the production branch is the one with this code (`develop`, or merge it into `main`).
 
 **For payments** (when you are ready; see the main README → Payments → Setting it up):
 
 15. Razorpay test keys, then the webhook, then KYC and live keys. Razorpay's KYC also checks that the site has Terms, Privacy, Refund, Shipping and Contact pages, which it does not have yet.
 
-**Once, on the admin panel** (`https://<your site>/api/admin`):
+**Once, on the admin panel** (`https://tranzlife.in/api/admin`):
 
 16. Set `ADMIN_EMAIL` (your email) and `ADMIN_PASSWORD` on the backend host, then sign in with them: that creates your owner account. If the password on the host was shared with anyone, change yours under **My account**.
+16a. **Sign-in code by email:** set `ADMIN_LOGIN_OTP=true` on the live host. Every sign-in then asks for the 6-digit code emailed to the account's address, after the password. First make sure email works: `npm run check-email -- --send` in the backend folder logs in to the mail server and emails a test to `ADMIN_EMAIL` without needing the panel (or Admin → System health → **Send test email**), and that each staff member's address on the Team page is real: the code goes there. If email ever breaks and nobody can sign in, set `ADMIN_LOGIN_OTP=false`, restart, fix SMTP, set it back to `true`. Left empty, the code is asked for whenever SMTP is set up.
 17. **Team:** add everyone who packs orders or answers customers, as **Staff** (orders, customers, stock) or **Owner** (also products, prices, refunds, exports and the team). Each person gets their own email and password.
 18. **Inventory:** count the stock of each product and enter it with **Count stock**. Until a product is counted it never shows "Sold out". Set the low-stock warning per product (default 20).
 19. **Products:** check the prices. Add new products with a square photo on a plain background; they show in the shop with that photo (only the six original products have 3D scenes).
