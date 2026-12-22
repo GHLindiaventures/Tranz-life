@@ -123,13 +123,13 @@ function readCashfree(get, problems){
   return { clientId, clientSecret, env };
 }
 
-// PAYMENT_GATEWAYS: the order the checkout tries the gateways in: "cashfree,razorpay" (the default: Cashfree's own
-// checkout window first, Razorpay's UPI and Card tabs when Cashfree cannot take the payment). Cashfree is a hosted
+// PAYMENT_GATEWAYS: the order the checkout tries the gateways in: "razorpay,cashfree" (the default since 2026-12-22: the
+// page's own UPI and Card tabs, no separate "Pay securely" window step). Set "cashfree,razorpay" to bring Cashfree's window back. Cashfree is a hosted
 // checkout, so it only works as the FIRST gateway; listed after Razorpay it is not used. When the first one cannot take the payment (down, or refused), the next one does. Only the
 // gateways whose keys are set are used.
 function readGatewayOrder(get, problems, keys){
   const raw = get('PAYMENT_GATEWAYS').toLowerCase();
-  const listed = raw ? raw.split(',').map(s => s.trim()).filter(Boolean) : ['cashfree', 'razorpay'];
+  const listed = raw ? raw.split(',').map(s => s.trim()).filter(Boolean) : ['razorpay', 'cashfree'];
   const unknown = listed.filter(g => !GATEWAYS.includes(g));
   if (unknown.length) problems.push(`PAYMENT_GATEWAYS can list only ${GATEWAYS.join(' and ')} (got "${unknown.join(', ')}").`);
   return [...new Set(listed)].filter(g => GATEWAYS.includes(g) && keys[g]);

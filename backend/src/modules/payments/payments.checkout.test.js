@@ -226,8 +226,8 @@ describe('the Cashfree client', () => {
 });
 
 describe('the default gateway order', () => {
-  it('is Cashfree, then Razorpay', () => {
+  it('is Razorpay, then Cashfree', () => {
     const config = loadConfig({ RAZORPAY_KEY_ID:'rzp_test_abc', RAZORPAY_KEY_SECRET:'s', CASHFREE_CLIENT_ID:'c', CASHFREE_CLIENT_SECRET:'s' });
-    expect(config.gateways).toEqual(['cashfree', 'razorpay']);
+    expect(config.gateways).toEqual(['razorpay', 'cashfree']);
   });
 });

@@ -66,7 +66,7 @@ function createApp({ db, config, razorpay = null, cashfree = null, codes = null,
   const auth = createAuthService({ db, codes, log });
   const emailVerification = createEmailVerification({ db, mailer: infoMailer, testMode: !!config.otpTestMode, log });
   // the gateways that are set up, in the order the checkout tries them (PAYMENT_GATEWAYS)
-  const gateways = createGateways({ order: config.gateways || ['cashfree', 'razorpay'], clients: { razorpay, cashfree }, db, siteUrl: config.siteUrl || '', log });
+  const gateways = createGateways({ order: config.gateways || ['razorpay', 'cashfree'], clients: { razorpay, cashfree }, db, siteUrl: config.siteUrl || '', log });
   const payments = createPaymentService({ db, gateways, mailer, log });
   const products = createProductService({ db, log });
   // search engines and AI assistants: the stories and products as pages they can read (modules/seo); a changed story is announced

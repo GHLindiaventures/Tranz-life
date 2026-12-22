@@ -180,7 +180,7 @@ function cashfreeGateway({ client, db, notifyUrl = null, accountUrl = null, log 
 // The gateways that are set up, in the order the checkout tries them (PAYMENT_GATEWAYS in backend/.env): Cashfree first,
 // Razorpay when Cashfree cannot take the payment.
 // clients: { razorpay, cashfree } (the API clients, or null)
-function createGateways({ order = ['cashfree', 'razorpay'], clients = {}, db, siteUrl = '', log = console }){
+function createGateways({ order = ['razorpay', 'cashfree'], clients = {}, db, siteUrl = '', log = console }){
   const https = /^https:\/\//.test(siteUrl);
   const notifyUrl = https ? `${siteUrl}/api/webhooks/cashfree` : null;
   const accountUrl = https ? `${siteUrl}/account.html` : null;
