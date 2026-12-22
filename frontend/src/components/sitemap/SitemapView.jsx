@@ -1,4 +1,5 @@
 'use client';
+import SiteLink from '../ui/SiteLink.jsx';
 import { useEffect, useState } from 'react';
 import { NEEDS } from '../../data/needs.js';
 import { PRODUCTS } from '../../data/products.js';
@@ -29,7 +30,7 @@ function buildShopColumns(products) {
   return PRODUCT_TYPES.map(([key, label]) => ({
     key,
     label,
-    href: key === 'other' ? '' : `index.html#shop-${key}`,
+    href: key === 'other' ? '' : `/#shop-${key}`,
     quick: key !== 'other',
     items: products
       .filter((p) => (KNOWN_TYPES.has(p.cat) ? p.cat : 'other') === key)
@@ -41,51 +42,51 @@ const STATIC_LINK_GROUPS = [
   {
     id: 'smAboutTitle',
     title: 'About TranzLife',
-    href: 'index.html#home',
+    href: '/#home',
     quick: true,
     links: [
-      { href: 'index.html#insider', label: 'Why TranzLife', quick: true },
-      { href: 'index.html#benefits', label: 'Benefits', quick: true },
-      { href: 'index.html#process', label: 'Product Innovation Pipeline', quick: true },
-      { href: 'index.html#science', label: 'Science Behind Our Products', quick: true },
-      { href: 'index.html#lab', label: 'Research & Development (R&D)', quick: true }
+      { href: '/#insider', label: 'Why TranzLife', quick: true },
+      { href: '/#benefits', label: 'Benefits', quick: true },
+      { href: '/#process', label: 'Product Innovation Pipeline', quick: true },
+      { href: '/#science', label: 'Science Behind Our Products', quick: true },
+      { href: '/#lab', label: 'Research & Development (R&D)', quick: true }
     ]
   },
   {
     id: 'smHelpTitle',
     title: 'Help & Customer Support',
-    href: 'index.html#contact',
+    href: '/#contact',
     quick: true,
     links: [
-      { href: 'index.html#contact-product', label: 'Product questions', quick: true },
-      { href: 'index.html#contact-retail', label: 'Retail & Distribution Partners', quick: true },
-      { href: 'index.html#contact-corporate', label: 'Corporate Wellness Enquiries', quick: true },
-      { href: 'index.html#contact-press', label: 'Press', quick: true }
+      { href: '/#contact-product', label: 'Product questions', quick: true },
+      { href: '/#contact-retail', label: 'Retail & Distribution Partners', quick: true },
+      { href: '/#contact-corporate', label: 'Corporate Wellness Enquiries', quick: true },
+      { href: '/#contact-press', label: 'Press', quick: true }
     ]
   },
   {
     id: 'smAccountTitle',
     title: 'My Account',
     note: '(log in required)',
-    href: 'account.html',
+    href: '/account',
     links: [
-      { href: 'account.html#orders', label: 'My Orders' },
-      { href: 'account.html#notifications', label: 'Notifications' },
-      { href: 'account.html#profile', label: 'My Profile' },
-      { href: 'account.html#addresses', label: 'Saved addresses' }
+      { href: '/account/orders', label: 'My Orders' },
+      { href: '/account/notifications', label: 'Notifications' },
+      { href: '/account/profile', label: 'My Profile' },
+      { href: '/account/addresses', label: 'Saved addresses' }
     ]
   },
   {
     id: 'smPolicyTitle',
     title: 'Policies & Legal',
-    href: 'policies.html',
+    href: '/policies',
     links: [
-      { href: 'policies.html#terms', label: 'Terms & Conditions' },
-      { href: 'policies.html#privacy', label: 'Privacy Policy' },
-      { href: 'policies.html#shipping', label: 'Shipping & Delivery' },
-      { href: 'policies.html#refunds', label: 'Cancellation & Refunds' },
-      { href: 'policies.html#disclaimer', label: 'Product & Health Disclaimer' },
-      { href: 'policies.html#grievance', label: 'Contact & Grievance Redressal' }
+      { href: '/policies/terms', label: 'Terms & Conditions' },
+      { href: '/policies/privacy', label: 'Privacy Policy' },
+      { href: '/policies/shipping', label: 'Shipping & Delivery' },
+      { href: '/policies/refunds', label: 'Cancellation & Refunds' },
+      { href: '/policies/disclaimer', label: 'Product & Health Disclaimer' },
+      { href: '/policies/grievance', label: 'Contact & Grievance Redressal' }
     ]
   }
 ];
@@ -95,9 +96,9 @@ function SitemapColumn({ col }) {
     <div className="sm-col">
       <h3>
         {col.href ? (
-          <a href={col.href} onClick={col.quick ? markQuickHome : undefined}>
+          <SiteLink href={col.href} onClick={col.quick ? markQuickHome : undefined}>
             {col.label}
-          </a>
+          </SiteLink>
         ) : (
           col.label
         )}
@@ -105,9 +106,9 @@ function SitemapColumn({ col }) {
       <ul>
         {col.items.map((item) => (
           <li key={item.href + item.label}>
-            <a href={item.href} onClick={item.quick ? markQuickHome : undefined}>
+            <SiteLink href={item.href} onClick={item.quick ? markQuickHome : undefined}>
               {item.label}
-            </a>
+            </SiteLink>
           </li>
         ))}
       </ul>
@@ -121,7 +122,7 @@ export default function SitemapView() {
   const [storyCols, setStoryCols] = useState([]);
 
   const healthLinks = NEEDS.filter((n) => PRODUCTS[n.p]).map((n) => ({
-    href: `index.html#finder-${PRODUCTS[n.p].id}`,
+    href: `/#finder-${PRODUCTS[n.p].id}`,
     label: n.t,
     quick: true
   }));
@@ -154,7 +155,7 @@ export default function SitemapView() {
           );
         })
         .catch(() => {
-          /* heading still links to stories.html */
+          /* heading still links to the Stories page */
         });
     }
 
@@ -170,9 +171,9 @@ export default function SitemapView() {
         <div className="sm-doc">
           <section className="sm-group" aria-labelledby="smShopTitle">
             <h2 id="smShopTitle">
-              <a href="index.html#shop" onClick={markQuickHome}>
+              <SiteLink href="/#shop" onClick={markQuickHome}>
                 Shop
-              </a>
+              </SiteLink>
             </h2>
             <div className="sm-cols" id="smShop">
               {shopCols.map((col) => (
@@ -183,7 +184,7 @@ export default function SitemapView() {
 
           <section className="sm-group" aria-labelledby="smStoriesTitle">
             <h2 id="smStoriesTitle">
-              <a href="/stories">Wellness Articles &amp; Guides</a>
+              <SiteLink href="/stories">Wellness Articles &amp; Guides</SiteLink>
             </h2>
             <div className="sm-cols" id="smStories">
               {storyCols.map((col) => (
@@ -194,15 +195,15 @@ export default function SitemapView() {
 
           <section className="sm-group" aria-labelledby="smHealthTitle">
             <h2 id="smHealthTitle">
-              <a href="index.html#finder" onClick={markQuickHome}>
+              <SiteLink href="/#finder" onClick={markQuickHome}>
                 Health &amp; Wellness
-              </a>
+              </SiteLink>
             </h2>
             <p className="sm-links" id="smHealth">
               {healthLinks.map((item) => (
-                <a key={item.href} href={item.href} onClick={markQuickHome}>
+                <SiteLink key={item.href} href={item.href} onClick={markQuickHome}>
                   {item.label}
-                </a>
+                </SiteLink>
               ))}
             </p>
           </section>
@@ -210,9 +211,9 @@ export default function SitemapView() {
           {STATIC_LINK_GROUPS.map((group) => (
             <section className="sm-group" aria-labelledby={group.id} key={group.id}>
               <h2 id={group.id}>
-                <a href={group.href} onClick={group.quick ? markQuickHome : undefined}>
+                <SiteLink href={group.href} onClick={group.quick ? markQuickHome : undefined}>
                   {group.title}
-                </a>
+                </SiteLink>
                 {group.note && (
                   <>
                     {' '}
@@ -222,9 +223,9 @@ export default function SitemapView() {
               </h2>
               <p className="sm-links">
                 {group.links.map((item) => (
-                  <a key={item.href + item.label} href={item.href} onClick={item.quick ? markQuickHome : undefined}>
+                  <SiteLink key={item.href + item.label} href={item.href} onClick={item.quick ? markQuickHome : undefined}>
                     {item.label}
-                  </a>
+                  </SiteLink>
                 ))}
               </p>
             </section>

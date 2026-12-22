@@ -1,4 +1,6 @@
 'use client';
+import Link from 'next/link';
+import { ROUTES } from '../../utils/routes.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from '../ui/toast.js';
 import { account } from '../../features/account/account-state.js';
@@ -243,9 +245,9 @@ function TrackingCard({ order: o, onOrderUpdated }) {
           <p className="ac-ret-meta" style={{ marginTop: 12 }}>
             Orders are processed in 1–3 business days after payment · Indicative delivery: metro 3–7, urban 5–8, remote
             7–12 business days (
-            <a href="policies.html#shipping" target="_blank" rel="noopener">
+            <Link href={ROUTES.policy('shipping')} target="_blank" rel="noopener">
               Shipping Policy
-            </a>
+            </Link>
             ).
           </p>
         )}
@@ -541,9 +543,9 @@ export default function OrderDetailView({ orderRefCode, onChange }) {
   if (error) {
     return (
       <>
-        <a className="ac-back" href="#orders">
+        <Link className="ac-back" href={ROUTES.orders}>
           ← All Orders
-        </a>
+        </Link>
         <div className="ac-card ac-empty">
           <p>{error}</p>
           <button className="ac-btn ghost" type="button" onClick={load}>
@@ -557,10 +559,10 @@ export default function OrderDetailView({ orderRefCode, onChange }) {
   if (!order) {
     return (
       <>
-        <a className="ac-back" href="#orders">
+        <Link className="ac-back" href={ROUTES.orders}>
           ← All Orders
-        </a>
-        <p className="ac-loading">Loading the order…</p>
+        </Link>
+        <p className="ac-loading" role="status">Loading the order…</p>
       </>
     );
   }
@@ -573,9 +575,9 @@ export default function OrderDetailView({ orderRefCode, onChange }) {
 
   return (
     <>
-      <a className="ac-back" href="#orders">
+      <Link className="ac-back" href={ROUTES.orders}>
         ← All Orders
-      </a>
+      </Link>
 
       <div className="ac-detail-layout">
         <div className="ac-detail-main">
@@ -625,9 +627,9 @@ export default function OrderDetailView({ orderRefCode, onChange }) {
                         Cancellations are allowed before dispatch. Since payment was received, we will return the items
                         to stock and initiate your refund within 3–5 business days after approval to your original payment
                         method (
-                        <a href="policies.html#refunds" target="_blank" rel="noopener">
+                        <Link href={ROUTES.policy('refunds')} target="_blank" rel="noopener">
                           Refund Policy
-                        </a>
+                        </Link>
                         ).
                       </>
                     ) : (
@@ -732,9 +734,9 @@ export default function OrderDetailView({ orderRefCode, onChange }) {
                 <p className="ac-ret-note" style={{ marginTop: 12 }}>
                   Eligible for return or replacement until {dayDateTime(order.returnDeadline)} (48 hours from
                   delivery). Opened consumables do not qualify for change-of-mind returns — see{' '}
-                  <a href="policies.html#refunds" target="_blank" rel="noopener">
+                  <Link href={ROUTES.policy('refunds')} target="_blank" rel="noopener">
                     Cancellation &amp; Refunds
-                  </a>
+                  </Link>
                   .
                 </p>
               </div>

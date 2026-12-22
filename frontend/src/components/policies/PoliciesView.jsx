@@ -1,23 +1,20 @@
 'use client';
-import { Fragment, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { Fragment, useEffect } from 'react';
+import SiteLink from '../ui/SiteLink.jsx';
 import { POLICIES } from '../../data/policies.js';
-import { onPageLoad } from '../../utils/on-load.js';
 import { markQuickHome } from '../../utils/quick-home.js';
+import { ROUTES } from '../../utils/routes.js';
 
 // the page this visitor came from, when it is a page of this site (not this one)
 function previousPage() {
   try {
     const ref = document.referrer && new URL(document.referrer);
-    if (ref && ref.origin === location.origin && !/\/policies(\.html)?$/.test(ref.pathname)) return ref;
+    if (ref && ref.origin === location.origin && !/^\/policies(\/|$)/.test(ref.pathname)) return ref;
   } catch {}
   return null;
 }
-const isHome = (url) => /\/(index\.html)?$/.test(url.pathname);
-
-function resolvePolicy(hash) {
-  const key = (hash || '').replace(/^#/, '');
-  return POLICIES.find((p) => p.key === key) || POLICIES[0];
-}
+const isHome = (url) => url.pathname === '/';
 
 function renderParts(parts) {
   return parts.map((part, idx) => {
@@ -25,9 +22,9 @@ function renderParts(parts) {
     if (part.b) return <b key={idx}>{part.b}</b>;
     if (part.a) {
       return (
-        <a key={idx} href={part.href} onClick={part.quick ? markQuickHome : undefined}>
+        <SiteLink key={idx} href={part.href} onClick={part.quick ? markQuickHome : undefined}>
           {part.a}
-        </a>
+        </SiteLink>
       );
     }
     return null;
@@ -72,35 +69,13 @@ function PolicyBlock({ block }) {
   return null;
 }
 
-// Interactive single-policy view (#terms, #shipping, #refunds, #disclaimer, #grievance, #privacy).
-// Keeps all six articles in static HTML for SEO/no-JS, then filters by hash via hidden + .pol-js once mounted.
-export default function PoliciesView() {
-  const [activeKey, setActiveKey] = useState(null);
-  const activeDoc = activeKey ? POLICIES.find((p) => p.key === activeKey) || POLICIES[0] : null;
-  const heading = activeDoc ? activeDoc.title : 'Policies';
+// One policy, at /policies/<key> (terms, shipping, refunds, disclaimer, grievance, privacy).
+export default function PoliciesView({ policyKey }) {
+  const doc = POLICIES.find((p) => p.key === policyKey) || POLICIES[0];
 
   useEffect(() => {
-    document.documentElement.classList.add('pol-js');
-    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-
-    const show = () => {
-      const doc = resolvePolicy(location.hash);
-      setActiveKey(doc.key);
-      document.title = `${doc.title} | TranzLife Biosciences`;
-      window.scrollTo(0, 0);
-    };
-
-    window.addEventListener('hashchange', show);
-    show();
-    const scrollTop = () => window.scrollTo(0, 0);
-    onPageLoad(scrollTop, { once: true });
-
-    return () => {
-      window.removeEventListener('hashchange', show);
-      window.removeEventListener('load', scrollTop);
-      document.documentElement.classList.remove('pol-js');
-    };
-  }, []);
+    window.scrollTo(0, 0);
+  }, [doc.key]);
 
   const handleHomeNav = (e, isBackBtn) => {
     markQuickHome();
@@ -116,37 +91,29 @@ export default function PoliciesView() {
     <main className="pol-main">
       <section className="pol-hero">
         <div className="wrap">
-          <a className="pol-back" href="index.html" id="polBack" onClick={(e) => handleHomeNav(e, true)}>
+          <Link className="pol-back" href={ROUTES.home} id="polBack" onClick={(e) => handleHomeNav(e, true)}>
             <span aria-hidden="true">←</span> Back
-          </a>
+          </Link>
           <nav className="pol-crumbs" aria-label="Breadcrumb">
-            <a href="index.html" onClick={(e) => handleHomeNav(e, false)}>
+            <Link href={ROUTES.home} onClick={(e) => handleHomeNav(e, false)}>
               Home
-            </a>
+            </Link>
             <i>/</i>
             <span aria-current="page" id="polCrumb">
-              {heading}
+              {doc.title}
             </span>
           </nav>
-          <h1 id="polTitle">{heading}</h1>
+          <h1 id="polTitle">{doc.title}</h1>
         </div>
       </section>
 
       <div className="wrap pol-sec">
-        {POLICIES.map((doc) => (
-          <article
-            key={doc.key}
-            className="pol-doc"
-            data-key={doc.key}
-            data-title={doc.title}
-            hidden={activeKey !== null ? doc.key !== activeKey : false}
-          >
-            <h2 className="pol-name">{doc.title}</h2>
-            {doc.blocks.map((block, i) => (
-              <PolicyBlock key={i} block={block} />
-            ))}
-          </article>
-        ))}
+        <article className="pol-doc" data-key={doc.key} data-title={doc.title}>
+          <h2 className="pol-name">{doc.title}</h2>
+          {doc.blocks.map((block, i) => (
+            <PolicyBlock key={i} block={block} />
+          ))}
+        </article>
       </div>
     </main>
   );

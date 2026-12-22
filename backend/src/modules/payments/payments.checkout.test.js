@@ -73,7 +73,7 @@ beforeAll(async () => {
   const list = await login.call('GET', '/products');
   const first = (list.body.products || list.body)[0];
   productId = first.id;
-});
+}, 30000);
 
 afterAll(async () => {
   await Promise.all(servers.map(s => new Promise(resolve => s.close(resolve))));
@@ -94,7 +94,7 @@ describe('Cashfree first', () => {
     expect(made.orderId).toBe(body.ref);
     expect(made.amount).toBe(body.total);
     expect(made.notifyUrl).toBe(`${SITE}/api/webhooks/cashfree`);
-    expect(made.returnUrl).toBe(`${SITE}/account.html#orders/${body.ref}`);
+    expect(made.returnUrl).toBe(`${SITE}/account/order?ref=${body.ref}`);
   });
 
   it('confirms the order once Cashfree reports the payment', async () => {

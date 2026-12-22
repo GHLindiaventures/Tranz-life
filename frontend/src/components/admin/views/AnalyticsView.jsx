@@ -1,4 +1,5 @@
 'use client';
+import AdminLink from '../AdminLink.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   api,
@@ -269,9 +270,9 @@ export default function AnalyticsView({ admin }) {
                         return (
                           <tr key={p.id}>
                             <td>
-                              <a className="link" href={`#/products/${p.id}`}>
+                              <AdminLink className="link" href={`#/products/${p.id}`}>
                                 {shortName(p.name)}
-                              </a>
+                              </AdminLink>
                             </td>
                             <td className="right num">{num(p.units)}</td>
                             <td className="right num hide-narrow">{num(p.orders)}</td>
@@ -352,9 +353,9 @@ export default function AnalyticsView({ admin }) {
                     <li key={c.id || idx}>
                       <span>
                         {c.id ? (
-                          <a className="link" href={`#/customers/${c.id}`}>
+                          <AdminLink className="link" href={`#/customers/${c.id}`}>
                             {c.name}
-                          </a>
+                          </AdminLink>
                         ) : (
                           <b>{c.name}</b>
                         )}

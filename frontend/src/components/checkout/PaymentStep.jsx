@@ -15,7 +15,6 @@ import {
   cardLength,
   formatCardNumber,
   formatExpiry,
-  isDefaultCard,
   luhn,
   parseExpiry,
   validCvv
@@ -259,9 +258,7 @@ const PaymentStep = forwardRef(function PaymentStep(
     // gw.payCard must run synchronously inside submit so bank 3DS window opens cleanly.
     const pay = gw.payCard(order, { card, ask: askSim });
     setCvv(''); // never retain CVV on screen
-    if (isDefaultCard(card)) {
-      setBusy('Processing your payment…');
-    } else if (gw.mode === 'live') {
+    if (gw.mode === 'live') {
       setPayCancel(pay.cancel);
       setBusy('Waiting for your bank… Complete the OTP check in the window that opened.', true);
     }
@@ -730,12 +727,6 @@ const PaymentStep = forwardRef(function PaymentStep(
                 <b>Note:</b> Please ensure your card can be used for online transactions. Your card details are encrypted
                 and sent securely to your bank; TranzLife never stores them.
               </p>
-              {gw?.mode === 'demo' && (
-                <p className="co-note co-test-note">
-                  <b>Test mode</b>
-                  <span>Use a test number such as 4111 1111 1111 1111 with any future expiry.</span>
-                </p>
-              )}
             </form>
           )}
 

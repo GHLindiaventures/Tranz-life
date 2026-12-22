@@ -132,7 +132,7 @@ It expires in ${expiresMinutes} minutes. If this was not you, someone knows your
 }
 
 // "Track your order": this order in My Orders (the customer signs in first, if they are not already)
-const trackOrderUrl = (siteUrl, ref) => (siteUrl ? `${String(siteUrl).replace(/\/+$/, '')}/account.html#orders/${encodeURIComponent(ref)}` : '');
+const trackOrderUrl = (siteUrl, ref) => (siteUrl ? `${String(siteUrl).replace(/\/+$/, '')}/account/order?ref=${encodeURIComponent(ref)}` : '');
 const trackButtonHtml = url => (url
   ? `<div style="margin-top:22px;text-align:center;"><a href="${esc(url)}" style="display:inline-block;background:#24502a;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 28px;border-radius:999px;">Track your order</a></div>`
   : '');

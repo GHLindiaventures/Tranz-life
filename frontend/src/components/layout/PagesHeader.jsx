@@ -1,4 +1,5 @@
 'use client';
+import SiteLink from '../ui/SiteLink.jsx';
 import { markQuickHome } from '../../utils/quick-home.js';
 import BagButton from '../cart/BagButton.jsx';
 
@@ -14,30 +15,30 @@ const NAV_ITEMS = [
 export default function PagesHeader({ active = '', showBag = false }) {
   return (
     <header className="nav scrolled" id="nav">
-      <a className="brand" href="/#home" aria-label="TranzLife Biosciences home" onClick={markQuickHome}>
+      <SiteLink className="brand" href="/#home" aria-label="TranzLife Biosciences home" onClick={markQuickHome}>
         <span className="logo-em" aria-hidden="true" />
         <span className="logo-word" aria-hidden="true" />
-      </a>
+      </SiteLink>
       <nav className="nav-pills" aria-label="Main">
         {NAV_ITEMS.map((item) => (
-          <a
+          <SiteLink
             key={item.key}
             href={item.href}
             className={active === item.key ? 'on' : undefined}
             onClick={item.quick ? markQuickHome : undefined}
           >
             {item.label}
-          </a>
+          </SiteLink>
         ))}
       </nav>
       <div className="nav-act">
         {showBag && (
           <BagButton />
         )}
-        <a className="pill" href="/#shop" onClick={markQuickHome}>
+        <SiteLink className="pill" href="/#shop" onClick={markQuickHome}>
           <i aria-hidden="true">↗</i>
           <b>Shop</b>
-        </a>
+        </SiteLink>
       </div>
     </header>
   );

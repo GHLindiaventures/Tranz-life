@@ -1,4 +1,5 @@
 'use client';
+import AdminLink from '../AdminLink.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, confirmDialog, inr, num, shrinkPhoto, toast } from '../../../features/admin/lib.js';
 import {
@@ -50,9 +51,9 @@ export function ProductsListView({ admin, go }) {
         sub="What the website sells. Hidden products are off the website but keep their orders."
         actions={
           admin.role === 'owner' ? (
-            <a className="btn primary" href="#/products/new">
+            <AdminLink className="btn primary" href="#/products/new">
               + Add product
-            </a>
+            </AdminLink>
           ) : null
         }
       />
@@ -85,9 +86,9 @@ export function ProductsListView({ admin, go }) {
               title: 'Product',
               cell: (p) => (
                 <>
-                  <a className="link" href={`#/products/${p.id}`}>
+                  <AdminLink className="link" href={`#/products/${p.id}`}>
                     {p.name}
-                  </a>
+                  </AdminLink>
                   <span className="sub">{p.size || p.id}</span>
                 </>
               )
@@ -125,6 +126,7 @@ export function ProductFormView({ id, admin, go }) {
 
   const fileInputRef = useRef(null);
   const fieldRefs = useRef({});
+  const loadSeqRef = useRef(0);
 
   const initFromProduct = useCallback(
     (p) => {
@@ -154,8 +156,10 @@ export function ProductFormView({ id, admin, go }) {
   );
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     if (creating) {
       initFromProduct(null);
+      setLoadErr(null);
       setLoading(false);
       return;
     }
@@ -163,35 +167,45 @@ export function ProductFormView({ id, admin, go }) {
     setLoadErr(null);
     try {
       const p = await api(`/products/${encodeURIComponent(id)}`);
+      if (seq !== loadSeqRef.current) return;
+      if (!p) {
+        setProduct(null);
+        setLoadErr(new Error('Product could not be loaded.'));
+        return;
+      }
       initFromProduct(p);
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setLoadErr(err);
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [creating, id, initFromProduct]);
 
   useEffect(() => {
     load();
+    return () => {
+      loadSeqRef.current += 1;
+    };
   }, [load]);
 
-  if (loading) {
+  if (loading || (!creating && !loadErr && (!product || product.id !== id))) {
     return (
       <div className="page">
-        <a className="back" href="#/products">
+        <AdminLink className="back" href="#/products">
           ← Products
-        </a>
+        </AdminLink>
         <Loading />
       </div>
     );
   }
-  if (loadErr) {
+  if (loadErr || (!creating && !product)) {
     return (
       <div className="page">
-        <a className="back" href="#/products">
+        <AdminLink className="back" href="#/products">
           ← Products
-        </a>
-        <Problem err={loadErr} />
+        </AdminLink>
+        <Problem err={loadErr || new Error('Product not found.')} />
       </div>
     );
   }
@@ -288,9 +302,9 @@ export function ProductFormView({ id, admin, go }) {
 
   return (
     <div className="page">
-      <a className="back" href="#/products">
+      <AdminLink className="back" href="#/products">
         ← Products
-      </a>
+      </AdminLink>
       <PageHead
         title={creating ? 'Add a product' : p.name}
         sub={creating ? 'It shows in the shop as soon as it is saved as Shown.' : `Website id: ${p.id}`}
@@ -394,9 +408,9 @@ export function ProductFormView({ id, admin, go }) {
                     ? `${num(p.stock)} in stock, ${num(p.held)} held by unpaid orders`
                     : 'Not counted yet, so it never sells out.'}
                 </p>
-                <a className="link" href="#/inventory">
+                <AdminLink className="link" href="#/inventory">
                   Change stock on the Inventory page
-                </a>
+                </AdminLink>
               </div>
             )}
             {fieldBox('lowStockAt', 'Warn when available falls to', {
@@ -483,9 +497,9 @@ export function ProductFormView({ id, admin, go }) {
             {creating ? 'Add product' : 'Save changes'}
           </button>
           {!creating && (
-            <a className="btn ghost" href={`#/reviews?product=${encodeURIComponent(p.id)}`}>
+            <AdminLink className="btn ghost" href={`#/reviews?product=${encodeURIComponent(p.id)}`}>
               View reviews →
-            </a>
+            </AdminLink>
           )}
           {!creating && isOwner && !p.builtIn && (
             <button

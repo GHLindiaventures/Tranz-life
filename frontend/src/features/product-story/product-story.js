@@ -6,6 +6,7 @@ import { $, $$ } from '../../utils/dom.js';
 import { clamp, ease, lerp, seeded, smooth } from '../../utils/math.js';
 import { reduce } from '../../utils/media.js';
 import { state } from '../../site/state.js';
+import { listen, loop } from '../../site/teardown.js';
 
 function initStory(){
   const root = $('#seq'), pin = $('#seqPin'), layer = $('#seqProds');
@@ -23,7 +24,7 @@ function initStory(){
   // stacked layout (narrow or portrait screens): each product above a card that spans the screen. The .stacked class
   // switches the cards' styles to match (styles/responsive.css); a phone on its side keeps the side-by-side layout.
   const resize = () => { const r = pin.getBoundingClientRect(); W = r.width || innerWidth; H = r.height || innerHeight; mobile = W < 760 || W/H < .9; root.classList.toggle('stacked', mobile); };
-  window.addEventListener('resize', resize); resize();
+  listen(window, 'resize', resize); resize();
   // fit a product image inside a box (keeps the photo's own proportions)
   const ar = i => (imgs[i].naturalWidth || 1)/(imgs[i].naturalHeight || 1);
   function place(i, x, y, bw, bh, sc, op, blur, tilt){
@@ -47,8 +48,7 @@ function initStory(){
     return { s0, st, dur, fin, finSpan: mobile ? .14 : .12 };
   };
   let cur = 0, last = performance.now(), playing = false;
-  (function frame(now){
-    requestAnimationFrame(frame);
+  loop(function frame(now){
     const rect = root.getBoundingClientRect(), vh = window.innerHeight;
     if (rect.bottom < -vh*.2 || rect.top > vh*1.2){ last = now; return; }
     const dt = Math.min(.1, (now - last)/1000); last = now;
@@ -122,7 +122,7 @@ function initStory(){
       const under = below + cta.offsetHeight + 16 <= H;
       cta.style.top = (under ? below : title.offsetTop + title.offsetHeight + 16).toFixed(0) + 'px';
     }
-  })(performance.now());
+  });
   return { resize };
 }
 

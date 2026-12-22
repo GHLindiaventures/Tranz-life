@@ -185,7 +185,7 @@ export const POLICIES = [
         t: 'p',
         parts: [
           'For questions about your delivery, go to ',
-          { a: 'My Orders', href: 'account.html#orders' },
+          { a: 'My Orders', href: '/account/orders' },
           ', select your order and choose “Need help with this order?”. You can also email ',
           { a: 'info@tranzlife.in', href: 'mailto:info@tranzlife.in' },
           ' or call ',
@@ -293,7 +293,7 @@ export const POLICIES = [
         t: 'p',
         parts: [
           'To cancel an order, request a return or replacement, or ask about a refund, go to ',
-          { a: 'My Orders', href: 'account.html#orders' },
+          { a: 'My Orders', href: '/account/orders' },
           ', select your order and choose “Need help with this order?”. You can also email ',
           { a: 'info@tranzlife.in', href: 'mailto:info@tranzlife.in' },
           ' or call ',
@@ -482,9 +482,9 @@ export const POLICIES = [
         t: 'p',
         parts: [
           'You can reach our customer support team for any queries or complaints related to your order by going to ',
-          { a: 'My Orders', href: 'account.html#orders' },
+          { a: 'My Orders', href: '/account/orders' },
           ', selecting your order and choosing “Need help with this order?”, or through the ',
-          { a: 'contact form', href: 'index.html#contact', quick: true },
+          { a: 'contact form', href: '/#contact', quick: true },
           ' on our website.'
         ]
       },

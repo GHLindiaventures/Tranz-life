@@ -1,4 +1,5 @@
 'use client';
+import SiteLink from '../ui/SiteLink.jsx';
 import { useRef, useState } from 'react';
 import { sendEscalation } from '../../features/chat/chat-helpers.js';
 
@@ -258,9 +259,9 @@ export default function ChatSupportCard({ offer, onSent }) {
             </div>
           </dl>
           <div className="tl-chat-support-acts">
-            <a href={`tel:+91${contact.phone}`} className="tl-chat-support-btn tl-chat-support-linkbtn">
+            <SiteLink href={`tel:+91${contact.phone}`} className="tl-chat-support-btn tl-chat-support-linkbtn">
               Call now
-            </a>
+            </SiteLink>
             <button
               type="button"
               className="tl-chat-support-subbtn"
@@ -330,7 +331,7 @@ export default function ChatSupportCard({ offer, onSent }) {
           <div className="tl-chat-support-alt">
             <a href={`mailto:${contact.email}`}>Open email app</a>
             <span aria-hidden="true">·</span>
-            <a href="/#contact" target="_blank" rel="noopener">Open contact form</a>
+            <SiteLink href="/#contact" target="_blank" rel="noopener">Open contact form</SiteLink>
           </div>
         </form>
       ) : null}

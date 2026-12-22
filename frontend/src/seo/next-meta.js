@@ -9,8 +9,9 @@ import { createSite } from './site.js';
 const site = createSite((process.env.SEO_SITE_URL || '').trim() || undefined);
 
 // file: the page's name in pages.js ('index.html', 'policies.html', ...) -> Next.js metadata
-function pageMetadata(file) {
-  const page = staticPage(site, file);
+// over: what differs for one route of that page (a policy's own title, description and address)
+function pageMetadata(file, over = {}) {
+  const page = { ...staticPage(site, file), ...over };
   const title = clip(page.title, 70);
   const description = clip(page.description || site.description, 200);
   const i = site.icons;

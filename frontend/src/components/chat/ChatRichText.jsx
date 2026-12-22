@@ -1,20 +1,21 @@
 'use client';
 import { Fragment } from 'react';
 import { parseRichBlocks } from '../../features/chat/chat-helpers.js';
+import SiteLink from '../ui/SiteLink.jsx';
 
 function InlineTokens({ tokens }) {
   return tokens.map((tok, idx) => {
     if (tok.kind === 'link') {
       const external = !tok.href.startsWith('mailto:') && !tok.href.startsWith('tel:');
       return (
-        <a
+        <SiteLink
           key={idx}
           href={tok.href}
           target={external ? '_blank' : undefined}
           rel={external ? 'noopener' : undefined}
         >
           {tok.text}
-        </a>
+        </SiteLink>
       );
     }
     if (tok.kind === 'strong') {

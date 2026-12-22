@@ -1,4 +1,8 @@
 'use client';
+import Link from 'next/link';
+import AdminLink from './AdminLink.jsx';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { adminGo, adminRouteFromOldHash, adminRouteNow, setAdminRouter } from '../../features/admin/routes.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   api,
@@ -137,23 +141,31 @@ function parseAdminHash(role) {
   if (typeof window === 'undefined') {
     return { key: 'dashboard', section: 'Dashboard', match: null, params: new URLSearchParams(), rawPath: '#/dashboard' };
   }
-  const rawHash = window.location.hash || '#/dashboard';
+  const rawHash = adminRouteNow() || '#/dashboard';
   const [path, qs] = rawHash.split('?');
   for (const [re, key, section] of ROUTE_DEFS) {
     const m = re.exec(path);
     if (m) {
       if (path === '#/team' && role && role !== 'owner') {
-        window.location.replace('#/dashboard');
+        adminGo('#/dashboard', { replace: true });
         return { key: 'dashboard', section: 'Dashboard', match: null, params: new URLSearchParams(), rawPath: '#/dashboard' };
       }
       return { key, section, match: m, params: new URLSearchParams(qs || ''), rawPath: path };
     }
   }
-  window.location.replace('#/dashboard');
+  adminGo('#/dashboard', { replace: true });
   return { key: 'dashboard', section: 'Dashboard', match: null, params: new URLSearchParams(), rawPath: '#/dashboard' };
 }
 
 export default function AdminShell() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const placeId = searchParams.get('ref') || searchParams.get('id') || '';
+  useEffect(() => {
+    setAdminRouter(router);
+  }, [router]);
+
   const [admin, setAdmin] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
 
@@ -272,7 +284,7 @@ export default function AdminShell() {
             action: {
               label: 'View',
               run: () => {
-                window.location.hash = `#/orders/${o.ref}`;
+                adminGo(`#/orders/${o.ref}`);
               }
             },
             ms: 10000
@@ -281,13 +293,13 @@ export default function AdminShell() {
             const n = new Notification(`New order ${o.ref}`, { body: `${o.name} · ${inr(o.total)}`, tag: o.ref });
             n.onclick = () => {
               window.focus();
-              window.location.hash = `#/orders/${o.ref}`;
+              adminGo(`#/orders/${o.ref}`);
               n.close();
             };
           }
         }
         loadAlerts();
-        if (window.location.hash.startsWith('#/dashboard')) {
+        if (adminRouteNow().startsWith('#/dashboard')) {
           setDashboardReloadKey((k) => k + 1);
         }
       }
@@ -314,8 +326,9 @@ export default function AdminShell() {
       adminRef.current = me;
       setAdmin(me);
       setSigninError('');
-      if (!window.location.hash || window.location.hash === '#') {
-        window.location.replace('#/dashboard');
+      // /admin itself (or an old /admin#/… link): open the dashboard, or the page the old link named
+      if (!adminRouteNow()) {
+        adminGo(adminRouteFromOldHash(window.location.hash) || '#/dashboard', { replace: true });
       }
       setRouteInfo(parseAdminHash(me.role));
       clearInterval(pulseTimerRef.current);
@@ -354,17 +367,6 @@ export default function AdminShell() {
         .finally(() => setAuthChecked(true));
     }
 
-    const onHash = () => {
-      if (!adminRef.current) return;
-      const parsed = parseAdminHash(adminRef.current.role);
-      setRouteInfo(parsed);
-      setMenuOpen(false);
-      setAlertsOpen(false);
-      if (parsed.section === 'Orders') setUnseen(0);
-      window.scrollTo(0, 0);
-      loadAlerts();
-    };
-
     const onDocClick = (e) => {
       if (alertsRef.current && !alertsRef.current.hidden && !e.target.closest?.('#alerts') && !e.target.closest?.('#bell')) {
         setAlertsOpen(false);
@@ -399,7 +401,6 @@ export default function AdminShell() {
       }
     };
 
-    window.addEventListener('hashchange', onHash);
     document.addEventListener('click', onDocClick);
     document.addEventListener('keydown', onKeyDown);
 
@@ -407,7 +408,6 @@ export default function AdminShell() {
       clearInterval(pulseTimerRef.current);
       clearInterval(alertsTimerRef.current);
       clearTimeout(searchTimerRef.current);
-      window.removeEventListener('hashchange', onHash);
       document.removeEventListener('click', onDocClick);
       document.removeEventListener('keydown', onKeyDown);
     };
@@ -580,9 +580,22 @@ export default function AdminShell() {
     [pulse, refreshCounts]
   );
 
-  const goHash = useCallback((hash) => {
-    window.location.hash = hash;
+  const goHash = useCallback((route) => {
+    adminGo(route);
   }, []);
+
+  // a page of the panel was opened (/admin/orders, /admin/order?ref=…): show it. A filter changing the query of the
+  // open page (adminReplaceUrl) is not a new page, so only the path and the id of a detail page count here.
+  useEffect(() => {
+    if (!adminRef.current) return;
+    const parsed = parseAdminHash(adminRef.current.role);
+    setRouteInfo(parsed);
+    setMenuOpen(false);
+    setAlertsOpen(false);
+    if (parsed.section === 'Orders') setUnseen(0);
+    window.scrollTo(0, 0);
+    loadAlerts();
+  }, [pathname, placeId, loadAlerts]);
 
   const renderActiveView = () => {
     if (!admin) return null;
@@ -602,7 +615,7 @@ export default function AdminShell() {
       case 'orders_list':
         return <OrdersListView {...commonProps} reloadSignal={ordersReloadKey} />;
       case 'order_detail':
-        return <OrderDetailView refCode={match[1]} {...commonProps} />;
+        return <OrderDetailView key={`ord:${match[1]}`} refCode={match[1]} {...commonProps} />;
       case 'returns':
         return <ReturnsView {...commonProps} />;
       case 'support':
@@ -612,19 +625,19 @@ export default function AdminShell() {
       case 'customers_list':
         return <CustomersListView {...commonProps} />;
       case 'customer_detail':
-        return <CustomerDetailView id={match[1]} {...commonProps} />;
+        return <CustomerDetailView key={`cust:${match[1]}`} id={match[1]} {...commonProps} />;
       case 'products_list':
         return <ProductsListView {...commonProps} />;
       case 'product_new':
-        return <ProductFormView id={null} {...commonProps} />;
+        return <ProductFormView key="product:new" id={null} {...commonProps} />;
       case 'product_edit':
-        return <ProductFormView id={match[1]} {...commonProps} />;
+        return <ProductFormView key={`product:${match[1]}`} id={match[1]} {...commonProps} />;
       case 'stories_list':
         return <StoriesListView {...commonProps} />;
       case 'story_new':
-        return <StoryFormView id={null} {...commonProps} />;
+        return <StoryFormView key="story:new" id={null} {...commonProps} />;
       case 'story_edit':
-        return <StoryFormView id={match[1]} {...commonProps} />;
+        return <StoryFormView key={`story:${match[1]}`} id={match[1]} {...commonProps} />;
       case 'inventory':
         return <InventoryView {...commonProps} />;
       case 'compliance':
@@ -654,7 +667,7 @@ export default function AdminShell() {
     <>
       <main id="signin" className="signin" hidden={!authChecked || Boolean(admin)}>
         <form id="signinForm" className="card signin-card" noValidate onSubmit={handleSignIn}>
-          <a href="/" className="brand brand-lg" title="Back to the website" aria-label="TranzLife Admin, back to the website">
+          <Link href="/" className="brand brand-lg" title="Back to the website" aria-label="TranzLife Admin, back to the website">
             <span className="brand-seal" aria-hidden="true">
               <img src="/assets/logo-emblem.webp" alt="" width={108} height={88} />
             </span>
@@ -662,7 +675,7 @@ export default function AdminShell() {
               <span className="brand-word" />
               <span className="brand-tag">Admin</span>
             </span>
-          </a>
+          </Link>
           <div className="signin-head">
             <h1>Welcome back</h1>
             <p className="muted">Sign in to manage orders, products and customers.</p>
@@ -766,16 +779,16 @@ export default function AdminShell() {
           <p id="signinError" className="form-error" role="alert" hidden={!signinError}>
             {signinError}
           </p>
-          <a href="/" className="back-link">
+          <Link href="/" className="back-link">
             ← Back to the TranzLife website
-          </a>
+          </Link>
         </form>
       </main>
 
       <div id="shell" className={`shell${menuOpen ? ' menu-open' : ''}`} hidden={!admin}>
         <aside id="sidebar" className="sidebar" aria-label="Main menu">
           <div className="side-head">
-            <a href="#/dashboard" className="brand" aria-label="TranzLife Admin, dashboard">
+            <AdminLink href="#/dashboard" className="brand" aria-label="TranzLife Admin, dashboard">
               <span className="brand-seal" aria-hidden="true">
                 <img src="/assets/logo-emblem.webp" alt="" width={54} height={44} />
               </span>
@@ -783,7 +796,7 @@ export default function AdminShell() {
                 <span className="brand-word" />
                 <span className="brand-tag">Admin</span>
               </span>
-            </a>
+            </AdminLink>
             <button
               id="menuClose"
               className="icon-btn only-mobile"
@@ -807,7 +820,7 @@ export default function AdminShell() {
                     {shown.map(([href, label, path, o = {}]) => {
                       const c = o.count ? countMap[o.count] : null;
                       return (
-                        <a
+                        <AdminLink
                           key={href}
                           href={href}
                           aria-current={routeInfo.section === label ? 'page' : 'false'}
@@ -819,7 +832,7 @@ export default function AdminShell() {
                               {c?.val ?? ''}
                             </span>
                           )}
-                        </a>
+                        </AdminLink>
                       );
                     })}
                   </div>
@@ -828,7 +841,7 @@ export default function AdminShell() {
           </nav>
 
           <div className="side-foot">
-            <a id="meLink" className="me" href="#/account">
+            <AdminLink id="meLink" className="me" href="#/account">
               <span id="meAvatar" className="avatar" aria-hidden="true">
                 {admin ? initials(admin.name) : ''}
               </span>
@@ -836,11 +849,11 @@ export default function AdminShell() {
                 <b id="meName">{admin?.name || ''}</b>
                 <small id="meRole">{admin?.role || ''}</small>
               </span>
-            </a>
+            </AdminLink>
             <div className="side-actions">
-              <a href="/" className="btn ghost small" title="Open the live website">
+              <Link href="/" className="btn ghost small" title="Open the live website">
                 Website ↗
-              </a>
+              </Link>
               <button
                 id="signOut"
                 className="btn ghost small"
@@ -900,8 +913,8 @@ export default function AdminShell() {
                 hidden={!unseen}
                 onClick={() => {
                   setUnseen(0);
-                  if (window.location.hash === '#/orders') setOrdersReloadKey((k) => k + 1);
-                  else window.location.hash = '#/orders';
+                  if (adminRouteNow() === '#/orders') setOrdersReloadKey((k) => k + 1);
+                  else adminGo('#/orders');
                 }}
               >
                 <span id="newCount">{unseen}</span> new
@@ -986,14 +999,14 @@ export default function AdminShell() {
                   <p className="eyebrow pop-title">Needs your attention</p>
                   {alertItems.length ? (
                     alertItems.map((a, idx) => (
-                      <a key={`${a.href}:${idx}`} className="pop-item" href={a.href} onClick={() => setAlertsOpen(false)}>
+                      <AdminLink key={`${a.href}:${idx}`} className="pop-item" href={a.href} onClick={() => setAlertsOpen(false)}>
                         <strong className={`num tone-${a.tone}`}>{num(a.count)}</strong>
                         <span>
                           <b>{a.label}</b>
                           {a.detail && <small>{a.detail}</small>}
                         </span>
                         <span aria-hidden="true">→</span>
-                      </a>
+                      </AdminLink>
                     ))
                   ) : (
                     <p className="muted pad">✓ All clear. Nothing waiting.</p>
@@ -1009,13 +1022,13 @@ export default function AdminShell() {
         </div>
 
         <nav id="tabbar" className="tabbar" aria-label="Quick links">
-          <a href="#/dashboard" aria-current={routeInfo.section === 'Dashboard' ? 'page' : 'false'}>
+          <AdminLink href="#/dashboard" aria-current={routeInfo.section === 'Dashboard' ? 'page' : 'false'}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z" />
             </svg>
             Home
-          </a>
-          <a href="#/orders" aria-current={routeInfo.section === 'Orders' ? 'page' : 'false'}>
+          </AdminLink>
+          <AdminLink href="#/orders" aria-current={routeInfo.section === 'Orders' ? 'page' : 'false'}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0" />
             </svg>
@@ -1023,13 +1036,13 @@ export default function AdminShell() {
             <span id="tabCount" className="dot" hidden={!counts.to_pack}>
               {counts.to_pack}
             </span>
-          </a>
-          <a href="#/products" aria-current={routeInfo.section === 'Products' ? 'page' : 'false'}>
+          </AdminLink>
+          <AdminLink href="#/products" aria-current={routeInfo.section === 'Products' ? 'page' : 'false'}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16zM3.3 7 12 12l8.7-5M12 22V12" />
             </svg>
             Products
-          </a>
+          </AdminLink>
           <button
             id="tabAlerts"
             type="button"
@@ -1098,7 +1111,7 @@ export default function AdminShell() {
                   setPaletteActive((cur) => Math.max(cur - 1, 0));
                 } else if (e.key === 'Enter' && paletteItems[paletteActive]) {
                   e.preventDefault();
-                  window.location.hash = paletteItems[paletteActive].href;
+                  adminGo(paletteItems[paletteActive].href);
                   setPaletteOpen(false);
                 }
               }}
@@ -1116,7 +1129,7 @@ export default function AdminShell() {
               return (
                 <div key={`${it.group}:${it.href}:${idx}`} style={{ display: 'contents' }}>
                   {showGroup && <p className="eyebrow palette-group">{it.group}</p>}
-                  <a
+                  <AdminLink
                     className={`pop-item${isSelected ? ' on' : ''}`}
                     href={it.href}
                     role="option"
@@ -1129,7 +1142,7 @@ export default function AdminShell() {
                       {it.sub && <small>{it.sub}</small>}
                     </span>
                     {it.meta && <em>{it.meta}</em>}
-                  </a>
+                  </AdminLink>
                 </div>
               );
             })}

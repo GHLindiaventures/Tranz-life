@@ -1,4 +1,6 @@
 'use client';
+import Link from 'next/link';
+import { ROUTES } from '../../utils/routes.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { account } from '../../features/account/account-state.js';
 import { filterOrders, ORDER_FILTERS, periodOptions } from '../../features/account/order-filters.js';
@@ -33,9 +35,9 @@ function ReturnBadgeTag({ o }) {
     const summary = parts.length ? parts.join(' · ') : `${shown.length} requests`;
     const allDone = refunded === shown.length || shown.every((r) => r.status === 'completed');
     return (
-      <a className={`ac-review-tag${allDone || approved ? ' done' : ''}`} href={`#orders/${o.ref}`}>
+      <Link className={`ac-review-tag${allDone || approved ? ' done' : ''}`} href={ROUTES.order(o.ref)}>
         ↩ {shown.length} returns · {summary}
-      </a>
+      </Link>
     );
   }
   const latest = shown[0];
@@ -58,9 +60,9 @@ function ReturnBadgeTag({ o }) {
         }[latest.status] || RET_BADGE[latest.status];
   const isDone = latest.status === 'completed' || latest.status === 'approved' || latest.status === 'shipped';
   return (
-    <a className={`ac-review-tag${isDone ? ' done' : ''}`} href={`#orders/${o.ref}`}>
+    <Link className={`ac-review-tag${isDone ? ' done' : ''}`} href={ROUTES.order(o.ref)}>
       ↩ {text}
-    </a>
+    </Link>
   );
 }
 
@@ -74,9 +76,9 @@ function SupportBadgeTag({ o }) {
         ? 'Support replied'
         : 'Support open';
   return (
-    <a className={`ac-review-tag${latest.status !== 'open' ? ' done' : ''}`} href={`#orders/${o.ref}`}>
+    <Link className={`ac-review-tag${latest.status !== 'open' ? ' done' : ''}`} href={ROUTES.order(o.ref)}>
       ✉ {text}
-    </a>
+    </Link>
   );
 }
 
@@ -101,7 +103,7 @@ function OrderListCard({ o, onOrderUpdated }) {
 
   return (
     <article className="ac-card ac-order">
-      <a className="ac-order-top" href={`#orders/${o.ref}`}>
+      <Link className="ac-order-top" href={ROUTES.order(o.ref)}>
         <div className="ac-order-id-wrap">
           <span className="ac-order-k">Order ID</span>
           <b className="ac-order-id">{o.ref}</b>
@@ -111,11 +113,11 @@ function OrderListCard({ o, onOrderUpdated }) {
           <small className="ac-order-time">Placed {dayDateTime(o.createdAt)}</small>
         </div>
         <OrderChip order={o} />
-      </a>
+      </Link>
 
       <div className="ac-order-body">
         <div className="ac-order-left">
-          <a className="ac-order-items" href={`#orders/${o.ref}`}>
+          <Link className="ac-order-items" href={ROUTES.order(o.ref)}>
             {shown.map((i) => (
               <div className="ac-item" key={i.id}>
                 <ProductThumb id={i.id} />
@@ -132,7 +134,7 @@ function OrderListCard({ o, onOrderUpdated }) {
                 + {more} more item{more > 1 ? 's' : ''}
               </p>
             )}
-          </a>
+          </Link>
           {hasBadges && (
             <div className="ac-order-badges">
               {review.badge}
@@ -148,9 +150,9 @@ function OrderListCard({ o, onOrderUpdated }) {
             <b>{inr(o.total)}</b>
           </div>
           <div className="ac-order-btns">
-            <a className="ac-btn ghost sm" href={`#orders/${o.ref}`}>
+            <Link className="ac-btn ghost sm" href={ROUTES.order(o.ref)}>
               Details
-            </a>
+            </Link>
             <button className="ac-btn sm" type="button" disabled={reordering} onClick={handleBuyAgain}>
               {reordering ? 'Opening…' : 'Buy again'}
             </button>
@@ -206,7 +208,7 @@ export default function OrdersListView({ reloadKey }) {
     return (
       <>
         <h1 className="ac-h">My Orders</h1>
-        <p className="ac-loading">Loading your orders…</p>
+        <p className="ac-loading" role="status">Loading your orders…</p>
       </>
     );
   }
@@ -218,9 +220,9 @@ export default function OrdersListView({ reloadKey }) {
         <div className="ac-card ac-empty">
           <h2>No orders yet</h2>
           <p>When you order while logged in, it shows up here with its delivery steps.</p>
-          <a className="ac-btn" href="index.html#shop">
+          <Link className="ac-btn" href="/#shop">
             Shop now
-          </a>
+          </Link>
         </div>
       </>
     );

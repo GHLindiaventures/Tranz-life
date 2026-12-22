@@ -1,9 +1,11 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { dayDateTime } from '../../features/account/order-status.js';
 import { ICONS, METHOD_NAMES } from './PaymentIcons.jsx';
 import { inr } from '../../utils/format.js';
 import { reduce } from '../../utils/media.js';
+import { ROUTES } from '../../utils/routes.js';
 
 const CELEBRATE_MS = 1450;
 const PETALS = [
@@ -102,7 +104,6 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
   const showUtr = receipt.via === 'upi' && receipt.utr;
   const placedText = dayDateTime(order.placedAt || new Date().toISOString());
   const methodText = receipt.paidWith || METHOD_NAMES[receipt.via] || 'Card';
-  const ordHref = `${typeof window !== 'undefined' && location.protocol === 'file:' ? '' : '/'}account.html#orders/${encodeURIComponent(order.ref)}`;
 
   const showReceiptNow = () => {
     clearTimeout(timerRef.current);
@@ -112,18 +113,6 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
     }, 30);
   };
 
-  const handleViewOrders = (e) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-    e.preventDefault();
-    const targetHash = `#orders/${encodeURIComponent(order.ref)}`;
-    if (/(?:^|\/)account(?:\.html)?\/?$/i.test(location.pathname)) {
-      onClose();
-      if (location.hash === targetHash) window.dispatchEvent(new HashChangeEvent('hashchange'));
-      else location.hash = targetHash;
-    } else {
-      location.assign(ordHref);
-    }
-  };
 
   if (phase === 'celebrate') {
     return (
@@ -283,10 +272,10 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
       <div className="co-done-actions">
         {hasUser ? (
           <>
-            <a className="btn-cream co-cta co-done-primary" href={ordHref} onClick={handleViewOrders}>
+            <Link className="btn-cream co-cta co-done-primary" href={ROUTES.order(order.ref)} onClick={onClose}>
               <span>View in My Orders</span>
               <i aria-hidden="true">→</i>
-            </a>
+            </Link>
             <button className="co-done-sec" type="button" onClick={onClose}>
               Continue shopping
             </button>

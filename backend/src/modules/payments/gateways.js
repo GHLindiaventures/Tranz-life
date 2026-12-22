@@ -108,7 +108,7 @@ function razorpayGateway({ client, log }){
 // ending the Cashfree order stops them all.
 const CARD_GROUPS = ['credit_card', 'debit_card', 'prepaid_card', 'card', 'credit_card_emi', 'debit_card_emi'];
 
-// accountUrl: the page a customer lands on when Cashfree's window has to send them back (account.html), or null
+// accountUrl: the page a customer lands on when Cashfree's window has to send them back (/account/order?ref=…), or null
 function cashfreeGateway({ client, db, notifyUrl = null, accountUrl = null, log }){
   function toPayment(p){
     const m = p.payment_method || {}, card = m.card || null, upi = m.upi || null;
@@ -131,7 +131,7 @@ function cashfreeGateway({ client, db, notifyUrl = null, accountUrl = null, log 
     let made;
     try {
       made = await client.createOrder({
-        orderId:order.ref, amount:order.total, expiresAt, notifyUrl, returnUrl:accountUrl ? `${accountUrl}#orders/${order.ref}` : null,
+        orderId:order.ref, amount:order.total, expiresAt, notifyUrl, returnUrl:accountUrl ? `${accountUrl}/order?ref=${encodeURIComponent(order.ref)}` : null,
         customer:{ id:`tlcustomer${order.customerId || 0}`, phone:c.phone, email:c.email, name:c.name }
       });
     } catch(err){
@@ -183,7 +183,7 @@ function cashfreeGateway({ client, db, notifyUrl = null, accountUrl = null, log 
 function createGateways({ order = ['razorpay', 'cashfree'], clients = {}, db, siteUrl = '', log = console }){
   const https = /^https:\/\//.test(siteUrl);
   const notifyUrl = https ? `${siteUrl}/api/webhooks/cashfree` : null;
-  const accountUrl = https ? `${siteUrl}/account.html` : null;
+  const accountUrl = https ? `${siteUrl}/account` : null;
   const make = {
     razorpay:client => razorpayGateway({ client, log }),
     cashfree:client => cashfreeGateway({ client, db, notifyUrl, accountUrl, log })

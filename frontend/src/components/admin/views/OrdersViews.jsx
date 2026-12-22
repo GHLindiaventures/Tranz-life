@@ -1,4 +1,6 @@
 'use client';
+import AdminLink from '../AdminLink.jsx';
+import { adminReplaceUrl } from '../../../features/admin/routes.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ago,
@@ -171,9 +173,9 @@ const COLUMNS = [
     title: 'Order',
     cell: (o) => (
       <>
-        <a className="link mono" href={`#/orders/${o.ref}`}>
+        <AdminLink className="link mono" href={`#/orders/${o.ref}`}>
           {o.ref}
-        </a>
+        </AdminLink>
         {Date.now() - new Date(o.createdAt) < NEW_FOR_MS && (
           <>
             {' '}
@@ -252,7 +254,7 @@ export function OrdersListView({ params, admin, go, refreshCounts, reloadSignal 
     async (st) => {
       const seq = ++reqSeqRef.current;
       const qs = ordersQuery(st);
-      history.replaceState(null, '', `#/orders${qs ? `?${qs}` : ''}`);
+      adminReplaceUrl(`#/orders${qs ? `?${qs}` : ''}`);
       setError(null);
       try {
         const res = await api(`/orders?${qs}`);
@@ -300,7 +302,7 @@ export function OrdersListView({ params, admin, go, refreshCounts, reloadSignal 
 
       <nav className="tabs" aria-label="Order status">
         {TABS.map(([key, label]) => (
-          <a
+          <AdminLink
             key={key}
             href={`#/orders?${ordersQuery({ status: key, q: qVal, from, to, page: 1 })}`}
             aria-current={key === status ? 'page' : undefined}
@@ -312,7 +314,7 @@ export function OrdersListView({ params, admin, go, refreshCounts, reloadSignal 
           >
             {label}
             {data && key !== 'all' && <em>{num(data.counts[key] || 0)}</em>}
-          </a>
+          </AdminLink>
         ))}
       </nav>
 
@@ -618,9 +620,9 @@ function NextStepCard({ order: o, admin, onDone }) {
     return wrap(
       'bad',
       `Delivered ${dateTime(deliveredAt)}. Approved return ${refs ? `(${refs}) ` : ''}requires a ${inr(o.returnRefundDue)} refund — record it in the Returns & replacements section below or on Returns.`,
-      <a className="btn primary" href="#/returns?status=refund_due">
+      <AdminLink className="btn primary" href="#/returns?status=refund_due">
         Open Returns →
-      </a>
+      </AdminLink>
     );
   }
   return wrap('', `Delivered ${dateTime(deliveredAt)}.`);
@@ -725,9 +727,9 @@ export function OrderDetailView({ refCode, admin, refreshCounts, onChange }) {
   if (error) {
     return (
       <div className="page">
-        <a className="back" href="#/orders">
+        <AdminLink className="back" href="#/orders">
           ← Orders
-        </a>
+        </AdminLink>
         <Problem err={error} />
       </div>
     );
@@ -735,9 +737,9 @@ export function OrderDetailView({ refCode, admin, refreshCounts, onChange }) {
   if (!o) {
     return (
       <div className="page">
-        <a className="back" href="#/orders">
+        <AdminLink className="back" href="#/orders">
           ← Orders
-        </a>
+        </AdminLink>
         <Loading text="Loading the order…" />
       </div>
     );
@@ -763,9 +765,9 @@ export function OrderDetailView({ refCode, admin, refreshCounts, onChange }) {
 
   return (
     <div className="page">
-      <a className="back" href="#/orders">
+      <AdminLink className="back" href="#/orders">
         ← Orders
-      </a>
+      </AdminLink>
       <PageHead
         title={
           <>
@@ -793,9 +795,9 @@ export function OrderDetailView({ refCode, admin, refreshCounts, onChange }) {
             <section className="card">
               <div className="card-head">
                 <h2>Returns &amp; replacements</h2>
-                <a className="link small" href="#/returns?status=all">
+                <AdminLink className="link small" href="#/returns?status=all">
                   Open Returns →
-                </a>
+                </AdminLink>
               </div>
               <div className="stack">
                 {returnsList.map((r) => (
@@ -841,9 +843,9 @@ export function OrderDetailView({ refCode, admin, refreshCounts, onChange }) {
             <section className="card">
               <div className="card-head">
                 <h2>Order support ({supportList.length})</h2>
-                <a className="link small" href={`#/support?status=all&q=${encodeURIComponent(o.ref)}`}>
+                <AdminLink className="link small" href={`#/support?status=all&q=${encodeURIComponent(o.ref)}`}>
                   Open Support →
-                </a>
+                </AdminLink>
               </div>
               <div className="stack">
                 {supportList.map((t) => (
@@ -921,16 +923,16 @@ export function OrderDetailView({ refCode, admin, refreshCounts, onChange }) {
               <dd>{c.name}</dd>
               <dt>Mobile</dt>
               <dd>
-                <a href={`tel:+91${c.phone}`}>+91 {c.phone}</a>
+                <AdminLink href={`tel:+91${c.phone}`}>+91 {c.phone}</AdminLink>
               </dd>
               <dt>Email</dt>
-              <dd>{c.email ? <a href={`mailto:${c.email}`}>{c.email}</a> : '—'}</dd>
+              <dd>{c.email ? <AdminLink href={`mailto:${c.email}`}>{c.email}</AdminLink> : '—'}</dd>
               <dt>Account</dt>
               <dd>
                 {o.customerId ? (
-                  <a className="link" href={`#/customers/${o.customerId}`}>
+                  <AdminLink className="link" href={`#/customers/${o.customerId}`}>
                     {o.account ? `${plural(o.account.orders, 'order')} · ${inr(o.account.spent)} paid` : 'Open'}
-                  </a>
+                  </AdminLink>
                 ) : (
                   'Guest order'
                 )}

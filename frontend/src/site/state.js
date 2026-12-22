@@ -10,6 +10,10 @@ const cart = new Map();
 
 // live handles created during boot
 // heroFlight: the hero tub's scroll flight down to the product story (features/hero/hero-jar.js); landed = it has arrived
-const state = { heroApi:null, storyApi:null, lenis:null, benefitIdx:0, heroFlight:{ active:false, landed:false, flyingIdx:0 } };
+const fresh = () => ({ heroApi:null, storyApi:null, lenis:null, benefitIdx:0, heroFlight:{ active:false, landed:false, flyingIdx:0 } });
+const state = fresh();
 
-export { thumbs, cart, state };
+// back to the start when the home page is left (site/home-runtime.js stop); the bag (cart) is kept
+function resetState(){ Object.assign(state, fresh()); }
+
+export { thumbs, cart, state, resetState };

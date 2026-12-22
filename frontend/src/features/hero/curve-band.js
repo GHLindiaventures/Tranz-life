@@ -10,6 +10,7 @@ import { onPageLoad } from '../../utils/on-load.js';
 import { gsap } from '../../lib/gsap.js';
 import { $ } from '../../utils/dom.js';
 import { reduce } from '../../utils/media.js';
+import { currentSession, isCurrent, listen, onTick, track } from '../../site/teardown.js';
 
 const UNIT = 'LIVE NATURALLY  ·  LIVE HEALTHIER  ·  ';
 const RIB = 168;    // desktop ribbon width in SVG units (matches .cb-ribbon in hero.css)
@@ -114,12 +115,13 @@ function buildCurveBand(){
     if (off !== last){ last = off; tp.setAttribute('startOffset', (-off).toFixed(1)); }
   };
 
+  const visit = currentSession(), relayout = () => { if (isCurrent(visit)) layout(); };   // not after the home page was left
   layout();
-  addEventListener('resize', layout);
-  onPageLoad(layout);
-  if (document.fonts) document.fonts.ready.then(layout);
-  if ('ResizeObserver' in window){ let t; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(layout, 60); }).observe(stage); }
-  if (!reduce) gsap.ticker.add(update);   // Lenis moves the scroll smoothly; only touch the SVG when it changed
+  listen(window, 'resize', layout);
+  onPageLoad(relayout);
+  if (document.fonts) document.fonts.ready.then(relayout);
+  if ('ResizeObserver' in window){ let t; track(new ResizeObserver(() => { clearTimeout(t); t = setTimeout(relayout, 60); })).observe(stage); }
+  if (!reduce) onTick(update);   // Lenis moves the scroll smoothly; only touch the SVG when it changed
 }
 
 export { buildCurveBand };

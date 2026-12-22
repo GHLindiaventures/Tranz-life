@@ -16,6 +16,7 @@
 import { PRODUCTS } from '../../data/products.js';
 import { CUTS } from '../products/product-images.js';
 import { state } from '../../site/state.js';
+import { listen, onTeardown, track } from '../../site/teardown.js';
 import { gsap, ScrollTrigger } from '../../lib/gsap.js';
 import { $ } from '../../utils/dom.js';
 import { clamp, lerp, smooth } from '../../utils/math.js';
@@ -289,8 +290,8 @@ function initHeroJar() {
     img.style.transform = `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${bob.toFixed(1)}px)) rotate(${rot.toFixed(2)}deg)`;
   }
 
-  addEventListener('resize', layout);
-  addEventListener('tl:bandfit', e => { ribbonTop = e.detail.topAtArc; layout(); });
+  listen(window, 'resize', layout);
+  listen(window, 'tl:bandfit', e => { ribbonTop = e.detail.topAtArc; layout(); });
   img.addEventListener('load', layout);
   layout();
 
@@ -316,6 +317,8 @@ function initHeroJar() {
   const pause = () => { if (!running) return; running = false; gsap.ticker.remove(render); };
   const sync = () => { if (hf.active || (seen && !document.hidden)) play(); else pause(); };   // the flight never stops: it follows the whole page
   gsap.set(img, { autoAlpha: 0 });
+  // leaving the home page: stop the animation and take the flight layer (which lives on <body>, outside the page) away
+  onTeardown(() => { started = false; pause(); layer?.remove(); layer = null; });
 
   return {
     start() {
@@ -324,9 +327,9 @@ function initHeroJar() {
       gsap.to(img, { autoAlpha: 1, duration: reduce ? 0 : 1.2, ease: 'power2.out' });
       render(); play();
       // in the hero only: animate while it is on screen and the tab is visible
-      if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => { seen = e.isIntersecting; sync(); }).observe(stage);
-      document.addEventListener('visibilitychange', sync);
-      addEventListener('resize', sync);
+      if ('IntersectionObserver' in window) track(new IntersectionObserver(([e]) => { seen = e.isIntersecting; sync(); })).observe(stage);
+      listen(document, 'visibilitychange', sync);
+      listen(window, 'resize', sync);
     }
   };
 }

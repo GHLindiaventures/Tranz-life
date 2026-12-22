@@ -1,4 +1,5 @@
 'use client';
+import SiteLink from '../ui/SiteLink.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { addToCart } from '../../features/cart/cart.js';
 import { findProduct, isSoldOut, loadCatalogue } from '../../features/products/catalogue.js';
@@ -78,7 +79,7 @@ function ChatProductCard({ item }) {
           {note?.kind === 'err' ? note.text : null}
           {note?.kind === 'saved' ? (
             <>
-              Added to your bag · <a href="/#shop">See all products</a>
+              Added to your bag · <SiteLink href="/#shop">See all products</SiteLink>
             </>
           ) : null}
         </small>

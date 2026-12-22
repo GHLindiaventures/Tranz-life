@@ -7,6 +7,7 @@ import { gsap } from '../../lib/gsap.js';
 import { state } from '../../site/state.js';
 import { $, $$ } from '../../utils/dom.js';
 import { reduce } from '../../utils/media.js';
+import { listen, onTeardown } from '../../site/teardown.js';
 
 const pad = n => String(n).padStart(2, '0');
 const clamp01 = v => Math.max(0, Math.min(1, v));
@@ -149,7 +150,7 @@ function initAboutScroll(){
       if (href && href.startsWith('#')){ e.preventDefault(); setTimeout(() => { const el = $(href); if (!el) return; if (state.lenis) state.lenis.scrollTo(el); else el.scrollIntoView({ behavior:reduce ? 'auto' : 'smooth' }); }, reduce ? 0 : 720); }
     }
   });
-  document.addEventListener('keydown', e => {
+  listen(document, 'keydown', e => {
     if (!open) return;
     const i = Math.round(target);
     if (e.key === 'Escape') hide();
@@ -166,7 +167,8 @@ function initAboutScroll(){
       else if (!e.shiftKey && document.activeElement === end){ e.preventDefault(); first.focus(); }
     }
   });
-  addEventListener('resize', () => { if (open) render(); });
+  listen(window, 'resize', () => { if (open) render(); });
+  onTeardown(() => { open = false; if (raf) cancelAnimationFrame(raf); raf = 0; clearTimeout(idle); });
 }
 
 export { initAboutScroll };

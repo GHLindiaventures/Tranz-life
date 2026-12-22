@@ -249,7 +249,7 @@ export default function AddressesView({ user }) {
       </div>
 
       {!list.length && formFor !== 'new' && (
-        <p className="ac-loading">No saved addresses yet. Addresses you deliver to while logged in are saved here too.</p>
+        <p className="ac-quiet">No saved addresses yet. Addresses you deliver to while logged in are saved here too.</p>
       )}
     </>
   );

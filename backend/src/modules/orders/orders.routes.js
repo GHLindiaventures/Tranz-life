@@ -11,7 +11,6 @@
 //   POST /api/orders/:ref/upi-links   { device } -> { links:{ gpay, phonepe, paytm, bhim, any } }   links that open a UPI
 //                                     app with the payment filled in (phone checkout)
 //   POST /api/orders/:ref/razorpay    { paymentId, signature } -> status (checks the payment with Razorpay)
-//   POST /api/orders/:ref/test-card   { number, cvv } -> status "paid"   (the default card only)
 // My Orders (logged in)
 //   GET  /api/me/orders               -> { orders }   newest first
 //   GET  /api/me/orders/:ref          -> { order }    with the delivery address and the tracking timeline
@@ -67,12 +66,6 @@ function ordersRoutes({ orders, returns, support }){
   r.post('/orders/:ref/leave', requireCustomer, async (req, res) => {
     limitPay(req.ip);
     res.json(await orders.leaveCheckout(req.customer.id, req.params.ref));
-  });
-
-  // { number, cvv } of the default card -> status "paid"
-  r.post('/orders/:ref/test-card', async (req, res) => {
-    limitPay(req.ip);
-    res.json(await orders.payTestCard(req.params.ref, req.body));
   });
 
   r.get('/me/orders', requireCustomer, async (req, res) => {

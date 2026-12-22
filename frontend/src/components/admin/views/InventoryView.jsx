@@ -1,4 +1,6 @@
 'use client';
+import AdminLink from '../AdminLink.jsx';
+import { adminReplaceUrl } from '../../../features/admin/routes.js';
 import { useCallback, useEffect, useState } from 'react';
 import { api, dateTime, formDialog, num, toast } from '../../../features/admin/lib.js';
 import { DataTable, Empty, Loading, PageHead, Problem, ProductThumb, StockBadge } from '../AdminUi.jsx';
@@ -153,9 +155,9 @@ export default function InventoryView({ admin, params }) {
               title: 'Product',
               cell: (p) => (
                 <>
-                  <a className="link" href={`#/products/${p.id}`}>
+                  <AdminLink className="link" href={`#/products/${p.id}`}>
                     {p.name}
-                  </a>
+                  </AdminLink>
                   {p.status === 'hidden' && <span className="sub">Hidden from the website</span>}
                 </>
               )
@@ -225,7 +227,7 @@ export default function InventoryView({ admin, params }) {
             onChange={async (e) => {
               const next = e.target.value;
               setFilter(next);
-              history.replaceState(null, '', `#/inventory${next ? `?product=${encodeURIComponent(next)}` : ''}`);
+              adminReplaceUrl(`#/inventory${next ? `?product=${encodeURIComponent(next)}` : ''}`);
               try {
                 const { movements: nextMovs } = await api(
                   `/stock${next ? `?product=${encodeURIComponent(next)}` : ''}`
@@ -272,9 +274,9 @@ export default function InventoryView({ admin, params }) {
                 class: 'hide-narrow',
                 cell: (m) =>
                   m.orderRef ? (
-                    <a className="link mono" href={`#/orders/${m.orderRef}`}>
+                    <AdminLink className="link mono" href={`#/orders/${m.orderRef}`}>
                       {m.orderRef}
-                    </a>
+                    </AdminLink>
                   ) : (
                     ''
                   )

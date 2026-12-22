@@ -1,4 +1,5 @@
 'use client';
+import SiteLink from '../ui/SiteLink.jsx';
 import BadgeList from '../ui/BadgeList.jsx';
 import { markQuickHome } from '../../utils/quick-home.js';
 
@@ -17,12 +18,12 @@ function getFooterColumns(isHome) {
     {
       title: 'Customer policy',
       links: [
-        { href: '/policies#terms', label: 'Terms & Conditions' },
-        { href: '/policies#privacy', label: 'Privacy Policy' },
-        { href: '/policies#shipping', label: 'Shipping & Delivery' },
-        { href: '/policies#refunds', label: 'Cancellation & Refunds' },
-        { href: '/policies#disclaimer', label: 'Health Disclaimer' },
-        { href: '/policies#grievance', label: 'Contact & Grievance' },
+        { href: '/policies/terms', label: 'Terms & Conditions' },
+        { href: '/policies/privacy', label: 'Privacy Policy' },
+        { href: '/policies/shipping', label: 'Shipping & Delivery' },
+        { href: '/policies/refunds', label: 'Cancellation & Refunds' },
+        { href: '/policies/disclaimer', label: 'Health Disclaimer' },
+        { href: '/policies/grievance', label: 'Contact & Grievance' },
         { href: '/sitemap', label: 'Sitemap' }
       ]
     },
@@ -159,22 +160,22 @@ export default function SiteFooter({
         </p>
         <div className="f-row">
           <div>
-            <a className="pill" href={shopAllHref} onClick={!isHome ? markQuickHome : undefined}>
+            <SiteLink className="pill" href={shopAllHref} onClick={!isHome ? markQuickHome : undefined}>
               <i aria-hidden="true">↗</i>
               <b>Shop all products</b>
-            </a>
+            </SiteLink>
           </div>
           {columns.map((col) => (
             <div className="f-col" key={col.title}>
               <h4>{col.title}</h4>
               {col.links.map((item) => (
-                <a
+                <SiteLink
                   key={`${col.title}:${item.label}`}
                   href={item.href}
                   onClick={item.quick ? markQuickHome : undefined}
                 >
                   {item.label}
-                </a>
+                </SiteLink>
               ))}
             </div>
           ))}

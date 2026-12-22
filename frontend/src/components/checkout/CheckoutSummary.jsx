@@ -1,4 +1,6 @@
 'use client';
+import Link from 'next/link';
+import { ROUTES } from '../../utils/routes.js';
 import { forwardRef, useImperativeHandle, useRef } from 'react';
 import { SHIPPING } from '../../data/shipping.js';
 import { ICONS } from './PaymentIcons.jsx';
@@ -132,13 +134,13 @@ const CheckoutSummary = forwardRef(function CheckoutSummary(
       </p>
       <p className="co-tax">
         Prices include all taxes. Ships in 1–3 business days ·{' '}
-        <a href="policies.html#shipping" target="_blank" rel="noopener">
+        <Link href={ROUTES.policy('shipping')} target="_blank" rel="noopener">
           Shipping Policy
-        </a>{' '}
+        </Link>{' '}
         ·{' '}
-        <a href="policies.html#refunds" target="_blank" rel="noopener">
+        <Link href={ROUTES.policy('refunds')} target="_blank" rel="noopener">
           Refunds
-        </a>
+        </Link>
       </p>
       <p className="sr" role="status" data-sum-live>
         {liveStatus}

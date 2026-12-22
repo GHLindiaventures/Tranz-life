@@ -6,8 +6,8 @@
 //   5. the routes of each module            (auth, customers, products, orders, admin)
 //   6. the error handler -> { code, error }
 // server.js starts it; the tests call createApp directly with an in-memory database.
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, statSync } from 'node:fs';
+import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { allowOrigin, errorHandler, securityHeaders } from './lib/http.js';
@@ -127,18 +127,26 @@ function createApp({ db, config, razorpay = null, cashfree = null, codes = null,
   app.use(seoRoutes({ seo, log }));
 
   if (hasWeb) {
+    const rootDir = resolve(staticDir);
+    const rootPrefix = rootDir.endsWith(sep) ? rootDir : `${rootDir}${sep}`;
     app.use('/assets', express.static(join(staticDir, 'assets'), { immutable: true, maxAge: '1y' }));
     // the page templates the SEO pages are made from (modules/seo) are never pages of their own
     app.use('/_shell', (req, res, next) => { res.set('X-Robots-Tag', 'noindex, nofollow'); next(); });
-    const cleanPages = new Map([
-      ['/admin/', 'admin.html'],
-      ['/account/', 'account.html']
-    ]);
-    app.get(['/admin/', '/account/'], (req, res, next) => {
-      const file = cleanPages.get(req.path);
-      if (!file) return next();
+    // Next.js static export writes foo.html alongside a foo/ directory of RSC payload files (__next.*);
+    // serve the matching .html file directly before express.static 301-redirects foo -> foo/ -> 404.
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      const rel = req.path === '/' ? 'index' : req.path.replace(/^\/+|\/+$/g, '');
+      if (!rel || extname(rel) || rel.split('/').some(s => !s || s === '.' || s === '..')) return next();
+      const htmlPath = resolve(rootDir, `${rel}.html`);
+      if (!htmlPath.startsWith(rootPrefix)) return next();
+      try {
+        if (!statSync(htmlPath).isFile()) return next();
+      } catch {
+        return next();
+      }
       res.set({ 'Cache-Control': 'public, max-age=0, must-revalidate', 'X-Content-Type-Options': 'nosniff' });
-      res.sendFile(join(staticDir, file));
+      res.sendFile(htmlPath);
     });
     app.use(express.static(staticDir, {
       extensions: ['html'],

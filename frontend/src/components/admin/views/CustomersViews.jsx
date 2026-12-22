@@ -1,4 +1,6 @@
 'use client';
+import AdminLink from '../AdminLink.jsx';
+import { adminReplaceUrl } from '../../../features/admin/routes.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ago, api, date, dateTime, download, inr, num, plural, toast } from '../../../features/admin/lib.js';
 import { DataTable, DeliveryBadge, Empty, Loading, PageHead, Pager, PaymentBadge, Problem } from '../AdminUi.jsx';
@@ -8,9 +10,9 @@ const COLUMNS = [
     title: 'Customer',
     cell: (c) => (
       <>
-        <a className="link" href={`#/customers/${c.id}`}>
+        <AdminLink className="link" href={`#/customers/${c.id}`}>
           {c.name || 'No name yet'}
-        </a>
+        </AdminLink>
         <span className="sub">{c.phone ? `+91 ${c.phone}` : c.loginEmail}</span>
       </>
     )
@@ -46,7 +48,7 @@ export function CustomersListView({ params, admin, go }) {
   const load = useCallback(
     async (qVal, pVal) => {
       const qStr = qs(qVal, pVal);
-      history.replaceState(null, '', `#/customers${qStr ? `?${qStr}` : ''}`);
+      adminReplaceUrl(`#/customers${qStr ? `?${qStr}` : ''}`);
       setError(null);
       try {
         const res = await api(`/customers?${qStr}`);
@@ -156,9 +158,9 @@ export function CustomerDetailView({ id, go }) {
   if (error) {
     return (
       <div className="page">
-        <a className="back" href="#/customers">
+        <AdminLink className="back" href="#/customers">
           ← Customers
-        </a>
+        </AdminLink>
         <Problem err={error} />
       </div>
     );
@@ -166,9 +168,9 @@ export function CustomerDetailView({ id, go }) {
   if (!data) {
     return (
       <div className="page">
-        <a className="back" href="#/customers">
+        <AdminLink className="back" href="#/customers">
           ← Customers
-        </a>
+        </AdminLink>
         <Loading />
       </div>
     );
@@ -178,9 +180,9 @@ export function CustomerDetailView({ id, go }) {
 
   return (
     <div className="page">
-      <a className="back" href="#/customers">
+      <AdminLink className="back" href="#/customers">
         ← Customers
-      </a>
+      </AdminLink>
       <PageHead title={c.name || 'No name yet'} sub={`Customer since ${date(c.memberSince)}`} />
 
       <div className="stats">
@@ -210,9 +212,9 @@ export function CustomerDetailView({ id, go }) {
                 {
                   title: 'Order',
                   cell: (o) => (
-                    <a className="link mono" href={`#/orders/${o.ref}`}>
+                    <AdminLink className="link mono" href={`#/orders/${o.ref}`}>
                       {o.ref}
-                    </a>
+                    </AdminLink>
                   )
                 },
                 { title: 'Placed', class: 'hide-narrow', cell: (o) => dateTime(o.createdAt) },

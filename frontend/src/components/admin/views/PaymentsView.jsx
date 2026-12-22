@@ -1,4 +1,6 @@
 'use client';
+import AdminLink from '../AdminLink.jsx';
+import { adminReplaceUrl } from '../../../features/admin/routes.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, compactInr, dateTime, GATEWAY, inr, num, plural } from '../../../features/admin/lib.js';
 import { Badge, DataTable, Empty, Loading, PageHead, Pager, Problem } from '../AdminUi.jsx';
@@ -30,18 +32,18 @@ const BRAND = {
 
 function OrderCell({ p }) {
   const orderLink = (
-    <a className="link mono" href={`#/orders/${p.orderRef}`}>
+    <AdminLink className="link mono" href={`#/orders/${p.orderRef}`}>
       {p.orderRef}
-    </a>
+    </AdminLink>
   );
   if (!p.reqRef) return orderLink;
   return (
     <>
       {orderLink}
       <span className="sub">
-        <a className="link mono" href={`#/returns?status=all&q=${encodeURIComponent(p.reqRef)}`}>
+        <AdminLink className="link mono" href={`#/returns?status=all&q=${encodeURIComponent(p.reqRef)}`}>
           {p.reqRef}
-        </a>
+        </AdminLink>
       </span>
     </>
   );
@@ -128,25 +130,25 @@ function RefundList({ rows, done }) {
           : `${r.name} · ${isRet ? `return approved ${dateTime(r.at || r.cancelledAt)}` : `cancelled ${dateTime(r.cancelledAt)}`}${r.reason ? ` · ${r.reason}` : ''}`;
 
         return (
-          <li key={`${r.ref}:${r.reqRef || idx}`}>
+          <li key={`${r.kind}:${r.ref}:${r.reqRef || idx}`}>
             <span>
               {isRet ? (
                 <>
-                  <a
+                  <AdminLink
                     className="link mono"
                     href={`#/returns?status=${done ? 'all' : 'refund_due'}&q=${encodeURIComponent(r.reqRef)}`}
                   >
                     {r.reqRef}
-                  </a>
+                  </AdminLink>
                   {' · '}
-                  <a className="link mono" href={`#/orders/${r.ref}`}>
+                  <AdminLink className="link mono" href={`#/orders/${r.ref}`}>
                     {r.ref}
-                  </a>
+                  </AdminLink>
                 </>
               ) : (
-                <a className="link mono" href={`#/orders/${r.ref}`}>
+                <AdminLink className="link mono" href={`#/orders/${r.ref}`}>
                   {r.ref}
-                </a>
+                </AdminLink>
               )}
               <small>{meta}</small>
             </span>
@@ -174,7 +176,7 @@ export default function PaymentsView({ params }) {
       ...(kVal !== 'all' ? { kind: kVal } : {}),
       ...(pVal > 1 && !soon ? { page: pVal } : {})
     }).toString();
-    history.replaceState(null, '', `#/payments${qs ? `?${qs}` : ''}`);
+    adminReplaceUrl(`#/payments${qs ? `?${qs}` : ''}`);
     const apiQs = soon ? '' : qs;
     setError(null);
     try {
@@ -207,7 +209,7 @@ export default function PaymentsView({ params }) {
 
       <nav className="tabs" aria-label="Transaction type">
         {KINDS.map(([k, label]) => (
-          <a
+          <AdminLink
             key={k}
             href={`#/payments${k === 'all' ? '' : `?kind=${k}`}`}
             aria-current={k === kind ? 'page' : undefined}
@@ -218,7 +220,7 @@ export default function PaymentsView({ params }) {
           >
             {label}
             {data && <em>{num(data.counts?.[k] ?? 0)}</em>}
-          </a>
+          </AdminLink>
         ))}
       </nav>
 
@@ -230,8 +232,7 @@ export default function PaymentsView({ params }) {
         <>
           {!data.online && (
             <p className="note">
-              No payment gateway is connected: customers can only pay with the default test card or your fallback UPI QR
-              code, and QR payments do not confirm by themselves. Add Razorpay and/or Cashfree keys on the server for
+              No payment gateway is connected: customers can only pay with your fallback UPI QR code, and QR payments do not confirm by themselves. Add Razorpay and/or Cashfree keys on the server for
               live UPI &amp; Card confirmation.
             </p>
           )}
@@ -247,7 +248,7 @@ export default function PaymentsView({ params }) {
               </span>
             </div>
 
-            <a
+            <AdminLink
               className="stat"
               href="#/payments?kind=refunded"
               onClick={(e) => {
@@ -263,7 +264,7 @@ export default function PaymentsView({ params }) {
                 {plural(data.last30.refundedCount ?? 0, 'refund')} · Net{' '}
                 {inr(data.last30.netAmount ?? data.last30.amount)}
               </span>
-            </a>
+            </AdminLink>
 
             <div className={`stat${data.last30.duplicates ? ' bad' : ''}`}>
               <span className="stat-label">Paid twice</span>
@@ -271,11 +272,11 @@ export default function PaymentsView({ params }) {
               <span className="stat-sub">second payments to refund</span>
             </div>
 
-            <a className={`stat${data.refundsDue.length ? ' bad' : ''}`} href={dueHref}>
+            <AdminLink className={`stat${data.refundsDue.length ? ' bad' : ''}`} href={dueHref}>
               <span className="stat-label">Refunds due</span>
               <span className="stat-value">{num(data.refundsDue.length)}</span>
               <span className="stat-sub">{inr(data.refundsDue.reduce((s, r) => s + r.total, 0))}</span>
-            </a>
+            </AdminLink>
           </div>
 
           <section className="section">
@@ -284,7 +285,11 @@ export default function PaymentsView({ params }) {
             ) : (
               <>
                 {data.payments.length ? (
-                  <DataTable columns={COLUMNS} rows={data.payments} rowKey={(p, idx) => p.reference || `${p.orderRef}:${idx}`} />
+                  <DataTable
+                    columns={COLUMNS}
+                    rows={data.payments}
+                    rowKey={(p, idx) => `${p.entry}:${p.kind}:${p.orderRef}:${p.reqRef || p.reference || ''}:${idx}`}
+                  />
                 ) : (
                   <Empty text={kind === 'refunded' ? 'No completed refunds yet.' : 'No transactions here yet.'} />
                 )}

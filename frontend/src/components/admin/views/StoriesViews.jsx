@@ -1,4 +1,6 @@
 'use client';
+import Link from 'next/link';
+import AdminLink from '../AdminLink.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, confirmDialog, SHOP_API, shrinkPhoto, toast } from '../../../features/admin/lib.js';
 import { DataTable, Empty, Loading, PageHead, Problem } from '../AdminUi.jsx';
@@ -19,7 +21,7 @@ const FORMAT_HELP = [
   ['- item', 'a bullet point (one per line)'],
   ['1. step', 'a numbered step'],
   ['> text', 'a highlighted note'],
-  ['=> Button text | index.html#products', 'a button (inside the note above it)'],
+  ['=> Button text | /#products', 'a button (inside the note above it)'],
   ['![what it shows](photo:12)', 'a photo (use the button to add one)'],
   ['^ caption', 'a caption under the photo above it'],
   ['| Week | Focus |', 'a table row (the first row is the heading)'],
@@ -97,9 +99,9 @@ export function StoriesListView({ admin, go }) {
         sub="The articles on the website’s Stories page, newest first."
         actions={
           admin.role === 'owner' ? (
-            <a className="btn primary" href="#/stories/new">
+            <AdminLink className="btn primary" href="#/stories/new">
               + Add story
-            </a>
+            </AdminLink>
           ) : null
         }
       />
@@ -135,9 +137,9 @@ export function StoriesListView({ admin, go }) {
               title: 'Story',
               cell: (s) => (
                 <>
-                  <a className="link" href={`#/stories/${s.id}`}>
+                  <AdminLink className="link" href={`#/stories/${s.id}`}>
                     {s.title}
-                  </a>
+                  </AdminLink>
                   <span className="sub">{s.minutes} min read</span>
                 </>
               )
@@ -186,16 +188,25 @@ export function StoryFormView({ id, admin, go }) {
   const articleFileRef = useRef(null);
   const coverFileRef = useRef(null);
   const fieldRefs = useRef({});
+  const loadSeqRef = useRef(0);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setLoadErr(null);
+    if (creating) setStory(null);
     try {
       const [s, { products: prods }, { stories: others }] = await Promise.all([
         creating ? Promise.resolve(null) : api(`/stories/${encodeURIComponent(id)}`),
         api('/products'),
         api('/stories')
       ]);
+      if (seq !== loadSeqRef.current) return;
+      if (!creating && !s) {
+        setStory(null);
+        setLoadErr(new Error('Story could not be loaded.'));
+        return;
+      }
       setStory(s);
       setProducts(prods || []);
       setCategories([...new Set((others || []).map((x) => x.category))]);
@@ -215,33 +226,37 @@ export function StoryFormView({ id, admin, go }) {
       setFieldErr({ field: '', message: '' });
       setFormErr('');
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setLoadErr(err);
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [creating, id]);
 
   useEffect(() => {
     load();
+    return () => {
+      loadSeqRef.current += 1;
+    };
   }, [load]);
 
-  if (loading) {
+  if (loading || (!creating && !loadErr && (!story || story.id !== id))) {
     return (
       <div className="page">
-        <a className="back" href="#/stories">
+        <AdminLink className="back" href="#/stories">
           ← Stories
-        </a>
+        </AdminLink>
         <Loading />
       </div>
     );
   }
-  if (loadErr) {
+  if (loadErr || (!creating && !story)) {
     return (
       <div className="page">
-        <a className="back" href="#/stories">
+        <AdminLink className="back" href="#/stories">
           ← Stories
-        </a>
-        <Problem err={loadErr} />
+        </AdminLink>
+        <Problem err={loadErr || new Error('Story not found.')} />
       </div>
     );
   }
@@ -375,9 +390,9 @@ export function StoryFormView({ id, admin, go }) {
 
   return (
     <div className="page">
-      <a className="back" href="#/stories">
+      <AdminLink className="back" href="#/stories">
         ← Stories
-      </a>
+      </AdminLink>
       <PageHead
         title={creating ? 'Add a story' : s.title}
         sub={
@@ -589,9 +604,9 @@ export function StoryFormView({ id, admin, go }) {
             {creating ? 'Add story' : 'Save changes'}
           </button>
           {s?.onWebsite && (
-            <a className="btn ghost" href={`${SITE}/${encodeURIComponent(s.id)}`} target="_blank" rel="noopener">
+            <Link className="btn ghost" href={`${SITE}/${encodeURIComponent(s.id)}`} target="_blank" rel="noopener">
               View on the website ↗
-            </a>
+            </Link>
           )}
           {!creating && isOwner && (
             <button

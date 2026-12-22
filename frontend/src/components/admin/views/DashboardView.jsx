@@ -1,4 +1,5 @@
 'use client';
+import AdminLink from '../AdminLink.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ago,
@@ -120,13 +121,13 @@ export default function DashboardView({ admin, alerts, reloadSignal = 0 }) {
                 <p className="eyebrow">Needs your attention</p>
                 <div className="attention">
                   {items.map((a, idx) => (
-                    <a key={`${a.href}:${idx}`} className={`tone-${a.tone}`} href={a.href}>
+                    <AdminLink key={`${a.href}:${idx}`} className={`tone-${a.tone}`} href={a.href}>
                       <strong className="num">{num(a.count)}</strong>
                       <span>
                         {a.label}
                         {a.detail ? <small>{a.detail}</small> : null}
                       </span>
-                    </a>
+                    </AdminLink>
                   ))}
                 </div>
               </section>
@@ -237,9 +238,9 @@ export default function DashboardView({ admin, alerts, reloadSignal = 0 }) {
                     <h2>Best sellers</h2>
                     <p className="muted">By revenue in this period</p>
                   </div>
-                  <a className="link" href="#/products">
+                  <AdminLink className="link" href="#/products">
                     Products
-                  </a>
+                  </AdminLink>
                 </div>
                 <BarRows
                   rows={data.best.map((b) => ({
@@ -272,9 +273,9 @@ export default function DashboardView({ admin, alerts, reloadSignal = 0 }) {
                     <h2>Stock to watch</h2>
                     <p className="muted">Low, sold out or oversold</p>
                   </div>
-                  <a className="link" href="#/inventory">
+                  <AdminLink className="link" href="#/inventory">
                     Inventory
-                  </a>
+                  </AdminLink>
                 </div>
                 {watchStock.length ? (
                   <ul className="rows">
@@ -300,9 +301,9 @@ export default function DashboardView({ admin, alerts, reloadSignal = 0 }) {
               <section className="card flush">
                 <div className="card-head pad">
                   <h2>Latest orders</h2>
-                  <a className="link" href="#/orders">
+                  <AdminLink className="link" href="#/orders">
                     All orders
-                  </a>
+                  </AdminLink>
                 </div>
                 {data.latest.length ? (
                   <div className="table-wrap plain">
@@ -321,9 +322,9 @@ export default function DashboardView({ admin, alerts, reloadSignal = 0 }) {
                         {data.latest.map((o) => (
                           <tr key={o.ref}>
                             <td>
-                              <a className="link mono" href={`#/orders/${o.ref}`}>
+                              <AdminLink className="link mono" href={`#/orders/${o.ref}`}>
                                 {o.ref}
-                              </a>
+                              </AdminLink>
                             </td>
                             <td>
                               {o.name}

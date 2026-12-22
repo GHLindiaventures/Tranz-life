@@ -1,6 +1,7 @@
 // Process video that plays on its own (no controls on the page) with a synced step overlay, plus a fullscreen modal that has controls.
 import { NSTAGE, RX } from '../../data/pipeline.js';
 import { $ } from '../../utils/dom.js';
+import { listen, loop, onTeardown, track } from '../../site/teardown.js';
 import processVideoUrl from '../../assets/process/process-video.mp4';
 
 const STEP_CUES = [
@@ -196,8 +197,8 @@ function initReactor(getProgress) {
   }
   // leaving full screen with the browser's own Esc / back gesture closes the video too
   const onFsChange = () => { if (!fsEl() && wentFullscreen) { wentFullscreen = false; closeModal(); } };
-  document.addEventListener('fullscreenchange', onFsChange);
-  document.addEventListener('webkitfullscreenchange', onFsChange);
+  listen(document, 'fullscreenchange', onFsChange);
+  listen(document, 'webkitfullscreenchange', onFsChange);
 
   let miniVideoLoaded = false;
   let modalVideoLoaded = false;
@@ -246,12 +247,11 @@ function initReactor(getProgress) {
 
   miniCard.addEventListener('click', openModal);
   closeBtn.addEventListener('click', closeModal);
-  window.addEventListener('keydown', (e) => {
+  listen(window, 'keydown', (e) => {
     if (e.key === 'Escape' && isOpen) closeModal();
   });
 
   function frame() {
-    requestAnimationFrame(frame);
     const st = getProgress();
     const visible = st.visible;
 
@@ -278,17 +278,24 @@ function initReactor(getProgress) {
 
   const processSection = slidesEl.closest('#process') || slidesEl;
   if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver((entries) => {
+    const io = track(new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) {
         ensureMiniLoaded();
         io.disconnect();
       }
-    }, { rootMargin: '900px 0px' });
+    }, { rootMargin: '900px 0px' }));
     io.observe(processSection);
   }
   syncUI(0, 49.53);
   syncPlayButtons();
-  requestAnimationFrame(frame);
+  loop(frame);
+  // leaving the home page: stop both videos, leave full screen, and take the modal (which lives on <body>) away
+  onTeardown(() => {
+    wentFullscreen = false;
+    exitFullscreen();
+    for (const v of [miniVideo, modalVideo]) { v.pause(); v.removeAttribute('src'); v.load(); }
+    modal.remove();
+  });
 
   return {
     resize() {},

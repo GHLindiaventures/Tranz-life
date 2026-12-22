@@ -19,7 +19,7 @@ const PRODUCT = {
 };
 const products = { shopCatalogue: async () => ({ products: [PRODUCT] }) };
 const quiet = { info() { }, warn() { }, error() { } };
-const stubPayments = { checkoutOptions: () => ({}) };
+const stubPayments = { gateways: [], hostedCheckout: () => null, ownFormOptions: () => ({}), endCheckout: () => {} };
 const ask = text => ({ messages: [{ role: 'user', content: text }] });
 
 // a fake Gemini: each call returns the next answer in the list ({ status, reply })

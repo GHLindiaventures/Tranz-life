@@ -41,7 +41,6 @@
 //   status(order)                    -> { status:'awaiting_payment'|'verifying'|'paid'|'rejected', utr, reason, paymentId }
 // Failures reject with a PaymentError (code: invalid | cancelled | failed | network | unavailable | loading | qr_unavailable | ...).
 import { orderRef, priceOrder } from '../../utils/order.js';
-import { isDefaultCard } from '../../utils/payment.js';
 
 class PaymentError extends Error {
   constructor(code, message){ super(message); this.name = 'PaymentError'; this.code = code; }
@@ -320,12 +319,7 @@ function liveGateway(api){
     },
 
     // card: the payment script opens the bank's OTP / 3-D Secure page in its own window (so this must run straight from the tap)
-    // the default card (utils/payment.js) pays straight away, with or without a gateway
-    payCard:(order, { card }) => isDefaultCard(card) ? {
-      done:call(`/orders/${order.ref}/test-card`, { number:card.number, cvv:card.cvv })
-        .then(s => ({ status:s.status, paymentId:s.paymentId || null })),
-      cancel(){}
-    } : track(order, ({ Razorpay, rz, base, succeeded, fail }) => {
+    payCard:(order, { card }) => track(order, ({ Razorpay, rz, base, succeeded, fail }) => {
       const rzp = new Razorpay({ key:rz.keyId });
       rzp.on('payment.success', succeeded);
       rzp.on('payment.error', err => fail(cardFailure(err)));
@@ -391,10 +385,6 @@ function demoGateway(){
 
     // A test panel stands in for the bank's OTP page. The tester picks the outcome: 'paid' | 'declined' | null.
     payCard(order, { card, ask }){
-      if (isDefaultCard(card)){
-        const done = wait(900).then(() => { const s = paid(order.ref); return { status:'paid', paymentId:s.paymentId, utr:null }; });
-        return { done, cancel(){} };
-      }
       const done = (async () => {
         const outcome = await ask({ kind:'card', last4:card.number.slice(-4), amount:order.total });
         if (outcome === null) throw new PaymentError('cancelled', 'Payment cancelled.');

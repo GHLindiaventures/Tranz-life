@@ -1,4 +1,6 @@
 'use client';
+import AdminLink from '../AdminLink.jsx';
+import { adminReplaceUrl } from '../../../features/admin/routes.js';
 import { useCallback, useEffect, useState } from 'react';
 import { ago, api, dateTime, plural } from '../../../features/admin/lib.js';
 import { DataTable, Empty, Loading, PageHead, Pager, Problem } from '../AdminUi.jsx';
@@ -53,39 +55,39 @@ const STEP_WORD = { add: 'added', remove: 'removed', count: 'counted' };
 function ItemCell({ row: r }) {
   if (r.entity === 'order' && r.entityId)
     return (
-      <a className="link mono" href={`#/orders/${r.entityId}`}>
+      <AdminLink className="link mono" href={`#/orders/${r.entityId}`}>
         {r.entityId}
-      </a>
+      </AdminLink>
     );
   if (r.entity === 'return' && r.entityId)
     return (
-      <a className="link mono" href="#/returns?status=all">
+      <AdminLink className="link mono" href="#/returns?status=all">
         {r.entityId}
-      </a>
+      </AdminLink>
     );
   if (r.entity === 'support' && r.entityId)
     return (
-      <a className="link mono" href={`#/support?status=all&q=${encodeURIComponent(r.entityId)}`}>
+      <AdminLink className="link mono" href={`#/support?status=all&q=${encodeURIComponent(r.entityId)}`}>
         {r.entityId}
-      </a>
+      </AdminLink>
     );
   if ((r.entity === 'product' || r.entity === 'stock') && r.entityId)
     return (
-      <a className="link" href={`#/products/${r.entityId}`}>
+      <AdminLink className="link" href={`#/products/${r.entityId}`}>
         {r.entityId}
-      </a>
+      </AdminLink>
     );
   if (r.entity === 'enquiry')
     return (
-      <a className="link" href="#/enquiries?status=all">
+      <AdminLink className="link" href="#/enquiries?status=all">
         enquiry
-      </a>
+      </AdminLink>
     );
   if (r.entity === 'certificate')
     return (
-      <a className="link" href="#/compliance">
+      <AdminLink className="link" href="#/compliance">
         licence
-      </a>
+      </AdminLink>
     );
   return r.entityId || '';
 }
@@ -136,7 +138,7 @@ export default function ActivityView({ params }) {
       ...(targetEntity ? { entity: targetEntity } : {}),
       ...(targetPage > 1 ? { page: targetPage } : {})
     }).toString();
-    history.replaceState(null, '', `#/activity${qs ? `?${qs}` : ''}`);
+    adminReplaceUrl(`#/activity${qs ? `?${qs}` : ''}`);
     setError(null);
     try {
       const d = await api(`/activity${qs ? `?${qs}` : ''}`);

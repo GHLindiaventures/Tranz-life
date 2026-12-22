@@ -12,8 +12,7 @@
 import { randomBytes } from 'node:crypto';
 import { badRequest, conflict, notFound, unauthorized, unavailable } from '../../lib/errors.js';
 import { HOLD_MINUTES } from '../products/products.repo.js';
-import { shortText, takeStockForOrder } from '../products/stock.repo.js';
-import { cardBrand, checkCustomer, isDefaultCard, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
+import { checkCustomer, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
 import { cancelOrder } from './cancel-order.js';
 import { upsertOrderReview } from '../products/reviews.repo.js';
 import * as repo from './orders.repo.js';
@@ -191,35 +190,6 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   }
 
   // ---------- My Orders ----------
-  // the default card (frontend/src/utils/payment.js) pays the order straight away, with or without a gateway. No money
-  // moves. Refused once any gateway has live keys: on the real shop it would give orders away for free.
-  async function payTestCard(ref, body = {}){
-    if (payments.live) throw conflict('test_card_off', 'This card is for testing only. Please pay with UPI or another card.');
-    const order = await find(ref);
-    if (order.status === 'paid') throw conflict('paid', 'This order is already paid.');
-    if (order.status === 'cancelled' && order.expiredAt) throw conflict('expired', 'This checkout has ended. Close it and check out again from your bag. No payment was taken.');
-    if (order.status === 'cancelled') throw conflict('cancelled', 'This order was cancelled. Please contact us with your order number.');
-    if (!isDefaultCard({ number:body.number, cvv:body.cvv })) throw badRequest('Please check your card details.', 'invalid');
-    const paymentId = `pay_TEST${randomBytes(7).toString('hex')}`;
-    const paidNow = await db.tx(async t => {
-      const status = await repo.lockOrderStatus(t, ref);
-      if (status === 'paid') return false;
-      const last4 = String(body.number ?? '').replace(/\D/g, '').slice(-4);
-      const brand = cardBrand(body.number);
-      // no money moves with the default card, so when the stock has run out the payment is simply refused
-      const taken = await takeStockForOrder(t, ref);
-      if (!taken.ok) throw conflict('out_of_stock', `Sorry, not enough stock left: ${shortText(taken.short)}. No payment was taken. Please update your bag.`);
-      await repo.addPayment(t, ref, { id:paymentId, gateway:'test', method:'card', amount:toPaise(order.total) }, 'checkout');
-      await repo.markPaid(t, ref);
-      await repo.addEvent(t, ref, 'paid', { via:'test_card', paymentId, last4, ...(brand ? { brand } : {}) });
-      return true;
-    });
-    log.info(`[orders] ${ref} paid: ₹${order.total}, default card ${paymentId} (no money moved)`);
-    // the same order-confirmed email and team alert as a real payment; its QR codes can no longer be paid
-    if (paidNow){ await payments.endCheckout(order); await payments.sendPaymentMail(ref, 'paid'); }
-    return publicStatus(await find(ref));
-  }
-
   async function myOrders(customerId){
     return (await repo.listCustomerOrders(db, customerId)).map(customerView);
   }
@@ -287,7 +257,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   }
 
   return {
-    placeOrder, status, checkNow, otherWay, qr, upiLinks, confirmRazorpay, payTestCard, leaveCheckout, expireUnpaid, myOrders, myOrder, cancelMyOrder,
+    placeOrder, status, checkNow, otherWay, qr, upiLinks, confirmRazorpay, leaveCheckout, expireUnpaid, myOrders, myOrder, cancelMyOrder,
     myNotifications, readNotifications, reviewMyOrderItem, reviewWholeOrder
   };
 }

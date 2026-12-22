@@ -1,6 +1,7 @@
 // Hides the loader and plays the hero entrance timeline.
 import { setLoad } from './loader.js';
 import { state } from './state.js';
+import { currentSession, isCurrent, later } from './teardown.js';
 import { gsap, hasGsap } from '../lib/gsap.js';
 import { $ } from '../utils/dom.js';
 import { reduce } from '../utils/media.js';
@@ -14,11 +15,13 @@ function sketchDone(loader){
 // html.quick-intro (set by HomeLayout when returning from another page): the loader shows no logo
 // sketch and the hero appears without its entrance animation
 async function intro(){
+  const visit = currentSession();
   const loader = $('#loader');
   const quick = document.documentElement.classList.contains('quick-intro');
   if (!quick) await sketchDone(loader);
+  if (!isCurrent(visit)) return;   // the home page was left while the logo was drawing
   setLoad(100);
-  setTimeout(() => {
+  later(() => {
     loader.classList.add('done');
     state.heroApi && state.heroApi.start();
     if (hasGsap && !reduce && !quick){
