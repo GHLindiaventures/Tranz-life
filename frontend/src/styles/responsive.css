@@ -250,6 +250,8 @@
   .pc-view{font-size:11.5px}
   .sci-lab-tag,.sci-specimen-badge{font-size:11px}
 }
+/* the narrowest phones: a smaller wordmark, so the bag stays on the bar */
+@media (max-width:350px){.brand .logo-em{height:30px}.brand .logo-word{height:16px}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }

@@ -87,5 +87,5 @@ Colour themes are CSS custom properties. Adding `.t-green` or `.t-cream` to any 
 |---|---|
 | `src/assets/products/*` | Made by `scripts/make-product-assets.py` from the client's five product designs (Nov 2026): square product images and full design boards (Energy Booster: `scripts/make-energy-assets.py`); `*-cut.webp` cut-outs by `scripts/make-product-cutouts.py` |
 | `src/assets/logo/*` | Made by `scripts/cut-logo.py` from the client's banyan-tree logo (Nov 2026) |
-| `src/assets/images/botanical-background.jpg` | Original image made by `scripts/make-botanical-background.py` |
+| `src/assets/images/botanical-background.webp` | Original image made by `scripts/make-botanical-background.py` |
 | `src/assets/images/dna-helix.webp` | Client-supplied DNA reference image, cut out and upscaled. **Confirm usage rights before launch.** |

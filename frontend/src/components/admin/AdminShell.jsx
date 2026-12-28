@@ -63,7 +63,8 @@ const I = {
   team: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1',
   health: 'M22 12h-4l-3 9L9 3l-3 9H2',
   activity: 'M12 8v4l3 3M3.05 11a9 9 0 1 1 .5 4M3 4v5h5',
-  account: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'
+  account: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  settings: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6'
 };
 
 const NAV = [
@@ -113,6 +114,17 @@ const NAV = [
 ];
 
 const PAGES = NAV.flatMap(([, links]) => links);
+
+// Phones and tablets show the same menu as tabs: one tab per group along the bottom of the screen, and that group's
+// pages as a second row of tabs under the top bar. [group title in NAV, the tab's label, its icon]
+const TAB_GROUPS = [
+  [null, 'Home', I.home],
+  ['Sell', 'Sell', I.orders],
+  ['Catalogue', 'Catalogue', I.products],
+  ['Insights', 'Insights', I.analytics],
+  ['People', 'People', I.customers],
+  ['Settings', 'Settings', I.settings]
+];
 
 const ROUTE_DEFS = [
   [/^#\/dashboard$/, 'dashboard', 'Dashboard'],
@@ -188,7 +200,6 @@ export default function AdminShell() {
 
   // start like the server-rendered page; enter() switches to the #/section in the address bar after sign-in
   const [routeInfo, setRouteInfo] = useState({ key: 'dashboard', section: 'Dashboard', match: null, params: new URLSearchParams(), rawPath: '#/dashboard' });
-  const [menuOpen, setMenuOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [lastAlerts, setLastAlerts] = useState({ items: [] });
   const [counts, setCounts] = useState({ to_pack: 0, returns: 0, support: 0, enquiries: 0, licences: 0 });
@@ -210,6 +221,8 @@ export default function AdminShell() {
   const alertsRef = useRef(null);
   const paletteInputRef = useRef(null);
   const paletteListRef = useRef(null);
+  const subtabsRef = useRef(null);
+  const lastInGroupRef = useRef({});   // the page last open in each bottom tab, so the tab goes back to it
   const audioRef = useRef(null);
   const sinceRef = useRef(null);
   const pulseTimerRef = useRef(0);
@@ -326,7 +339,6 @@ export default function AdminShell() {
     clearInterval(alertsTimerRef.current);
     setPaletteOpen(false);
     setAlertsOpen(false);
-    setMenuOpen(false);
     setSigninError(message);
   }, []);
 
@@ -583,6 +595,23 @@ export default function AdminShell() {
     licences: counts.licences > 0 ? { val: counts.licences, title: 'expired or expiring soon' } : null
   };
 
+  const navGroups = NAV.map(([title, links]) => [title, links.filter(([, , , o = {}]) => !o.owner || admin?.role === 'owner')]);
+  const openGroup = navGroups.find(([, links]) => links.some(([, label]) => label === routeInfo.section)) || navGroups[0];
+  const openPage = openGroup[1].find(([, label]) => label === routeInfo.section);
+  if (openPage) lastInGroupRef.current[openGroup[0]] = openPage[0];
+
+  // keep the open page's tab in sight when its row is wider than the screen
+  useEffect(() => {
+    const row = subtabsRef.current;
+    const tab = row?.querySelector('[aria-current="page"]');
+    if (tab) row.scrollTo({ left: tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' });
+  }, [admin, routeInfo.section]);
+
+  const signOutNow = () => {
+    api('/logout', {}).catch(() => {});
+    signOut('');
+  };
+
   const refreshCountsOrPulse = useCallback(
     (c) => {
       if (c) refreshCounts(c);
@@ -601,7 +630,6 @@ export default function AdminShell() {
     if (!adminRef.current) return;
     const parsed = parseAdminHash(adminRef.current.role);
     setRouteInfo(parsed);
-    setMenuOpen(false);
     setAlertsOpen(false);
     if (parsed.section === 'Orders') setUnseen(0);
     window.scrollTo(0, 0);
@@ -798,7 +826,7 @@ export default function AdminShell() {
         </form>
       </main>
 
-      <div id="shell" className={`shell${menuOpen ? ' menu-open' : ''}`} hidden={!admin}>
+      <div id="shell" className="shell" hidden={!admin}>
         <aside id="sidebar" className="sidebar" aria-label="Main menu">
           <div className="side-head">
             <AdminLink href="#/dashboard" className="brand" aria-label="TranzLife Admin, dashboard">
@@ -810,23 +838,11 @@ export default function AdminShell() {
                 <span className="brand-tag">Admin</span>
               </span>
             </AdminLink>
-            <button
-              id="menuClose"
-              className="icon-btn only-mobile"
-              type="button"
-              aria-label="Close menu"
-              onClick={() => setMenuOpen(false)}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M18 6 6 18M6 6l12 12" />
-              </svg>
-            </button>
           </div>
 
           <nav id="nav" className="nav" aria-label="Admin sections">
             {admin &&
-              NAV.map(([title, links], gIdx) => {
-                const shown = links.filter(([, , , o = {}]) => !o.owner || admin.role === 'owner');
+              navGroups.map(([title, shown], gIdx) => {
                 return (
                   <div className="nav-group" key={title || gIdx}>
                     {title && <span className="nav-title">{title}</span>}
@@ -871,10 +887,7 @@ export default function AdminShell() {
                 id="signOut"
                 className="btn ghost small"
                 type="button"
-                onClick={() => {
-                  api('/logout', {}).catch(() => {});
-                  signOut('');
-                }}
+                onClick={signOutNow}
               >
                 Sign out
               </button>
@@ -882,22 +895,11 @@ export default function AdminShell() {
           </div>
         </aside>
 
-        <div id="scrim" className="scrim" hidden={!menuOpen} onClick={() => setMenuOpen(false)} />
-
         <div className="main-col">
           <header className="topbar">
-            <button
-              id="menuOpen"
-              className="icon-btn only-mobile"
-              type="button"
-              aria-label="Open menu"
-              aria-controls="sidebar"
-              onClick={() => setMenuOpen(true)}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
+            <AdminLink href="#/dashboard" className="top-logo" aria-label="TranzLife Admin, dashboard">
+              <img src="/assets/logo-emblem.webp" alt="" width={44} height={36} />
+            </AdminLink>
 
             <button
               id="searchOpen"
@@ -1029,53 +1031,51 @@ export default function AdminShell() {
             </div>
           </header>
 
+          {/* phones and tablets: the pages of the open bottom tab */}
+          {admin && openGroup[0] && (
+            <nav ref={subtabsRef} id="subtabs" className="subtabs" aria-label={`${openGroup[0]} pages`}>
+              {openGroup[1].map(([href, label, path, o = {}]) => {
+                const c = o.count ? countMap[o.count] : null;
+                return (
+                  <AdminLink key={href} href={href} aria-current={routeInfo.section === label ? 'page' : 'false'}>
+                    <AdminIcon path={path} />
+                    {label}
+                    {c && <span className="count" title={c.title}>{c.val}</span>}
+                  </AdminLink>
+                );
+              })}
+              {openGroup[0] === 'Settings' && (
+                <>
+                  <Link href="/">Website ↗</Link>
+                  <button id="tabSignOut" type="button" onClick={signOutNow}>Sign out</button>
+                </>
+              )}
+            </nav>
+          )}
+
           <main id="view" className="view" tabIndex={-1}>
             {renderActiveView()}
           </main>
         </div>
 
-        <nav id="tabbar" className="tabbar" aria-label="Quick links">
-          <AdminLink href="#/dashboard" aria-current={routeInfo.section === 'Dashboard' ? 'page' : 'false'}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z" />
-            </svg>
-            Home
-          </AdminLink>
-          <AdminLink href="#/orders" aria-current={routeInfo.section === 'Orders' ? 'page' : 'false'}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0" />
-            </svg>
-            Orders
-            <span id="tabCount" className="dot" hidden={!counts.to_pack}>
-              {counts.to_pack}
-            </span>
-          </AdminLink>
-          <AdminLink href="#/products" aria-current={routeInfo.section === 'Products' ? 'page' : 'false'}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16zM3.3 7 12 12l8.7-5M12 22V12" />
-            </svg>
-            Products
-          </AdminLink>
-          <button
-            id="tabAlerts"
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setAlertsOpen(true);
-              loadAlerts();
-            }}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0" />
-            </svg>
-            Alerts
-          </button>
-          <button id="tabMore" type="button" onClick={() => setMenuOpen(true)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-            More
-          </button>
+        <nav id="tabbar" className="tabbar" aria-label="Admin sections">
+          {admin &&
+            TAB_GROUPS.map(([title, label, path]) => {
+              const links = navGroups.find(([t]) => t === title)[1];
+              // Shipments counts the same paid orders as Orders does, so it is left out of the tab's total
+              const waiting = links.reduce((n, [, , , o = {}]) => n + (o.count && o.count !== 'shipments' ? Number(countMap[o.count]?.val) || 0 : 0), 0);
+              return (
+                <AdminLink
+                  key={label}
+                  href={openGroup[0] === title ? links[0][0] : lastInGroupRef.current[title] || links[0][0]}
+                  aria-current={openGroup[0] === title ? 'page' : 'false'}
+                >
+                  <AdminIcon path={path} />
+                  {label}
+                  {waiting > 0 && <span className="dot">{waiting > 99 ? '99+' : waiting}</span>}
+                </AdminLink>
+              );
+            })}
         </nav>
       </div>
 

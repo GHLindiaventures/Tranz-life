@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { HerbSelector, HerbVitrine } from './HerbPicker.jsx';
+import HerbShow from './HerbShow.jsx';
 import LabBoard from './LabBoard.jsx';
 
 // Process 3D pipeline (#process), Ingredients/Botanical Science (#science), and R&D Pipeline (#lab).
@@ -31,10 +32,16 @@ export default function ScienceSection() {
                 Rooted. Tested. <span className="lt">Trusted.</span>
               </h2>
               <p className="sub reveal" style={{ marginTop: 18 }}>
-                Eight signature botanicals across our TranzLife formulations—from respiratory essential oils to
-                standardized liver and wellness actives. Pick one to see it up close.
+                <span className="sci-sub-large">
+                  Eight signature botanicals across our TranzLife formulations—from respiratory essential oils to
+                  standardized liver and wellness actives. Pick one to see it up close.
+                </span>
+                <span className="sci-sub-small">
+                  Eight herbs go into our products. Pick one to see what it gives you, and where we use it.
+                </span>
               </p>
               <HerbSelector selected={selectedHerb} onSelect={setSelectedHerb} />
+              <HerbShow selected={selectedHerb} onSelect={setSelectedHerb} />
               <div className="sci-standards reveal" aria-label="Phytotherapy quality standards">
                 <div className="sci-standard-item">
                   <b>100%</b>
@@ -72,12 +79,18 @@ export default function ScienceSection() {
                 </h2>
               </div>
               <p className="sub reveal">
-                Every TranzLife product moves through the same four gates. Here is where our next formulations stand
-                today.
+                <span className="b-long">
+                  Every TranzLife product moves through the same four gates. Here is where our next formulations stand
+                  today.
+                </span>
+                <span className="b-short">Our next products, and how far each has come. Tap a group to see what&apos;s inside.</span>
               </p>
             </div>
             <LabBoard />
-            <p className="lab-note">Timelines are targets and may shift with testing results.</p>
+            <p className="lab-note">
+              <span className="b-long">Timelines are targets and may shift with testing results.</span>
+              <span className="b-short">Years are targets and may shift with testing results.</span>
+            </p>
           </div>
         </div>
       </section>

@@ -43,6 +43,14 @@ function ProductFinder() {
   const need = NEEDS[selected];
   const product = PRODUCTS[need.p];
   const color = STORY[need.p].c;
+  const [, setCatalogueVersion] = useState(0);
+
+  // the live prices and stock have come in
+  useEffect(() => {
+    const refresh = () => setCatalogueVersion((version) => version + 1);
+    document.addEventListener('tl:catalogue', refresh);
+    return () => document.removeEventListener('tl:catalogue', refresh);
+  }, []);
 
   useEffect(() => {
     const onSelectNeed = (event) => {
@@ -79,18 +87,43 @@ function ProductFinder() {
               What does your <span className="lt">day need?</span>
             </h2>
             <div className="needs" id="needs" role="group" aria-label="Choose a need">
-              {NEEDS.map((item, index) => (
-                <button
-                  key={item.t}
-                  className={index === selected ? 'on' : ''}
-                  type="button"
-                  aria-pressed={index === selected}
-                  onClick={() => setSelected(index)}
-                >
-                  {item.t}
-                  <small>{PRODUCTS[item.p].no}</small>
-                </button>
-              ))}
+              {NEEDS.map((item, index) => {
+                const match = PRODUCTS[item.p];
+                const on = index === selected;
+                return (
+                  <div className={`need${on ? ' on' : ''}`} key={item.t}>
+                    <button className={`need-pick${on ? ' on' : ''}`} type="button" aria-pressed={on} onClick={() => setSelected(index)}>
+                      {item.t}
+                      <small>{match.no}</small>
+                    </button>
+                    {/* phones: the picked line opens into its match (computers show it in .match, at the side) */}
+                    <div className="need-more" inert={!on}>
+                      <div>
+                        <button
+                          className="need-img"
+                          type="button"
+                          aria-label={`View design: ${productTitle(match.name)}`}
+                          onClick={(event) => openLightbox(match.id, event.currentTarget)}
+                        >
+                          <img
+                            src={CUTS[match.id] || SHOTS[match.id]}
+                            style={match.id === 'gummies' ? { '--lean': '0deg' } : undefined}   /* leaning already in its photo */
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        </button>
+                        <h3>{match.short}</h3>
+                        <p>{item.short}</p>
+                        <div className="need-buy">
+                          <span className="price">{inr(match.price)}</span>
+                          <AddToBagButton product={match} soldOut={isSoldOut(match.id)} />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
           <div ref={matchRef} className="match reveal" id="match" aria-live="polite" style={{ '--c': color }}>

@@ -67,7 +67,7 @@ function stop() {
   gsap.globalTimeline.getChildren(true, true, true).forEach(a => a.kill());
   const html = document.documentElement;
   html.classList.remove(...HOME_CLASSES);
-  html.style.removeProperty('--sp');
+  delete html.dataset.page;
   LAYOUT.pages = []; LAYOUT.tops = []; LAYOUT.hs = []; LAYOUT.cur = -1; LAYOUT.theme = 'green'; LAYOUT.reactor = null;
   resetState();
   resetLoad();

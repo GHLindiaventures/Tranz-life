@@ -7,7 +7,7 @@ import { $, $$ } from '../utils/dom.js';
 import { clamp } from '../utils/math.js';
 import { reduce } from '../utils/media.js';
 
-const LAYOUT = { pages:[], tops:[], hs:[], vh:typeof window === 'undefined' ? 0 : window.innerHeight, cur:-1, theme:'green', reactor:null };
+const LAYOUT = { pages:[], tops:[], hs:[], docH:1, vh:typeof window === 'undefined' ? 0 : window.innerHeight, cur:-1, theme:'green', reactor:null };
 
 const GROUND = { green:'#112117', cream:'#eee3c6' };
 
@@ -28,6 +28,7 @@ function initPages(){
   function measure(){
     if (!isCurrent(visit)) return;   // a late font/load callback after the home page was left
     LAYOUT.vh = window.innerHeight;
+    LAYOUT.docH = document.documentElement.scrollHeight;
     LAYOUT.hs = pages.map(p => p.offsetHeight);
     LAYOUT.tops = pages.map(p => p.getBoundingClientRect().top + window.scrollY);
     // where two themes meet, the upper colour fades into the next page
@@ -39,8 +40,10 @@ function initPages(){
     let cur = 0; pages.forEach((p, i) => { if (LAYOUT.tops[i] <= y + 72) cur = i; });
     const id = pages[cur].id; let theme = pages[cur].dataset.theme;
     if (id === 'process' && LAYOUT.reactor) theme = LAYOUT.reactor.theme();
-    if (cur !== LAYOUT.cur || theme !== LAYOUT.theme){ LAYOUT.cur = cur; LAYOUT.theme = theme; window.dispatchEvent(new CustomEvent('tl:page', { detail:{ id, theme, index:cur, count:pages.length } })); }
-    document.documentElement.style.setProperty('--sp', clamp(y/Math.max(1, document.documentElement.scrollHeight - LAYOUT.vh), 0, 1).toFixed(4));
+    if (cur !== LAYOUT.cur || theme !== LAYOUT.theme){ LAYOUT.cur = cur; LAYOUT.theme = theme; document.documentElement.dataset.page = id; window.dispatchEvent(new CustomEvent('tl:page', { detail:{ id, theme, index:cur, count:pages.length } })); }
+    // the ring around the dock's button. --sp goes on the ring itself: set on <html>, it made the browser restyle every
+    // element of the page on every scroll frame, which is what made phones stutter
+    const ring = $('.dm-ring'); if (ring) ring.style.setProperty('--sp', clamp(y/Math.max(1, LAYOUT.docH - LAYOUT.vh), 0, 1).toFixed(4));
   }
   let ticking = false;
   listen(window, 'scroll', () => { if (ticking) return; ticking = true; requestAnimationFrame(() => { ticking = false; update(); }); }, { passive:true });

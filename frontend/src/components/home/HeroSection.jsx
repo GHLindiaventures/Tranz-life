@@ -1,3 +1,5 @@
+import { BAND_SVG, BAND_TOP } from '../../features/hero/curve-band-markup.js';
+
 // Hero stage: 3D product mount (#heroProd), orbital facts, animated headline, and sweeping bottom curve band.
 export default function HeroSection() {
   return (
@@ -62,7 +64,7 @@ export default function HeroSection() {
         </a>
       </div>
       <div className="stage-space" aria-hidden="true" />
-      <div className="curve-band" id="curveBand" />
+      <div className="curve-band" id="curveBand" style={{ top: BAND_TOP }} dangerouslySetInnerHTML={{ __html: BAND_SVG }} />
     </section>
   );
 }

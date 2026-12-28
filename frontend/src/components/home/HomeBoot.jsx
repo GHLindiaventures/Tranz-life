@@ -4,6 +4,10 @@ import { useEffect } from 'react';
 // set once a home page has been shown in this tab: any later visit comes from another page of the site
 let shownBefore = false;
 
+// ask for the runtime as soon as this file runs, so it downloads while React hydrates (the effect below starts it)
+const loadRuntime = () => import('../../site/home-runtime.js');
+if (typeof window !== 'undefined') loadRuntime().catch(() => {});
+
 // Load the homepage runtime after the initial page has hydrated, while the CSS intro is already playing, and stop it
 // again when the home page is left (a <Link> to another page): site/home-runtime.js stop() undoes everything it set up.
 export default function HomeBoot() {
@@ -16,7 +20,7 @@ export default function HomeBoot() {
 
     let active = true;
     let runtime = null;
-    import('../../site/home-runtime.js')
+    loadRuntime()
       .then((mod) => {
         if (!active) return;
         runtime = mod;

@@ -87,6 +87,7 @@ export default function ProductsSection() {
                   alt={product.name}
                   data-id={product.id}
                   data-idx={index}
+                  loading="lazy"
                   decoding="async"
                   fetchPriority="low"
                   key={product.id}

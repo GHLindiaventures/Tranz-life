@@ -11,7 +11,7 @@
 .dm-ring circle:first-child{stroke:currentColor;opacity:.16;stroke-dasharray:1.2 3.2}
 .dock-menu .dm-ring circle:first-child{stroke:var(--forest)}
 .dock.t-green .dock-menu .dm-ring circle:first-child{stroke:#e9efe3}
-.dm-ring circle+circle{stroke:var(--gold);stroke-dasharray:100;stroke-dashoffset:calc(100 - var(--sp,0)*100);transition:stroke-dashoffset .2s linear}
+.dm-ring circle+circle{stroke:var(--gold);stroke-dasharray:100;stroke-dashoffset:calc(100 - var(--sp,0)*100)}
 .dm-ic{display:grid;gap:5px;width:18px}
 .dm-ic i{display:block;width:18px;height:2px;border-radius:2px;background:currentColor;transition:transform .45s var(--ease),width .3s}
 .dm-ic i:last-child{width:11px;justify-self:end}

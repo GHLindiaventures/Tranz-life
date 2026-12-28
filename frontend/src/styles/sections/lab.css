@@ -29,3 +29,44 @@
 .b-eta-line{display:inline-flex;align-items:center;gap:4px;color:var(--forest);font-weight:600}
 .b-chev{display:inline-block;font-style:normal;font-size:16px;line-height:1;transition:transform .25s var(--ease)}
 .lab-note{margin-top:14px;font-size:13px;color:var(--faint)}
+
+.b-short{display:none}
+
+/* ---- phones: the whole board on one screen. The four steps are named once, over the bars, and a row is one line and its bar.
+   (.board in front: styles/responsive.css comes later) ---- */
+@media (max-width:640px){
+  .b-long{display:none}
+  .b-short{display:inline}
+  #lab>.band{padding-block:84px 36px}
+  .lab-head{gap:12px;margin-bottom:18px}
+  .lab-head .h2{margin-top:12px}
+  .lab-head .sub{font-size:16px;line-height:1.42}
+  .board{border-radius:20px}
+  .board .b-row{grid-template-columns:minmax(0,1fr) auto;gap:9px 12px;padding:12px 16px 14px}
+  .board .b-row.hd{display:block;padding-block:11px 10px;letter-spacing:0;text-transform:none;font-size:12.5px;font-stretch:80%;color:var(--muted)}
+  .board .b-row.hd>span{display:none}
+  .board .b-row.hd .b-cols{display:grid}
+  .b-cols span{padding-left:6px}
+  .b-cols span:first-child{padding-left:0;border-left:0}
+  .b-group .b-name{display:flex;align-items:baseline;gap:9px}
+  .b-name b{font-size:20px;font-weight:600;font-stretch:80%;line-height:1.1}
+  .b-prod .b-name b{font-size:16.5px;font-stretch:75%}
+  .board .b-prod{padding-block:10px 12px;gap:8px 12px}
+  .b-prod .b-eta{gap:0}
+  .b-name small{margin:0;font-size:14px}
+  .b-prod .b-name small{display:none}      /* the same line under every product */
+  .board .b-row .b-bar{height:12px}
+  .b-bar i{left:2px;top:2px;bottom:2px;width:calc(var(--p) - 4px)}
+  .b-bar i::after{content:none}            /* the step's name is over the bars */
+  .b-eta{display:flex;align-items:center;gap:8px;font-size:0}      /* the word after the year, not its own size */
+  .b-eta b{font-size:14px}
+  .b-chev{font-size:20px}
+  .board .lab-detail-top{grid-template-columns:auto minmax(0,1fr);justify-items:start;gap:14px;padding:8px 12px}
+  .lab-back{min-height:40px;padding:7px 13px}
+  .lab-group-head{justify-self:start;flex-direction:row;align-items:baseline;gap:9px;text-align:left}
+  .lab-group-head b{font-size:20px;font-weight:600;font-stretch:80%;line-height:1.15}
+  .lab-group-head small{font-size:14px}
+  .lab-note{margin-top:9px;font-size:12.5px;color:var(--muted)}
+  /* the chat button would sit on the last rows: it steps aside while this section is on the screen */
+  html[data-page="lab"]:not(.tl-chat-open) :is(.tl-chat-fab,.tl-chat-teaser){opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+}

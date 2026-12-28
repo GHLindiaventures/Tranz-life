@@ -4,26 +4,86 @@ import { BENEFITS } from '../../data/benefits.js';
 import { DETAILS } from '../../data/product-details.js';
 import { PRODUCTS } from '../../data/products.js';
 import { CUTS, SHOTS } from '../../features/products/product-images.js';
+import { isSoldOut } from '../../features/products/catalogue.js';
+import { productPath } from '../../seo/slugs.js';
 import { state } from '../../site/state.js';
 import { gsap } from '../../lib/gsap.js';
-import { productTitle } from '../../utils/format.js';
+import { inr, productTitle } from '../../utils/format.js';
 import { reduce } from '../../utils/media.js';
+import AddToBagButton from '../cart/AddToBagButton.jsx';
 
 const pad = (value) => String(value).padStart(2, '0');
+
+// phones and tablets (styles/sections/benefits.css has the same test): the products stand side by side in a row that
+// follows the finger; on computers they share one spot and fly in
+const ROW_LAYOUT = '(max-width: 980px), (orientation: portrait) and (max-width: 1366px)';
 
 export default function BenefitsSection() {
   const [selected, setSelected] = useState(0);
   const stageRef = useRef(null);
   const previous = useRef(-1);
   const timeline = useRef(null);
+  const [row, setRow] = useState(false);
+  const [, setCatalogueVersion] = useState(0);
   const count = PRODUCTS.length;
   const product = PRODUCTS[selected];
+
+  // the live prices and stock have come in (the shop below loads them)
+  useEffect(() => {
+    const refresh = () => setCatalogueVersion((version) => version + 1);
+    document.addEventListener('tl:catalogue', refresh);
+    return () => document.removeEventListener('tl:catalogue', refresh);
+  }, []);
+
+  useEffect(() => {
+    const query = window.matchMedia(ROW_LAYOUT);
+    const update = () => setRow(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+
+  // the row: the product nearest the middle is the current one, and each product leans and trails a little as it moves
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!row || !stage) return undefined;
+    const items = [...stage.querySelectorAll('.bi')];
+    const images = items.map((item) => item.querySelector('.bi-img img'));
+    let frame = 0;
+    const place = () => {
+      frame = 0;
+      const step = items[1].offsetLeft - items[0].offsetLeft;
+      const at = stage.scrollLeft / step;
+      setSelected(Math.max(0, Math.min(items.length - 1, Math.round(at))));
+      if (reduce) return;
+      images.forEach((image, index) => {
+        const away = Math.max(-1, Math.min(1, index - at));
+        image.style.transform = Math.abs(away) < 0.005 ? '' : `translateX(${(away * 46).toFixed(1)}px) rotate(${(away * 16).toFixed(2)}deg)`;
+      });
+    };
+    const onScroll = () => { frame ||= requestAnimationFrame(place); };
+    stage.scrollLeft = (items[1].offsetLeft - items[0].offsetLeft) * (state.benefitIdx || 0);
+    place();
+    stage.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      stage.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(frame);
+      images.forEach((image) => { image.style.transform = ''; });
+      stage.scrollLeft = 0;
+    };
+  }, [row]);
 
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return undefined;
 
     const items = [...stage.querySelectorAll('.bi')];
+    if (row) {   // nothing flies here: take off what the computer layout may have set
+      if (previous.current !== -1) gsap.set(items, { clearProps: 'all' });
+      previous.current = -1;
+      state.benefitIdx = selected;
+      return undefined;
+    }
     const flyer = stage.querySelector('.ben-flyer');
     const flyerImg = flyer.querySelector('.bf-img');
     const flyerShadow = flyer.querySelector('.bf-shadow');
@@ -57,7 +117,8 @@ export default function BenefitsSection() {
           next.querySelector('.bi-name'),
           next.querySelector('.th'),
           ...next.querySelectorAll('.tbl-rows .tr'),
-          next.querySelector('.bi-next')
+          next.querySelector('.bi-next'),
+          next.querySelector('.bi-buy')
         ],
         { clearProps: 'all' }
       );
@@ -92,7 +153,8 @@ export default function BenefitsSection() {
       next.querySelector('.bi-name'),
       next.querySelector('.th'),
       ...next.querySelectorAll('.tbl-rows .tr'),
-      next.querySelector('.bi-next')
+      next.querySelector('.bi-next'),
+      next.querySelector('.bi-buy')
     ];
     const nextCaption = next.querySelector('.bs-cap');
     const currentTimeline = gsap.timeline({
@@ -112,7 +174,8 @@ export default function BenefitsSection() {
         outgoing.querySelector('.bi-tag'),
         outgoing.querySelector('.bi-name'),
         ...outgoing.querySelectorAll('.tbl-rows .tr'),
-        outgoing.querySelector('.bi-next')
+        outgoing.querySelector('.bi-next'),
+        outgoing.querySelector('.bi-buy')
       ];
       currentTimeline
         .to(previousImage, { y: 65, scale: 0.94, autoAlpha: 0, duration: 0.35, ease: 'power2.in' }, 0)
@@ -164,9 +227,14 @@ export default function BenefitsSection() {
       gsap.set(flyer, { autoAlpha: 0, visibility: 'hidden' });
       document.documentElement.classList.remove('ben-flying');
     };
-  }, [product, selected]);
+  }, [product, selected, row]);
 
-  const change = (amount) => setSelected((index) => (index + amount + count) % count);
+  const change = (amount) => {
+    const to = (selected + amount + count) % count;
+    if (!row) { setSelected(to); return; }
+    const stage = stageRef.current, items = stage.querySelectorAll('.bi');   // the row's own scrolling picks the product
+    stage.scrollTo({ left: to * (items[1].offsetLeft - items[0].offsetLeft), behavior: reduce ? 'auto' : 'smooth' });
+  };
 
   return (
     <section className="page benefits" id="benefits" data-theme="cream">
@@ -195,8 +263,9 @@ export default function BenefitsSection() {
             role="region"
             aria-label="Product benefits. Click the product, or use the arrows, to see the next one."
             tabIndex={0}
-            onClick={() => change(1)}
+            onClick={() => { if (!row) change(1); }}
             onKeyDown={(event) => {
+              if (event.target !== event.currentTarget) return;   // a key pressed on a button inside
               if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
                 event.preventDefault();
                 change(event.key === 'ArrowRight' ? 1 : -1);
@@ -217,6 +286,7 @@ export default function BenefitsSection() {
                   key={item.id}
                   aria-label={`${item.name}, ${index + 1} of ${count}`}
                   aria-hidden={selected !== index}
+                  inert={selected !== index}
                 >
                   <figure className="bi-img">
                     <img
@@ -234,13 +304,15 @@ export default function BenefitsSection() {
                     </figcaption>
                   </figure>
                   <div className="bi-body">
-                    <p className="bi-tag">{item.tag} · {item.size}</p>
-                    <h3 className="bi-name">{productTitle(item.name)}</h3>
-                    {highlights.length > 0 && (
-                      <ul className="bi-hl" aria-label="Key benefits">
-                        {highlights.slice(0, 3).map(([title]) => <li key={title}>{title}</li>)}
-                      </ul>
-                    )}
+                    <div className="bi-top">
+                      <p className="bi-tag">{item.tag}<span className="bi-size"> · {item.size}</span></p>
+                      <h3 className="bi-name">{productTitle(item.name)}</h3>
+                      {highlights.length > 0 && (
+                        <ul className="bi-hl" aria-label="Key benefits">
+                          {highlights.slice(0, 3).map(([title]) => <li key={title}>{title}</li>)}
+                        </ul>
+                      )}
+                    </div>
                     <div className="tbl" role="table" aria-label={`What goes into ${item.name}`}>
                       <div className="tr th" role="row">
                         <span className="td" role="columnheader">What goes in</span>
@@ -256,6 +328,11 @@ export default function BenefitsSection() {
                           </div>
                         ))}
                       </div>
+                    </div>
+                    <div className="bi-buy" onClick={(event) => event.stopPropagation()}>
+                      <span className="bi-price">{inr(item.price)}<small>{item.size}</small></span>
+                      <AddToBagButton product={item} soldOut={isSoldOut(item.id)} />
+                      <a href={productPath(item.id)}>Full details</a>
                     </div>
                     <p className="bi-next" aria-hidden="true">
                       Next: {PRODUCTS[(index + 1) % count].short} <i>→</i>

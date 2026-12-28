@@ -12,7 +12,7 @@ export default function AdminLayout({ children }) {
   return (
     <html lang="en">
       <head>
-        <Fonts set="admin" />
+        <Fonts />
       </head>
       <body>
         {/* AdminShell reads the query (/admin/order?ref=…), which is only known in the browser */}

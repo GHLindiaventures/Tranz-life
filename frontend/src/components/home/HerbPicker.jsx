@@ -226,6 +226,8 @@ export function HerbVitrine({ selected }) {
           ref={photoRef}
           src={displayedHerb.img}
           alt={displayedHerb.n}
+          loading="lazy"
+          decoding="async"
           style={activeFact >= 0 ? { filter: 'drop-shadow(0 26px 48px rgba(28, 48, 20, .24)) scale(1.03)' } : undefined}
         />
         <svg

@@ -57,13 +57,13 @@ html.menu-open .tl-chat-root{opacity:0;pointer-events:none}
     linear-gradient(#f9fcf6,#f4f8ef) padding-box,
     linear-gradient(135deg,#6f9e4c 0%,#24502a 48%,#e3a21a 100%) border-box;
   border:2px solid transparent;color:#24502a;
-  animation:tl-chat-glow 2.8s ease-in-out infinite;
+  box-shadow:0 13px 30px -7px rgba(20,48,24,.35),0 0 17px rgba(140,184,106,.26);
   transition:transform .25s var(--ease,ease),box-shadow .25s var(--ease,ease),bottom .3s var(--ease,ease),background .22s,border-color .22s,color .22s;
 }
-@keyframes tl-chat-glow{
-  0%,100%{box-shadow:0 12px 28px -8px rgba(20,48,24,.32),0 0 0 0 rgba(111,158,76,.4),0 0 14px rgba(140,184,106,.24)}
-  50%{box-shadow:0 14px 32px -6px rgba(20,48,24,.38),0 0 0 9px rgba(111,158,76,0),0 0 20px rgba(227,162,26,.3)}
-}
+/* the pulse around the button: a ring that only scales and fades, which the graphics chip does by itself (an animated
+   box-shadow repaints the button on every frame, all the time the page is open) */
+.tl-chat-root .tl-chat-fab::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:3px solid rgba(111,158,76,.5);pointer-events:none;animation:tl-chat-glow 2.8s ease-out infinite}
+@keyframes tl-chat-glow{0%{transform:scale(1);opacity:1}55%,100%{transform:scale(1.32);opacity:0}}
 .tl-chat-root .tl-chat-fab:hover{
   background:
     linear-gradient(#ffffff,#f2f8ea) padding-box,
@@ -75,8 +75,9 @@ html.menu-open .tl-chat-root{opacity:0;pointer-events:none}
 .tl-chat-root .tl-chat-fab-x{display:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round}
 .tl-chat-root .tl-chat-fab[aria-expanded="true"]{
   width:52px;height:52px;background:#24502a;color:#f4f8ef;border:3px solid rgba(244,248,239,.88);
-  animation:none;box-shadow:0 16px 34px -10px rgba(15,38,18,.48);
+  box-shadow:0 16px 34px -10px rgba(15,38,18,.48);
 }
+.tl-chat-root .tl-chat-fab[aria-expanded="true"]::after{display:none}
 .tl-chat-root .tl-chat-fab[aria-expanded="true"]:hover{background:#1d4424;transform:translateY(-1px)}
 .tl-chat-root .tl-chat-fab[aria-expanded="true"] .tl-chat-fab-icon{display:none}
 .tl-chat-root .tl-chat-fab[aria-expanded="true"] .tl-chat-fab-x{display:block}
@@ -449,6 +450,6 @@ html.menu-open .tl-chat-root{opacity:0;pointer-events:none}
   .tl-chat-root .tl-chat-followup:hover{background:#ffffff;border-color:rgba(36,80,42,.2);color:#1d3f21}
 }
 @media (prefers-reduced-motion:reduce){
-  .tl-chat-root .tl-chat-fab,.tl-chat-root .tl-chat-teaser,.tl-chat-root .tl-chat-box,.tl-chat-root .tl-chat-chip,.tl-chat-root .tl-chat-chip-ic,.tl-chat-root .tl-chat-chip-go,.tl-chat-root .tl-chat-form,.tl-chat-root .tl-chat-icon-btn,.tl-chat-root .tl-chat-send,.tl-chat-root .tl-chat-add,.tl-chat-root .tl-chat-followup,.tl-chat-root .tl-chat-support-btn,.tl-chat-root .tl-chat-opt,.tl-chat-root .tl-chat-support-subbtn,.tl-chat-root .tl-chat-topic{transition:none;animation:none}
+  .tl-chat-root .tl-chat-fab,.tl-chat-root .tl-chat-fab::after,.tl-chat-root .tl-chat-teaser,.tl-chat-root .tl-chat-box,.tl-chat-root .tl-chat-chip,.tl-chat-root .tl-chat-chip-ic,.tl-chat-root .tl-chat-chip-go,.tl-chat-root .tl-chat-form,.tl-chat-root .tl-chat-icon-btn,.tl-chat-root .tl-chat-send,.tl-chat-root .tl-chat-add,.tl-chat-root .tl-chat-followup,.tl-chat-root .tl-chat-support-btn,.tl-chat-root .tl-chat-opt,.tl-chat-root .tl-chat-support-subbtn,.tl-chat-root .tl-chat-topic{transition:none;animation:none}
   .tl-chat-root .tl-chat-dots i{animation:none}
 }

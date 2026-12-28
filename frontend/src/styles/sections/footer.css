@@ -41,3 +41,40 @@ footer{background:var(--forest);color:#e9efe3;padding:clamp(60px,8vw,100px) 0 36
 .f-badges img{display:block;height:100%;width:auto;max-width:120px;object-fit:contain}
 @media (max-width:1180px){.f-bot{flex-direction:column}.f-badges{order:-1}}
 @media (max-width:640px){.f-badges{gap:8px}.f-badges li{height:48px;padding:6px 9px}.f-badges li:has(> [data-cert]){padding:0}.f-badges [data-cert]{padding:6px 9px}.f-badges img{max-width:96px}}
+
+/* ---- phones: the footer of the computers, closed up. The logo and the tagline on one line, the big line as it stands there with the
+   button in the room beside it, and every link in two columns that fill up like a page of a newspaper. (footer in front: styles/responsive.css comes later) ---- */
+@media (max-width:640px){
+  footer{--big:calc((100vw - 48px)/4.17);--line:calc(var(--big)*.82);position:relative;margin-top:-34px;padding:26px 0 10px;border-radius:34px 34px 0 0}
+  footer .f-brand{flex-wrap:nowrap;gap:min(9px,2vw);margin-bottom:16px}
+  footer .f-brand .logo-em{flex:none;height:min(50px,11.8vw)}
+  footer .f-brand .logo-word{flex:none;height:min(29px,6.9vw)}
+  footer .f-brand .hand{width:min-content;min-width:6.3em;margin-left:auto;text-align:right;font-size:min(21px,5.2vw);line-height:1}
+
+  footer .f-big{font-size:var(--big);line-height:var(--line)}      /* four lines as on computers, the longest from edge to edge */
+
+  footer .f-row{position:relative;display:flow-root;margin-top:22px;font-size:15px;font-stretch:88%}
+  footer .f-row>*,.f-last>div{float:left;clear:left;width:calc(50% - 8px);margin-bottom:22px}
+  footer .f-row>.f-last{display:contents}
+  footer .f-row>:nth-child(3),footer .f-row>:nth-child(5),.f-last>div:first-child{float:right;clear:right}
+  footer .f-row>:first-child{position:absolute;top:calc(-22px - var(--line)*2 + (var(--line) - 42px)/2);right:0;width:min(166px,46vw);margin:0}      /* in the room beside the second LIVE */
+  footer .f-row .pill{display:flex}
+  footer .f-row .pill i{flex:none;width:min(42px,11vw);height:min(42px,11vw)}
+  footer .f-row .pill b{display:grid;place-items:center;flex:1;min-width:0;min-height:min(42px,11vw);padding:0 4px;font-size:min(14.5px,3.9vw);font-stretch:78%;white-space:nowrap}
+  footer .f-col h4{margin-bottom:5px;font-size:12.5px;letter-spacing:.1em}
+  footer .f-row .f-col>a{padding-block:4.5px;line-height:1.3}
+  footer .f-last .f-addr-h{margin-top:0}
+  .f-last .f-social{display:grid;grid-template-columns:repeat(3,minmax(0,44px));gap:8px}
+  .f-last .f-social a{width:100%;height:auto;aspect-ratio:1}
+  .f-last .f-addr{font-size:13.5px;font-stretch:73%;line-height:1.42}
+  .f-last .f-addr-mail{margin-top:0}
+  .f-last .f-addr-mail a{display:inline-block;padding-block:7px}
+
+  footer .f-bot{align-items:stretch;gap:0;margin-top:0;padding-top:16px}
+  footer .f-badges{flex-wrap:nowrap;justify-content:space-between;gap:5px}
+  footer .f-badges li{flex:0 1 auto;min-width:0;height:44px;border-radius:10px}
+  footer .f-badges [data-cert]{padding:5px 6px}
+  footer .f-badges img{max-width:100%}
+  .f-bot>span{display:flex;align-items:center;min-height:72px;padding-right:84px}      /* the chat button stands beside it */
+  html[data-page="contact"] .tl-chat-teaser{opacity:0!important;visibility:hidden!important;pointer-events:none!important}      /* its note would cover the links and logos */
+}

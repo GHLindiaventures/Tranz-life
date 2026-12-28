@@ -18,9 +18,16 @@ import { reduce } from '../../utils/media.js';
 import { $ } from '../../utils/dom.js';
 import { listen } from '../../site/teardown.js';
 
+// a screen held upright (phones, tablets): the video fills the screen there too, with its own tall version (reactor.js) and its own
+// step text (.process-info in pipeline.css)
+const UPRIGHT = '(max-aspect-ratio: 9/10)';
+const isUpright = () => !reduce && window.matchMedia(UPRIGHT).matches;
+
 const ENTER = 40;               // the video starts to grow when the top of the section is this % down the screen
 const GROW = 1;                 // length of the grow timeline (only proportions matter: it is spread over the scroll distance)
 const SIZE_EASE = 'power2.out'; // quick at first, so the empty space round the small video fills up at once, then it settles
+
+const BLEED = 4;                // px the full screen video reaches past the stage on every side, so no edge of the page's green shows while it settles
 
 const COVER_DRIFT = -9;         // % of the screen height the full screen video drifts up while the next page covers it
 const COVER_DIM = .6;           // how dark it gets under the next page
@@ -42,6 +49,7 @@ function initProcessGrow(){
     slot = $('#processSlot', section), grow = $('#processGrow'), card = $('#processMiniCard');
   if (!pin || !stage || !header || !slot || !grow || !card) return;
   const video = $('.process-mini-video', card), overlay = $('.process-mini-top', card);
+  const info = $('#processInfo', section), scrim = $('.process-mini-scrim', card);
   const heading = $('.process-heading', section), eyebrow = $('.eyebrow', header);
   section.classList.add('is-scrub');
 
@@ -56,7 +64,7 @@ function initProcessGrow(){
     return { x:p.left - s.left, y:p.top - s.top, w:p.width, h:p.height, fw:s.width, fh:s.height };
   };
   const SMALL = { left:() => box().x, top:() => box().y, width:() => box().w, height:() => box().h };
-  const BIG = { left:0, top:0, width:() => box().fw, height:() => box().fh };
+  const BIG = { left:-BLEED, top:-BLEED, width:() => box().fw + 2 * BLEED, height:() => box().fh + 2 * BLEED };
 
   const tl = gsap.timeline({
     defaults:{ ease:'none' },
@@ -72,10 +80,15 @@ function initProcessGrow(){
   const open = (target, small, big, vars) => tl.fromTo(target, { ...small }, { ...big, duration:GROW, ease:SIZE_EASE, ...vars }, 0);
 
   open(grow, SMALL, BIG);                                                         // the size of the video
-  open(card, { borderRadius:() => box().h / 2 }, { borderRadius:0 });             // the pill's round ends square off at full screen
-  if (video) open(video, { scale:1.12 }, { scale:1 });                            // the picture settles as the frame opens up
+  open(card, { borderRadius:() => box().h / 2 }, { borderRadius:0 });             // the pill's round ends square off
+  if (video) open(video, { scale:() => (isUpright() ? 1.35 : 1.12) }, { scale:1 });                            // the picture settles as the frame opens up
   // the step text only shows once there is room for it
   if (overlay) tl.fromTo(overlay, { autoAlpha:0 }, { autoAlpha:1, duration:GROW * .3, ease:'power1.out' }, GROW * .6);
+
+  // upright: the shade behind the text comes with it, so the small video is bright from edge to edge
+  if (scrim) tl.fromTo(scrim, { opacity:() => (isUpright() ? 0 : 1) }, { opacity:1, duration:GROW * .35 }, GROW * .45);
+  // upright: the step text slides up over the picture, one line after the other, as the video reaches full screen
+  if (info) tl.fromTo([...info.children], { autoAlpha:0, y:34 }, { autoAlpha:1, y:0, duration:GROW * .3, stagger:GROW * .06, ease:'power2.out' }, GROW * .58);
 
   // the sentence fades before the video reaches it (opacity only: the video's start is measured against where the sentence sits)
   tl.fromTo(header, { opacity:1 }, { opacity:0, duration:GROW * .4, ease:'power1.in' }, 0);
@@ -94,6 +107,7 @@ function initProcessGrow(){
   });
   cover.fromTo(grow, { yPercent:0 }, { yPercent:COVER_DRIFT }, 0)
     .fromTo(card, { '--dim':0 }, { '--dim':COVER_DIM }, 0);
+  if (info) cover.fromTo(info, { opacity:1, yPercent:0 }, { opacity:0, yPercent:-6, duration:.35 }, 0);
 
   fadeIn(section, [eyebrow, heading, card]);
 
@@ -103,4 +117,4 @@ function initProcessGrow(){
   listen(window, 'load', () => ScrollTrigger.refresh());
 }
 
-export { initProcessGrow };
+export { initProcessGrow, isUpright };

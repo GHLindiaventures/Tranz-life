@@ -39,7 +39,7 @@ html.ab-lock{overflow:hidden}
 .ab-hint{font-size:28px;color:var(--sage);margin-top:6px}
 
 /* scene looks */
-.ab-c1::before{content:"";position:absolute;inset:0;z-index:-3;background:url('../../assets/images/botanical-background.jpg') 80% 50%/cover no-repeat}
+.ab-c1::before{content:"";position:absolute;inset:0;z-index:-3;background:url('../../assets/images/botanical-background.webp') 80% 50%/cover no-repeat}
 .ab-c1::after{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(100deg,rgba(248,250,243,.96) 0%,rgba(248,250,243,.82) 45%,rgba(248,250,243,.1) 85%)}
 .ab-c2{background:#dfe8d5}
 .ab-c2::before{content:"";position:absolute;right:-8%;top:-14%;width:60%;aspect-ratio:1;z-index:-2;border-radius:50%;background:radial-gradient(circle,rgba(141,184,107,.6),rgba(141,184,107,0) 70%)}

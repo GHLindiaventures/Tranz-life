@@ -87,8 +87,8 @@ export default function LabBoard() {
           ← All groups
         </button>
         <div className="lab-group-head">
-          <b id="labGroupTitle">{selected?.title}</b>
-          <small id="labGroupCount">{selected ? `${selected.items.length} formulations` : ''}</small>
+          <b id="labGroupTitle"><span className="b-long">{selected?.title}</span><span className="b-short">{selected?.short}</span></b>
+          <small id="labGroupCount">{selected && <>{selected.items.length} <span className="b-long">formulations</span><span className="b-short">products</span></>}</small>
         </div>
       </div>
       <div className="b-row hd">
@@ -115,15 +115,15 @@ export default function LabBoard() {
           onClick={() => setSelectedGroup(group.id)}
         >
           <div className="b-name">
-            <b>{group.title}</b>
-            <small>{group.items.length} products · Capsule, gummies, effervescent tablets</small>
+            <b><span className="b-long">{group.title}</span><span className="b-short">{group.short}</span></b>
+            <small>{group.items.length} products<span className="b-long"> · Capsule, gummies, effervescent tablets</span></small>
           </div>
           <div className="b-bar" role="img" aria-label={`${group.title}: ${group.stage}, ${group.maxProgress}% through the pipeline`}>
             <i style={{ '--p': `${group.maxProgress}%` }} data-stage={group.stage} />
           </div>
           <div className="b-eta">
             <b>{group.eta}</b>
-            <span className="b-eta-line">Details <i className="b-chev" aria-hidden="true">›</i></span>
+            <span className="b-eta-line"><span className="b-long">Details </span><i className="b-chev" aria-hidden="true">›</i></span>
           </div>
         </button>
       ))}

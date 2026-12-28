@@ -986,10 +986,10 @@ export function OrderDetailView({ refCode, admin, refreshCounts, onChange }) {
               <dd>{c.name}</dd>
               <dt>Mobile</dt>
               <dd>
-                <AdminLink href={`tel:+91${c.phone}`}>+91 {c.phone}</AdminLink>
+                <a href={`tel:+91${c.phone}`}>+91 {c.phone}</a>
               </dd>
               <dt>Email</dt>
-              <dd>{c.email ? <AdminLink href={`mailto:${c.email}`}>{c.email}</AdminLink> : '—'}</dd>
+              <dd>{c.email ? <a href={`mailto:${c.email}`}>{c.email}</a> : '—'}</dd>
               <dt>Account</dt>
               <dd>
                 {o.customerId ? (

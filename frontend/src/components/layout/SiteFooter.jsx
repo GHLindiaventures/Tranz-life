@@ -179,19 +179,23 @@ export default function SiteFooter({
               ))}
             </div>
           ))}
-          <div className="f-col">
-            <h4>Follow us</h4>
-            <SocialIcons />
-            <h4 className="f-addr-h">Registered office</h4>
-            <address className="f-addr">
-              TRANZ LIFE BIO SCIENCES PVT LTD<br />
-              6, Flat 2D, 2nd Floor, Desk No 31,<br />
-              Queenscourt, Montieth Road,<br />
-              Egmore, Chennai - 600 008<br />
-              <span className="f-addr-mail">
-                Email: <a href="mailto:info@tranzlife.in">info@tranzlife.in</a>
-              </span>
-            </address>
+          <div className="f-col f-last">
+            <div>
+              <h4>Follow us</h4>
+              <SocialIcons />
+            </div>
+            <div>
+              <h4 className="f-addr-h">Registered office</h4>
+              <address className="f-addr">
+                TRANZ LIFE BIO SCIENCES PVT LTD<br />
+                6, Flat 2D, 2nd Floor, Desk No 31,<br />
+                Queenscourt, Montieth Road,<br />
+                Egmore, Chennai - 600 008<br />
+                <span className="f-addr-mail">
+                  Email: <a href="mailto:info@tranzlife.in">info@tranzlife.in</a>
+                </span>
+              </address>
+            </div>
           </div>
         </div>
         <div className="f-bot">

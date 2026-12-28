@@ -1,20 +1,32 @@
 // Process video that plays on its own (no controls on the page) with a synced step overlay, plus a fullscreen modal that has controls.
 import { NSTAGE, RX } from '../../data/pipeline.js';
 import { $ } from '../../utils/dom.js';
+import { isUpright } from './process-grow.js';
+import { reduce } from '../../utils/media.js';
+import { gsap } from '../../lib/gsap.js';
 import { listen, loop, onTeardown, track } from '../../site/teardown.js';
-import video720 from '../../assets/process/process-video-web.mp4';
-import video540 from '../../assets/process/process-video-540.mp4';
+import uprightHevc from '../../assets/process/process-upright-hevc.mp4';
+import uprightH264 from '../../assets/process/process-upright.mp4';
+import phoneHevc from '../../assets/process/process-phone-hevc.mp4';
+import wideHevc from '../../assets/process/process-wide-hevc.mp4';
+import wideH264 from '../../assets/process/process-wide.mp4';
 import video360 from '../../assets/process/process-video-360.mp4';
 import posterUrl from '../../assets/process/process-poster.webp';
 
 const assetUrl = (a) => (typeof a === 'string' ? a : a?.src || a?.default || '');
 
-// One encode per device class: slow connection or Data Saver 360p (1.6 MB), phone 540p (3 MB), tablet and computer 720p (4.9 MB).
-function pickProcessVideo() {
+// The copies are made by scripts/make-process-video.py. On the page a screen held upright gets the tall version; everything else, and
+// the full screen view, gets the whole 16:9 picture (packed smaller for phones). Data Saver and 2g get 360p.
+const HEVC = 'video/mp4; codecs="hvc1.1.6.L120.B0"';
+let hevc = null;   // can this browser play the smaller HEVC files (set to false if one of them fails)
+function pickProcessVideo(whole) {
   const c = navigator.connection;
-  if (c && (c.saveData || /(^|-)2g|3g/.test(c.effectiveType || ''))) return assetUrl(video360);
-  const shortSide = Math.min(window.screen?.width || innerWidth, window.screen?.height || innerHeight);
-  return assetUrl(shortSide < 600 ? video540 : video720);
+  if (c && (c.saveData || /(^|-)2g/.test(c.effectiveType || ''))) return assetUrl(video360);
+  hevc ??= document.createElement('video').canPlayType(HEVC) === 'probably';
+  if (!whole && isUpright()) return assetUrl(hevc ? uprightHevc : uprightH264);
+  if (!hevc) return assetUrl(wideH264);
+  const phone = Math.min(window.screen?.width || innerWidth, window.screen?.height || innerHeight) < 600;
+  return assetUrl(phone ? phoneHevc : wideHevc);
 }
 
 const STEP_CUES = [
@@ -69,6 +81,16 @@ function initReactor(getProgress) {
           </div>
         </div>
        </div>
+
+      <!-- upright screens only: the step text over the lower part -->
+      <div class="process-info" id="processInfo">
+        <div class="pi-text" id="processInfoText">
+          <p class="pi-no"><b id="infoStepNum">01</b> / ${totalPad}</p>
+          <h4 class="pi-title" id="infoStepTitle">${RX[0].t}</h4>
+          <p class="pi-desc" id="infoStepDesc">${RX[0].d}</p>
+        </div>
+        <p class="pi-full" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>Tap for the full view</p>
+      </div>
     </div>`;
 
   // Fullscreen modal mounted on document.body so it covers navbar/dock cleanly
@@ -115,6 +137,9 @@ function initReactor(getProgress) {
   const modalTitleEl = $('#modalStepTitle', modal);
   const modalDescEl = $('#modalStepDesc', modal);
 
+  const infoText = $('#processInfoText', slidesEl), infoNum = $('#infoStepNum', slidesEl), infoTitle = $('#infoStepTitle', slidesEl),
+    infoDesc = $('#infoStepDesc', slidesEl);
+
   let activeStage = 0;
   let shownStage = -1;
   let wasVisible = false;
@@ -152,6 +177,11 @@ function initReactor(getProgress) {
       modalNumEl.textContent = num;
       modalTitleEl.textContent = title;
       modalDescEl.textContent = desc;
+      infoNum.textContent = num;
+      infoTitle.textContent = title;
+      infoDesc.textContent = desc;
+      // GSAP, not element.animate(): Chrome kept the text hidden when that ran while its parent was still hidden
+      if (!reduce) gsap.fromTo([...infoText.children], { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: .6, stagger: .07, ease: 'power3.out', overwrite: true });
     }
 
     const total = dur && !isNaN(dur) ? dur : 49.53;
@@ -213,27 +243,43 @@ function initReactor(getProgress) {
   listen(document, 'fullscreenchange', onFsChange);
   listen(document, 'webkitfullscreenchange', onFsChange);
 
-  let miniVideoLoaded = false;
-  let modalVideoLoaded = false;
+  const loaded = new Map();   // video element -> the file it plays
 
-  function ensureVideoSource(video, loadedFlag) {
-    if (loadedFlag) return true;
-    video.src = pickProcessVideo();
+  // give a video its file, or change it (the HEVC file would not play) without losing its place
+  function setSource(video) {
+    const src = pickProcessVideo(video === modalVideo);
+    if (loaded.get(video) === src) return;
+    const at = video.currentTime || 0, playing = loaded.has(video) && !video.paused;
+    loaded.set(video, src);
+    video.src = src;
     video.preload = 'auto';
     video.load();
-    return true;
+    if (at) video.currentTime = at;
+    if (playing) video.play().catch(() => {});
   }
 
   function ensureMiniLoaded() {
-    if (!miniVideoLoaded) miniVideoLoaded = ensureVideoSource(miniVideo, miniVideoLoaded);
+    if (!loaded.has(miniVideo)) setSource(miniVideo);
   }
+
+  for (const v of [miniVideo, modalVideo]) {
+    v.addEventListener('error', () => {
+      if (!hevc || !loaded.has(v)) return;
+      hevc = false;
+      setSource(v);
+      if (v === activeVideo() && (isOpen || wasVisible) && !userPaused) v.play().catch(() => {});
+    });
+  }
+  // the phone was turned: the other version, from the same moment
+  listen(window, 'resize', () => { if (loaded.has(miniVideo) && !isOpen) setSource(miniVideo); });
+
 
   function openModal(e) {
     if (e) e.stopPropagation();
     if (isOpen) return;
     isOpen = true;
     ensureMiniLoaded();
-    if (!modalVideoLoaded) modalVideoLoaded = ensureVideoSource(modalVideo, modalVideoLoaded);
+    setSource(modalVideo);
     modalVideo.currentTime = miniVideo.currentTime || 0;
     if (!miniVideo.paused) miniVideo.pause();
     modal.classList.add('is-open');
@@ -254,6 +300,7 @@ function initReactor(getProgress) {
     modal.setAttribute('aria-hidden', 'true');
     // the video on the page has no pause button and plays all the time, so a pause made inside the full screen view ends with it
     userPaused = false;
+    setSource(miniVideo);
     if (wasVisible) miniVideo.play().catch(() => {});
     syncPlayButtons();
   }
@@ -304,6 +351,7 @@ function initReactor(getProgress) {
   loop(frame);
   // leaving the home page: stop both videos, leave full screen, and take the modal (which lives on <body>) away
   onTeardown(() => {
+    loaded.clear();
     wentFullscreen = false;
     exitFullscreen();
     for (const v of [miniVideo, modalVideo]) { v.pause(); v.removeAttribute('src'); v.load(); }

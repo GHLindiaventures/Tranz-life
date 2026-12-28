@@ -96,10 +96,12 @@
   --cover: 100vh;
 }
 
-@supports (height: 100svh) {
+/* lvh, not svh: on a phone the browser's bars slide away while you scroll and the screen gets taller; a stage as tall as the short
+   screen would leave a strip of the page's green under the full screen video */
+@supports (height: 100lvh) {
   .process.is-scrub,
   .process.is-scrub + .page {
-    --cover: 100svh;
+    --cover: 100lvh;
   }
 }
 
@@ -110,7 +112,7 @@
   --grow-run: 30vh;
   --hold: 260px;
   height: calc(100vh + var(--grow-run) + var(--hold) + var(--cover));
-  height: calc(100svh + var(--grow-run) + var(--hold) + var(--cover));
+  height: calc(100lvh + var(--grow-run) + var(--hold) + var(--cover));
 }
 
 /* the next page: a sheet that rises over the stage while it is still stuck */
@@ -126,7 +128,8 @@
   position: sticky;
   top: 0;
   height: 100vh;
-  height: 100svh;
+  height: 100lvh;
+  overflow: hidden;   /* the full screen video reaches a little past the edges (BLEED in process-grow.js) */
 }
 
 .process.is-scrub #slides {
@@ -606,5 +609,101 @@
     right: 16px;
     width: 42px;
     height: 42px
+  }
+}
+
+/* ---- screens held upright (phones, tablets): the video fills the screen here too, with its tall version. The step text
+   stands large over the lower part, which fades to near-black
+   (the same test as UPRIGHT in process-grow.js) ---- */
+.process-info {
+  display: none;
+}
+
+@media (max-aspect-ratio: 9/10) {
+  .process.is-scrub {
+    --grow-run: 45vh;
+    --hold: 340px;
+  }
+
+  .process.is-scrub .process-mini-top {
+    display: none;
+  }
+
+  .process.is-scrub .process-mini-scrim {
+    background: linear-gradient(180deg, rgba(8, 20, 11, .6) 0, rgba(8, 20, 11, 0) 21%, rgba(8, 20, 11, 0) 47%, rgba(8, 20, 11, .66) 69%, rgba(8, 20, 11, .93) 88%);
+  }
+
+  /* as tall as the short phone screen (svh), so the text is never under the browser's bars */
+  .process.is-scrub .process-info {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 3;
+    height: 100svh;
+    padding: 80px clamp(20px, 5vw, 56px) 22px;
+    text-align: left;
+    color: #f3f6ec;
+    pointer-events: none;   /* a tap on the picture opens the full view */
+  }
+
+  .pi-text {
+    margin-top: auto;
+  }
+
+  .pi-no {
+    font-weight: 600;
+    font-size: clamp(14px, 2.2vw, 19px);
+    letter-spacing: .06em;
+    color: rgba(243, 246, 236, .75);
+  }
+
+  .pi-no b {
+    font-size: 1.5em;
+    font-weight: 800;
+    font-stretch: 80%;
+    letter-spacing: 0;
+    color: var(--gold);
+  }
+
+  .pi-title {
+    margin-top: 3px;
+    font-family: var(--f-display);
+    font-size: clamp(2.5rem, 12.6vw, 5.6rem);
+    font-stretch: 66%;
+    font-weight: 850;
+    line-height: .92;
+    letter-spacing: -.01em;
+    text-wrap: balance;
+  }
+
+  .pi-desc {
+    min-height: 4.14em;     /* three lines, so the title stays put from step to step */
+    margin-top: 11px;
+    max-width: 34em;
+    font-size: clamp(15px, 2.4vw, 20px);
+    font-stretch: 95%;
+    line-height: 1.38;
+    color: rgba(243, 246, 236, .88);
+  }
+
+  .pi-full {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    font-size: clamp(13px, 1.9vw, 16px);
+    font-weight: 700;
+    font-stretch: 88%;
+    color: rgba(243, 246, 236, .75);
+  }
+
+  /* the chat button's note would sit on the text: both step aside while the video is on the screen (phones) */
+  @media (max-width: 640px) {
+    html[data-page="process"]:not(.tl-chat-open) :is(.tl-chat-fab, .tl-chat-teaser) {
+      opacity: 0 !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
   }
 }

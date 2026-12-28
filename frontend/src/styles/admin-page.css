@@ -219,9 +219,7 @@ input[type="checkbox"]{width:18px;min-height:18px;height:18px;accent-color:var(-
 .bell-wrap{position:relative}
 .demo-banner{margin:12px 24px 0;padding:9px 16px;border-radius:14px;background:var(--wait-bg);color:var(--wait);font-size:13px;font-weight:700;border:1px solid var(--glass-edge)}
 .view{padding:22px 24px 28px;max-width:1280px;width:100%;outline:none}
-.scrim{position:fixed;inset:0;background:rgba(10,24,12,.35);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);z-index:20}
-.only-mobile{display:none}
-.tabbar{display:none}
+.top-logo,.subtabs,.tabbar{display:none}
 .refreshing{opacity:.6;transition:opacity .15s}
 
 /* popovers: alerts, download menu */
@@ -572,18 +570,25 @@ td .detail{display:inline-block;max-width:340px;white-space:nowrap;overflow:hidd
 }
 @media (max-width:980px){
   .shell{grid-template-columns:1fr}
-  .sidebar{position:fixed;left:10px;top:10px;bottom:10px;height:auto;margin:0;width:min(286px,calc(100vw - 20px));z-index:40;transform:translateX(calc(-100% - 20px));transition:transform .3s var(--ease)}
-  .shell.menu-open .sidebar{transform:none}
-  .scrim{z-index:35}
-  .only-mobile{display:inline-grid}
+  /* the menu becomes tabs: .tabbar (its groups) at the bottom, .subtabs (the open group's pages) under the top bar */
+  .sidebar{display:none}
+  .top-logo{display:grid;place-items:center;flex:none;width:46px;height:44px;border-radius:14px}
+  .top-logo img{width:44px;height:auto;display:block}
   .topbar{top:10px;margin:10px 10px 0;min-height:60px;padding:7px}
   .search-btn kbd{display:none}
+  .subtabs{position:sticky;top:78px;z-index:9;display:flex;gap:4px;margin:8px 10px 0;padding:5px;border-radius:22px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;
+    background:var(--glass-strong);border:1px solid var(--glass-edge);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:0 14px 30px -22px rgba(31,70,35,.5),var(--glass-hi)}
+  .subtabs::-webkit-scrollbar{display:none}
+  .subtabs a,.subtabs button{display:inline-flex;align-items:center;gap:7px;flex:none;min-height:44px;padding:0 14px;border-radius:17px;color:var(--muted);font-size:14px;font-weight:700;white-space:nowrap;text-decoration:none}
+  .subtabs svg{width:17px;height:17px;flex:none}
+  .subtabs a[aria-current="page"]{color:var(--on);background:var(--forest)}
+  .subtabs .count{margin-left:0}
   .view{padding:16px 14px 104px}
   .demo-banner{margin:10px 10px 0}
-  /* the quick links: a floating glass bar above the bottom edge */
-  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:30;padding:6px;border-radius:24px;
+  /* the groups: a floating glass bar above the bottom edge */
+  .tabbar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:30;padding:6px;border-radius:24px;
     background:var(--glass-strong);border:1px solid var(--glass-edge);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:0 18px 40px -16px rgba(0,0,0,.45),var(--glass-hi)}
-  .tabbar a,.tabbar button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;border-radius:18px;font-size:11.5px;font-weight:700;color:var(--muted);text-decoration:none}
+  .tabbar a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;border-radius:18px;font-size:11px;font-stretch:88%;font-weight:700;color:var(--muted);text-decoration:none}
   .tabbar svg{width:20px;height:20px}
   .tabbar a[aria-current="page"]{color:var(--on);background:var(--forest);box-shadow:0 8px 16px -10px rgba(36,80,42,.9)}
   .tabbar .dot{top:2px;right:calc(50% - 22px)}
@@ -604,6 +609,8 @@ td .detail{display:inline-block;max-width:340px;white-space:nowrap;overflow:hidd
   .range-custom input{width:132px}
 }
 
+@media (max-width:360px){.tabbar{padding:5px 4px;gap:0}.tabbar a{font-size:10px;font-stretch:80%}}
+
 /* ---------- comfort and fallbacks ---------- */
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition:none!important;animation:none!important}
@@ -618,7 +625,7 @@ td .detail{display:inline-block;max-width:340px;white-space:nowrap;overflow:hidd
 @media print{
   body{background:#fff}
   body::before,body::after{display:none}
-  body.printing .shell > *:not(.main-col),body.printing .topbar,body.printing .demo-banner,body.printing .view > * > *:not(.invoice),body.printing .toasts{display:none!important}
+  body.printing .shell > *:not(.main-col),body.printing .topbar,body.printing .subtabs,body.printing .demo-banner,body.printing .view > * > *:not(.invoice),body.printing .toasts{display:none!important}
   body.printing .shell{display:block}
   body.printing .view{padding:0;max-width:none}
   body.printing .invoice{display:block;color:#000;font-size:13px}

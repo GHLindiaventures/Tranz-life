@@ -11,8 +11,8 @@ import { gsap } from '../../lib/gsap.js';
 import { $ } from '../../utils/dom.js';
 import { reduce } from '../../utils/media.js';
 import { currentSession, isCurrent, listen, onTick, track } from '../../site/teardown.js';
+import { BAND_SVG } from './curve-band-markup.js';
 
-const UNIT = 'LIVE NATURALLY  ·  LIVE HEALTHIER  ·  ';
 const RIB = 168;    // desktop ribbon width in SVG units (matches .cb-ribbon in hero.css)
 const stackedMQ = matchMedia('(max-width: 980px), (orientation: portrait) and (max-width: 1366px)');
 
@@ -41,19 +41,10 @@ const toPath = segs => segs.reduce((d, [, c1, c2, p2]) => d + ` C ${c1[0].toFixe
 function buildCurveBand(){
   const host = $('#curveBand'), stage = $('#home'), arc = $('.st-arc'), next = $('#insider');
   if (!host || !stage) return;
-  host.innerHTML =
-    // behind the arc: the hero's green carrying on below the hero
-    `<svg class="cb-back" aria-hidden="true" focusable="false"><rect x="-200" width="1840"/></svg>` +
-    // in front: the light page under the curve, the ribbon and its words
-    `<svg class="cb-front" aria-hidden="true" focusable="false">
-      <defs><path id="cbPath"/></defs>
-      <path class="cb-fill"/>
-      <use class="cb-ribbon" href="#cbPath"/>
-      <text class="cb-text" dy="0.36em"><textPath href="#cbPath" id="cbText">${UNIT.repeat(6)}</textPath></text>
-    </svg>`;
+  if (!$('.cb-front', host)) host.innerHTML = BAND_SVG;   // it normally comes with the page's HTML
   const back = $('.cb-back', host), sky = $('rect', back), front = $('.cb-front', host);
   const path = $('#cbPath', host), fill = $('.cb-fill', host), ribbon = $('.cb-ribbon', host), tp = $('#cbText', host), text = $('.cb-text', host);
-  let unit = 0, last = NaN, speed = .8, base = 0;
+  let unit = 0, last = NaN, speed = .8, base = 0, bottom = Infinity, scrolled = false;
 
   function layout(){
     const W = stage.clientWidth, heroH = stage.offsetHeight;
@@ -106,12 +97,15 @@ function buildCurveBand(){
     let leadPx = 0;
     for (let i = 1; i < pts.length && pts[i][0] <= 14; i++) leadPx += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
     base = stacked && unit > 0 ? (unit - (leadPx / s) % unit) % unit : 0;
+    bottom = stage.getBoundingClientRect().top + window.scrollY + y0 + boxH * s;
     update();
   }
 
   const update = () => {
     if (!unit) return;
-    const off = reduce ? base : (base + window.scrollY * speed) % unit;   // the words move only with the scroll
+    const y = window.scrollY;
+    if (y > bottom) return;   // the band has left the screen: laying its words out again would only cost time
+    const off = reduce ? base : (base + y * speed) % unit;   // the words move only with the scroll
     if (off !== last){ last = off; tp.setAttribute('startOffset', (-off).toFixed(1)); }
   };
 
@@ -121,7 +115,10 @@ function buildCurveBand(){
   onPageLoad(relayout);
   if (document.fonts) document.fonts.ready.then(relayout);
   if ('ResizeObserver' in window){ let t; track(new ResizeObserver(() => { clearTimeout(t); t = setTimeout(relayout, 60); })).observe(stage); }
-  if (!reduce) onTick(update);   // Lenis moves the scroll smoothly; only touch the SVG when it changed
+  if (!reduce){   // look at the page only in a frame that follows a scroll
+    listen(window, 'scroll', () => { scrolled = true; }, { passive:true });
+    onTick(() => { if (scrolled){ scrolled = false; update(); } });
+  }
 }
 
 export { buildCurveBand };

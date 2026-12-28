@@ -17,17 +17,17 @@ export default function InsiderSection() {
               <div className="in-cards" aria-hidden="true">
                 <div className="in-card">
                   <div data-shot="reviva" data-cut="">
-                    <img src={CUTS.reviva} alt="TranzLife Reviva Roll-On" decoding="async" />
+                    <img src={CUTS.reviva} alt="TranzLife Reviva Roll-On" loading="lazy" decoding="async" />
                   </div>
                 </div>
                 <div className="in-card">
                   <div data-shot="gummies">
-                    <img src={SHOTS.gummies} alt="TranzLife Lung Booster Gummies" decoding="async" />
+                    <img src={SHOTS.gummies} alt="TranzLife Lung Booster Gummies" loading="lazy" decoding="async" />
                   </div>
                 </div>
                 <div className="in-card">
                   <div data-shot="liver" data-cut="">
-                    <img src={CUTS.liver} alt="TranzLife Liver Booster" decoding="async" />
+                    <img src={CUTS.liver} alt="TranzLife Liver Booster" loading="lazy" decoding="async" />
                   </div>
                 </div>
               </div>

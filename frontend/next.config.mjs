@@ -44,9 +44,9 @@ export default function config(phase) {
       }
     }),
     webpack(cfg) {
-      // the scripts import images, videos and 3D models to get their address (as they did under Vite)
+      // the scripts import images, videos, 3D models and fonts to get their address (as they did under Vite)
       cfg.module.rules.push(
-        { test: /\.(png|jpe?g|webp|gif|svg|mp4|webm|glb|gltf|hdr)$/i, resourceQuery: { not: [/url/] }, type: 'asset/resource' },
+        { test: /\.(png|jpe?g|webp|gif|svg|mp4|webm|glb|gltf|hdr|woff2)$/i, resourceQuery: { not: [/url/] }, type: 'asset/resource' },
         { resourceQuery: /url/, type: 'asset/resource' }
       );
       return cfg;
