@@ -1,4 +1,6 @@
 'use client';
+import AdminLink from '../AdminLink.jsx';
+import { adminReplaceUrl } from '../../../features/admin/routes.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ago, api, dateTime, num, plural, toast } from '../../../features/admin/lib.js';
 import { Badge, Empty, Loading, PageHead, Pager, Problem } from '../AdminUi.jsx';
@@ -76,7 +78,7 @@ export default function EnquiriesView({ params, alerts }) {
         ...(q ? { q } : {}),
         ...(p > 1 ? { page: p } : {})
       }).toString();
-      history.replaceState(null, '', `#/enquiries${queryStr ? `?${queryStr}` : ''}`);
+      adminReplaceUrl(`#/enquiries${queryStr ? `?${queryStr}` : ''}`);
       setError(null);
       try {
         const res = await api(`/enquiries?${queryStr}`);
@@ -106,7 +108,7 @@ export default function EnquiriesView({ params, alerts }) {
       <div className="inbox-bar">
         <nav className="tabs" aria-label="Enquiry status">
           {TABS.map(([k, label]) => (
-            <a
+            <AdminLink
               key={k}
               href={`#/enquiries?${qs({ status: k, page: 1 })}`}
               aria-current={status === k ? 'page' : undefined}
@@ -118,7 +120,7 @@ export default function EnquiriesView({ params, alerts }) {
             >
               {label}
               {data && <em>{num(data.counts[k] || 0)}</em>}
-            </a>
+            </AdminLink>
           ))}
         </nav>
 

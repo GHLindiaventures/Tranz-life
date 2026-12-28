@@ -6,6 +6,6 @@ export function markQuickHome() {
 }
 
 export function onQuickHomeClick(e) {
-  const a = e.target?.closest?.('a[href^="index.html"]');
+  const a = e.target?.closest?.('a[href="/"], a[href^="/#"]');
   if (a) markQuickHome();
 }

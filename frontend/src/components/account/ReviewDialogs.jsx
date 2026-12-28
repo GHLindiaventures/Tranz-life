@@ -1,4 +1,7 @@
 'use client';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ROUTES } from '../../utils/routes.js';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { toast } from '../ui/toast.js';
 import { account } from '../../features/account/account-state.js';
@@ -54,6 +57,7 @@ export function useCardReview(order, onOrderUpdated) {
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
   const commentRef = useRef(null);
+  const router = useRouter();
 
   if (!delivered) return { badge: null, drawer: null };
 
@@ -61,9 +65,9 @@ export function useCardReview(order, onOrderUpdated) {
     const label = order.orderReview ? `★ Reviewed (${order.orderReview.rating}★)` : '★ Reviewed';
     return {
       badge: (
-        <a className="ac-review-tag done" href={`#orders/${order.ref}`}>
+        <Link className="ac-review-tag done" href={ROUTES.order(order.ref)}>
           {label}
-        </a>
+        </Link>
       ),
       drawer: null
     };
@@ -154,7 +158,7 @@ export function useCardReview(order, onOrderUpdated) {
                 aria-pressed="false"
                 onClick={() => {
                   requestSpecificReview(order.ref);
-                  window.location.hash = `#orders/${encodeURIComponent(order.ref)}`;
+                  router.push(ROUTES.order(order.ref));
                 }}
               >
                 {specificLabel}

@@ -1,4 +1,6 @@
 'use client';
+import AdminLink from '../AdminLink.jsx';
+import { adminReplaceUrl } from '../../../features/admin/routes.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ago, api, dateTime, num, plural, shortName } from '../../../features/admin/lib.js';
 import { Badge, Empty, Loading, PageHead, Pager, Problem } from '../AdminUi.jsx';
@@ -50,7 +52,7 @@ export default function ReviewsView({ params }) {
       ...(qVal ? { q: qVal } : {}),
       ...(pVal > 1 ? { page: pVal } : {})
     }).toString();
-    history.replaceState(null, '', `#/reviews${qs ? `?${qs}` : ''}`);
+    adminReplaceUrl(`#/reviews${qs ? `?${qs}` : ''}`);
     setError(null);
     try {
       const res = await api(`/reviews${qs ? `?${qs}` : ''}`);
@@ -95,7 +97,7 @@ export default function ReviewsView({ params }) {
       <div className="section">
         <nav className="tabs" aria-label="Review type">
           {TABS.map(([k, label]) => (
-            <a
+            <AdminLink
               key={k}
               href={`#/reviews${k === 'all' ? '' : `?kind=${k}`}`}
               aria-current={kind === k ? 'page' : undefined}
@@ -108,7 +110,7 @@ export default function ReviewsView({ params }) {
             >
               {label}
               {data && <em>{num(data.counts[k] || 0)}</em>}
-            </a>
+            </AdminLink>
           ))}
         </nav>
 
@@ -213,13 +215,13 @@ export default function ReviewsView({ params }) {
                             {isProduct ? 'Product' : 'Order'}
                           </span>
                           {isProduct && r.productSlug ? (
-                            <a
+                            <AdminLink
                               className="q-title"
                               href={`#/products/${r.productSlug}`}
                               style={{ textDecoration: 'none' }}
                             >
                               {r.productName || r.productSlug}
-                            </a>
+                            </AdminLink>
                           ) : (
                             <strong className="q-title">Overall order feedback</strong>
                           )}
@@ -255,7 +257,7 @@ export default function ReviewsView({ params }) {
                             <small>Customer</small>
                             <div className="q-kv-line">
                               {r.customerId ? (
-                                <a href={`#/customers/${r.customerId}`}>{r.customerName}</a>
+                                <AdminLink href={`#/customers/${r.customerId}`}>{r.customerName}</AdminLink>
                               ) : (
                                 <b>{r.customerName}</b>
                               )}
@@ -265,9 +267,9 @@ export default function ReviewsView({ params }) {
                           <div className="q-kv">
                             <small>Order</small>
                             <div className="q-kv-line">
-                              <a className="mono" href={`#/orders/${r.orderRef}`}>
+                              <AdminLink className="mono" href={`#/orders/${r.orderRef}`}>
                                 {r.orderRef}
-                              </a>
+                              </AdminLink>
                             </div>
                           </div>
                         </div>

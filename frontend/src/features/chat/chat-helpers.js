@@ -3,6 +3,7 @@ import { cart, thumbs } from '../../site/state.js';
 import { SHIPPING } from '../../data/shipping.js';
 import { findProduct, isSoldOut } from '../products/catalogue.js';
 import { SHOTS } from '../products/product-images.js';
+import { cleanHref } from '../../utils/routes.js';
 
 const STORAGE_KEY = 'tl.chat.v1';
 const WELCOME_TEXT = 'I can help you pick the right product, explain how to use it, or check on your order.';
@@ -20,8 +21,8 @@ const TEASER_HINTS = [
   ['Track an order', ' or request a callback']
 ];
 
-const SAFE_HREF = /^(?:mailto:info@tranzlife\.in|tel:\+?(?:91)?915039444[23]|https:\/\/tranzlife\.in(?:\/[^\s)]*)?|\/?(?:(?:index|policies|account|stories|sitemap)(?:\.html)?)(?:#[a-z0-9_-]+)?|\/#[a-z0-9_-]+|\/)$/i;
-const TOKEN_RE = /\[([^\]\n]+)\]\(([^)\s]+)\)|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|(https:\/\/tranzlife\.in(?:\/[^\s<>)]*)?|\/(?:policies|account|stories|sitemap)(?:#[a-z0-9_-]+)?|\/#[a-z0-9_-]+|\/?(?:index|policies|account|stories|sitemap)\.html(?:#[a-z0-9_-]+)?|info@tranzlife\.in)/gi;
+const SAFE_HREF = /^(?:mailto:info@tranzlife\.in|tel:\+?(?:91)?915039444[23]|https:\/\/tranzlife\.in(?:\/[^\s)]*)?|\/?(?:(?:index|policies|account|stories|sitemap)(?:\.html)?)(?:#[a-z0-9_-]+)?|\/(?:policies|account)\/[a-z0-9_-]+|\/#[a-z0-9_-]+|\/)$/i;
+const TOKEN_RE = /\[([^\]\n]+)\]\(([^)\s]+)\)|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|(https:\/\/tranzlife\.in(?:\/[^\s<>)]*)?|\/(?:policies|account)\/[a-z0-9_-]+|\/(?:policies|account|stories|sitemap)(?:#[a-z0-9_-]+)?|\/#[a-z0-9_-]+|\/?(?:index|policies|account|stories|sitemap)\.html(?:#[a-z0-9_-]+)?|info@tranzlife\.in)/gi;
 
 const LINK_LABELS = {
   'account#orders': 'My Orders',
@@ -40,14 +41,14 @@ const LINK_LABELS = {
 };
 
 const PAGE_LINKS = {
-  'shipping policy': '/policies#shipping',
-  'cancellation & refunds': '/policies#refunds',
-  'terms & conditions': '/policies#terms',
-  'privacy policy': '/policies#privacy',
-  'health disclaimer': '/policies#disclaimer',
-  'contact & grievance': '/policies#grievance',
+  'shipping policy': '/policies/shipping',
+  'cancellation & refunds': '/policies/refunds',
+  'terms & conditions': '/policies/terms',
+  'privacy policy': '/policies/privacy',
+  'health disclaimer': '/policies/disclaimer',
+  'contact & grievance': '/policies/grievance',
   'contact form': '/#contact',
-  'my orders': '/account#orders',
+  'my orders': '/account/orders',
   'my account': '/account',
   'shop products': '/#shop'
 };
@@ -142,7 +143,7 @@ function toCleanSiteHref(href) {
     .replace(/^\/?index(?:\.html)?(?:#([a-z0-9_-]+))?$/i, (_, h) => (h ? `/#${h}` : '/'))
     .replace(/^\/?(policies|account|stories|sitemap)(?:\.html)?(?:#([a-z0-9_-]+))?$/i, (_, p, h) => `/${p.toLowerCase()}${h ? `#${h}` : ''}`)
     .replace(/^#([a-z0-9_-]+)$/i, (_, h) => `/#${h}`);
-  return normalized.startsWith('/') ? normalized : `/${normalized}`;
+  return cleanHref(normalized.startsWith('/') ? normalized : `/${normalized}`);
 }
 
 function friendlyLabel(href, rawLabel) {
@@ -151,6 +152,7 @@ function friendlyLabel(href, rawLabel) {
     .replace(/^https:\/\/tranzlife\.in/i, '')
     .replace(/\.html(?=#|$)/i, '')
     .replace(/^\//, '')
+    .replace(/^(policies|account)\//, '$1#')
     .toLowerCase();
   if (!label || /(?:index|policies|account|stories|sitemap)\.html(?:#|$)/i.test(label) || /^\/(?:policies|account|stories|sitemap|#|$)/i.test(label) || /^https?:\/\//i.test(label)) {
     return LINK_LABELS[key] || LINK_LABELS[key.split('#')[0]] || 'Click here';

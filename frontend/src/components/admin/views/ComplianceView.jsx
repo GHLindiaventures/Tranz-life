@@ -1,4 +1,5 @@
 'use client';
+import AdminLink from '../AdminLink.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import {
   api,
@@ -267,7 +268,7 @@ export default function ComplianceView({ admin, onChange }) {
         <>
           <nav className="tabs" aria-label="Status">
             {FILTERS.map(([k, label]) => (
-              <a
+              <AdminLink
                 key={k}
                 href="#/compliance"
                 aria-current={k === filter ? 'page' : undefined}
@@ -278,7 +279,7 @@ export default function ComplianceView({ admin, onChange }) {
               >
                 {label}
                 <em>{counts[k] || 0}</em>
-              </a>
+              </AdminLink>
             ))}
           </nav>
 

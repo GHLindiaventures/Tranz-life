@@ -135,7 +135,7 @@ function Contact() {
       <p>Follow us: {site.sameAs.map((u, i) => (
         <span key={u}>{i ? ' · ' : ''}<a href={u} target="_blank" rel="noopener noreferrer">{new URL(u).hostname.replace(/^www\./, '')}</a></span>
       ))}</p>
-      <p className="info-small">Orders, delivery and refunds: see our <a href="/policies#shipping">shipping</a> and <a href="/policies#refunds">refund</a> policies.</p>
+      <p className="info-small">Orders, delivery and refunds: see our <a href="/policies/shipping">shipping</a> and <a href="/policies/refunds">refund</a> policies.</p>
     </article>
   );
 }

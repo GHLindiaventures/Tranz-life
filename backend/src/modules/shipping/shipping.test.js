@@ -192,7 +192,7 @@ describe('automatic booking (SHIPROCKET_AUTO=true)', () => {
     expect(team.subject).toBe(`[Pack now · Primary] #${ref} · Delhivery Surface · AWB ${order.trackingNo}`);
     expect(team.text).toContain('Ships from: Primary');
     expect(team.html).toContain(`https://labels.test/`);
-    expect(team.text).toContain('https://tranzlife.in/admin#/shipments');
+    expect(team.text).toContain('https://tranzlife.in/admin/shipments');
     // the customer's "shipped" email went too
     expect(mailer.sent.some(m => m.to === 'asha@example.com')).toBe(true);
     // paid again (a duplicate webhook): nothing more happens

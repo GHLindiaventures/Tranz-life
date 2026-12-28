@@ -1,12 +1,11 @@
-// After `next build`: out/stories/, out/policies/, ... hold only Next's prefetch data for in-app navigation,
-// which this site does not use (every link is a full page load). Their being there makes Express and nginx
-// answer /stories with a redirect to /stories/ (a 404) instead of serving stories.html, so they are removed.
-// A folder is removed only if every file in it is Next's own (__next.*).
+// After `next build`: out/sitemap/, out/policies/, out/account/, ... hold Next's page data (__next.*) that <Link> loads
+// to change pages without a reload, so they are kept. (backend/src/app.js serves /sitemap as sitemap.html even though a
+// sitemap/ folder exists; Vercel's cleanUrls does the same.)
 // Then the search-engine side (docs/seo.md): the Stories and Products pages move to out/_shell/ (stories.html,
 // product.html), the templates the backend fills in for /stories and /products (backend/src/modules/seo), and
 // robots.txt is written (src/seo/crawlers.js). The sitemap and llms.txt change with the stories and products, so the
 // backend makes those.
-import { cpSync, readdirSync, renameSync, rmSync, statSync, existsSync } from 'node:fs';
+import { cpSync, renameSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -27,18 +26,6 @@ if (existsSync(join(nextBuild, 'index.html'))) {
 }
 
 if (!existsSync(out)) { console.error('postbuild: out/ not found'); process.exit(1); }
-
-for (const name of readdirSync(out)) {
-  const dir = join(out, name);
-  if (!statSync(dir).isDirectory() || !existsSync(join(out, `${name}.html`))) continue;
-  const files = readdirSync(dir);
-  if (files.every(f => f.startsWith('__next.'))) {
-    rmSync(dir, { recursive: true });
-    console.log(`postbuild: removed out/${name}/`);
-  } else {
-    console.warn(`postbuild: kept out/${name}/ (has other files)`);
-  }
-}
 
 const TEMPLATES = [['stories.html', 'stories.html'], ['products.html', 'product.html']];
 mkdirSync(join(out, '_shell'), { recursive: true });

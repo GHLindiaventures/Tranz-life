@@ -1,6 +1,7 @@
 // Tracks the current section and theme, and scrolls to sections.
 import { onPageLoad } from '../utils/on-load.js';
 import { state } from './state.js';
+import { currentSession, isCurrent, listen, loop, track } from './teardown.js';
 import { NSTAGE } from '../data/pipeline.js';
 import { $, $$ } from '../utils/dom.js';
 import { clamp } from '../utils/math.js';
@@ -21,9 +22,11 @@ function pageProgress(id){
 }
 
 function initPages(){
+  const visit = currentSession();
   const pages = $$('main > .page'); LAYOUT.pages = pages;
   const first = p => p.id === 'process' ? 'cream' : p.dataset.theme, last = p => p.id === 'process' ? 'green' : p.dataset.theme;
   function measure(){
+    if (!isCurrent(visit)) return;   // a late font/load callback after the home page was left
     LAYOUT.vh = window.innerHeight;
     LAYOUT.hs = pages.map(p => p.offsetHeight);
     LAYOUT.tops = pages.map(p => p.getBoundingClientRect().top + window.scrollY);
@@ -40,19 +43,19 @@ function initPages(){
     document.documentElement.style.setProperty('--sp', clamp(y/Math.max(1, document.documentElement.scrollHeight - LAYOUT.vh), 0, 1).toFixed(4));
   }
   let ticking = false;
-  window.addEventListener('scroll', () => { if (ticking) return; ticking = true; requestAnimationFrame(() => { ticking = false; update(); }); }, { passive:true });
-  window.addEventListener('resize', () => requestAnimationFrame(measure));
-  if ('ResizeObserver' in window){ let t; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(measure, 80); }).observe($('main')); }
+  listen(window, 'scroll', () => { if (ticking) return; ticking = true; requestAnimationFrame(() => { ticking = false; update(); }); }, { passive:true });
+  listen(window, 'resize', () => requestAnimationFrame(measure));
+  if ('ResizeObserver' in window){ let t; track(new ResizeObserver(() => { clearTimeout(t); t = setTimeout(measure, 80); })).observe($('main')); }
   // the nav theme follows the reaction slides, which change after scrolling stops
-  (function tick(){ requestAnimationFrame(tick); if (LAYOUT.reactor && pages[LAYOUT.cur] && pages[LAYOUT.cur].id === 'process') update(); })();
+  loop(() => { if (LAYOUT.reactor && pages[LAYOUT.cur] && pages[LAYOUT.cur].id === 'process') update(); });
 
   // anchors: smooth scroll to a section
-  document.addEventListener('click', e => {
+  listen(document, 'click', e => {
     const a = e.target.closest('a[href^="#"]'); if (!a) return;
     const id = a.getAttribute('href').slice(1); if (!id || !document.getElementById(id)) return;
     e.preventDefault(); scrollToPage(id);
   });
-  window.addEventListener('tl:goStage', e => {
+  listen(window, 'tl:goStage', e => {
     const i = pages.findIndex(p => p.id === 'process'); if (i < 0) return;
     scrollToY(LAYOUT.tops[i] + ((e.detail + .32)/NSTAGE)*(LAYOUT.hs[i] - LAYOUT.vh));
   });

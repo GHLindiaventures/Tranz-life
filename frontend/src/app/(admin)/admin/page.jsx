@@ -1,9 +1,4 @@
-import { pageMetadata } from '../../../seo/next-meta.js';
-import '../../../styles/admin-page.css';
-import AdminShell from '../../../components/admin/AdminShell.jsx';
-
-export const metadata = pageMetadata('admin.html');
-
+// /admin: AdminShell (layout.jsx) moves on to /admin/dashboard after sign-in, or to the page an old /admin#/… link names
 export default function AdminPage() {
-  return <AdminShell />;
+  return null;
 }

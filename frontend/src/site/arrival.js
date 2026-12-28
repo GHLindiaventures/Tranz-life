@@ -9,6 +9,7 @@ import { NEEDS } from '../data/needs.js';
 import { PRODUCTS } from '../data/products.js';
 import { $ } from '../utils/dom.js';
 import { reduce } from '../utils/media.js';
+import { later, listen, track } from './teardown.js';
 
 const TOPICS = { product:'Product question', retail:'Retail & distribution', corporate:'Corporate wellness', press:'Press' };
 const NAV_SPACE = 90;   // room for the fixed header above what was scrolled to
@@ -58,14 +59,14 @@ function openDeepLink(){
 
 // on arrival (once the page is built and the loader has gone) and whenever the address changes
 function initDeepLinks(){
-  const run = () => setTimeout(openDeepLink, 350);
+  const run = () => later(openDeepLink, 350);
   if ($('#loader')?.classList.contains('done')) run();
   else {
     const loader = $('#loader');
-    const watch = new MutationObserver(() => { if (loader.classList.contains('done')){ watch.disconnect(); run(); } });
+    const watch = track(new MutationObserver(() => { if (loader.classList.contains('done')){ watch.disconnect(); run(); } }));
     if (loader) watch.observe(loader, { attributes:true, attributeFilter:['class'] }); else run();
   }
-  window.addEventListener('hashchange', openDeepLink);
+  listen(window, 'hashchange', openDeepLink);
 }
 
 export { initDeepLinks };

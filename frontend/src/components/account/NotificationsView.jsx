@@ -1,4 +1,6 @@
 'use client';
+import Link from 'next/link';
+import { ROUTES } from '../../utils/routes.js';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from '../ui/toast.js';
 import { account } from '../../features/account/account-state.js';
@@ -58,7 +60,7 @@ export default function NotificationsView({ onBadge }) {
     return (
       <>
         <h1 className="ac-h">Notifications</h1>
-        <p className="ac-loading">Loading notifications…</p>
+        <p className="ac-loading" role="status">Loading notifications…</p>
       </>
     );
   }
@@ -80,7 +82,7 @@ export default function NotificationsView({ onBadge }) {
       {list.length ? (
         <div className="ac-list">
           {list.map((n, idx) => (
-            <a className={`ac-card ac-notif${n.unread ? ' unread' : ''}`} key={n.id || `${n.orderRef}:${idx}`} href={`#orders/${n.orderRef}`}>
+            <Link className={`ac-card ac-notif${n.unread ? ' unread' : ''}`} key={n.id || `${n.orderRef}:${idx}`} href={ROUTES.order(n.orderRef)}>
               <div className="ac-notif-top">
                 <span className={`ac-chip ${n.tone || 'ok'}`}>
                   <i aria-hidden="true" />
@@ -91,16 +93,16 @@ export default function NotificationsView({ onBadge }) {
               </div>
               <p className="ac-notif-msg">{n.message}</p>
               <span className="ac-notif-ref">Order {n.orderRef} ›</span>
-            </a>
+            </Link>
           ))}
         </div>
       ) : (
         <div className="ac-card ac-empty">
           <h2>No notifications yet</h2>
           <p>Updates when your order is placed, confirmed, shipped, or cancelled will show up here.</p>
-          <a className="ac-btn" href="index.html#shop">
+          <Link className="ac-btn" href="/#shop">
             Shop now
-          </a>
+          </Link>
         </div>
       )}
     </>

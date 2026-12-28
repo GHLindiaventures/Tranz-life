@@ -1,4 +1,6 @@
 'use client';
+import AdminLink from '../AdminLink.jsx';
+import { adminReplaceUrl } from '../../../features/admin/routes.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ago, api, dateTime, formDialog, inr, num, PAYMENT, plural, STEP, toast } from '../../../features/admin/lib.js';
 import { Badge, CopyButton, Empty, Loading, PageHead, Pager, Problem } from '../AdminUi.jsx';
@@ -161,7 +163,7 @@ export default function SupportView({ params, alerts, onChange }) {
       ...(q ? { q } : {}),
       ...(p > 1 ? { page: p } : {})
     }).toString();
-    history.replaceState(null, '', `#/support${queryStr ? `?${queryStr}` : ''}`);
+    adminReplaceUrl(`#/support${queryStr ? `?${queryStr}` : ''}`);
     setError(null);
     try {
       const res = await api(`/support?${queryStr}`);
@@ -190,7 +192,7 @@ export default function SupportView({ params, alerts, onChange }) {
       <div className="inbox-bar">
         <nav className="tabs" aria-label="Support status">
           {TABS.map(([k, label]) => (
-            <a
+            <AdminLink
               key={k}
               href={`#/support?${qs({ status: k, page: 1 })}`}
               aria-current={status === k ? 'page' : undefined}
@@ -202,7 +204,7 @@ export default function SupportView({ params, alerts, onChange }) {
             >
               {label}
               {data && <em>{num(data.counts[k] || 0)}</em>}
-            </a>
+            </AdminLink>
           ))}
         </nav>
 
@@ -315,7 +317,7 @@ export default function SupportView({ params, alerts, onChange }) {
                           <small>Customer</small>
                           <div className="q-kv-line">
                             {t.customerId ? (
-                              <a href={`#/customers/${t.customerId}`}>{cust.name || 'Customer'}</a>
+                              <AdminLink href={`#/customers/${t.customerId}`}>{cust.name || 'Customer'}</AdminLink>
                             ) : (
                               <b>{cust.name || 'Customer'}</b>
                             )}
@@ -325,9 +327,9 @@ export default function SupportView({ params, alerts, onChange }) {
                         <div className="q-kv">
                           <small>Order</small>
                           <div className="q-kv-line">
-                            <a className="mono" href={`#/orders/${t.orderRef}`}>
+                            <AdminLink className="mono" href={`#/orders/${t.orderRef}`}>
                               {t.orderRef}
-                            </a>
+                            </AdminLink>
                             {t.orderTotal ? <span> · {inr(t.orderTotal)}</span> : null}
                           </div>
                           {stageText && <span className="q-kv-sub">{stageText}</span>}
@@ -341,7 +343,7 @@ export default function SupportView({ params, alerts, onChange }) {
                       </div>
                       <div className="q-links">
                         <WhatsAppLink ticket={t} plain />
-                        <a href={`#/orders/${t.orderRef}`}>Open order →</a>
+                        <AdminLink href={`#/orders/${t.orderRef}`}>Open order →</AdminLink>
                       </div>
                     </footer>
                   </article>

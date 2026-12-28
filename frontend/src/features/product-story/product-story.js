@@ -6,6 +6,7 @@ import { $, $$ } from '../../utils/dom.js';
 import { clamp, ease, lerp, seeded, smooth } from '../../utils/math.js';
 import { reduce } from '../../utils/media.js';
 import { state } from '../../site/state.js';
+import { listen, loop } from '../../site/teardown.js';
 
 function initStory(){
   const root = $('#seq'), pin = $('#seqPin'), layer = $('#seqProds');
@@ -33,7 +34,7 @@ function initStory(){
     root.classList.toggle('stacked', mobile); root.classList.toggle('split', split);
     // features/hero/hero-jar.js lands the hero tub exactly where the first product stands (on the right: side +1)
     state.storyHand = split ? { x: W*(.5 + SPLIT_X), y: H*SPLIT_Y, ...splitBox(), rev: (state.storyHand?.rev || 0) + 1 } : null; };
-  window.addEventListener('resize', resize); resize();
+  listen(window, 'resize', resize); resize();
   // fit a product image inside a box (keeps the photo's own proportions)
   const ar = i => (imgs[i].naturalWidth || 1)/(imgs[i].naturalHeight || 1);
   function place(i, x, y, bw, bh, sc, op, blur, tilt){
@@ -57,8 +58,7 @@ function initStory(){
     return { s0, st, dur, fin, finSpan: mobile ? .14 : .12 };
   };
   let cur = 0, last = performance.now(), playing = false;
-  (function frame(now){
-    requestAnimationFrame(frame);
+  loop(function frame(now){
     const rect = root.getBoundingClientRect(), vh = window.innerHeight;
     if (rect.bottom < -vh*.2 || rect.top > vh*1.2){ last = now; return; }
     const dt = Math.min(.1, (now - last)/1000); last = now;
@@ -146,7 +146,7 @@ function initStory(){
       const under = below + cta.offsetHeight + 16 <= H;
       cta.style.top = (under ? below : title.offsetTop + title.offsetHeight + 16).toFixed(0) + 'px';
     }
-  })(performance.now());
+  });
   return { resize };
 }
 

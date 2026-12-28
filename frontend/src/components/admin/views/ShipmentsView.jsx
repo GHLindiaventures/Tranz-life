@@ -3,6 +3,8 @@
 // (Shiprocket, or by hand), checks the Shiprocket connection on request (sign-in, pickup address, wallet), and books
 // the courier or prints the label right from the list. Each order still opens in full on its own page. The boxes card
 // sets the box sizes the checkout packs orders into (and so the delivery charge); an owner edits them.
+import AdminLink from '../AdminLink.jsx';
+import { adminPath, adminReplaceUrl } from '../../../features/admin/routes.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ago, api, dateTime, formDialog, inr, num, plural, toast } from '../../../features/admin/lib.js';
 import { Badge, DataTable, DeliveryBadge, Empty, Loading, PageHead, Pager, Problem } from '../AdminUi.jsx';
@@ -98,9 +100,9 @@ function columns(reload) {
       title: 'Order',
       cell: (o) => (
         <>
-          <a className="link mono" href={`#/orders/${o.ref}`}>
+          <AdminLink className="link mono" href={`#/orders/${o.ref}`}>
             {o.ref}
-          </a>
+          </AdminLink>
           <span className="sub">{o.paidAt ? `Paid ${ago(o.paidAt)}` : dateTime(o.createdAt)}</span>
         </>
       )
@@ -437,7 +439,7 @@ export default function ShipmentsView({ params, refreshCounts, admin }) {
     async (st) => {
       const seq = ++reqSeqRef.current;
       const qs = shipQuery(st);
-      history.replaceState(null, '', `#/shipments${qs ? `?${qs}` : ''}`);
+      adminReplaceUrl(`#/shipments${qs ? `?${qs}` : ''}`);
       setError(null);
       try {
         const res = await api(`/shipping?${new URLSearchParams({ tab: st.tab, q: st.q, page: String(st.page) })}`);
@@ -485,7 +487,7 @@ export default function ShipmentsView({ params, refreshCounts, admin }) {
         {TABS.map(([key, label]) => (
           <a
             key={key}
-            href={`#/shipments?${shipQuery({ tab: key, q: qVal, page: 1 })}`}
+            href={adminPath(`#/shipments?${shipQuery({ tab: key, q: qVal, page: 1 })}`)}
             aria-current={key === tab ? 'page' : undefined}
             onClick={(e) => {
               e.preventDefault();

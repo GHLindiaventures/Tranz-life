@@ -158,7 +158,7 @@ A UTR typed by a customer is **not proof of payment**. Confirm only after you se
 4. Keep **automatic capture** on (Payment Capture settings, the default). An order is marked paid once its payment is captured.
 5. **QR code on a computer:** when the customer clicks "Show QR code", the server has Razorpay make a QR code for that order with **Razorpay QR Codes** (single use, exactly the order's amount, closes after 10 minutes, order number in its notes), and the page shows Razorpay's QR image. Its payment confirms the order like any other. Razorpay QR Codes must be enabled on the account (it is on TranzLife's). Don't put a QR code made in the Razorpay dashboard on the site: it has no amount and no order, so its payments can't confirm an order.
 6. Cards are typed into the site's own form and sent straight to Razorpay by its script (Custom Checkout). Razorpay may ask for a PCI DSS self-assessment questionnaire (SAQ A-EP) for this. If you'd rather avoid it, the card tab can open Razorpay's own card window instead.
-7. Complete Razorpay's KYC for live payments: PAN, bank account, GST if registered, business proof, probably an FSSAI licence for supplements. Razorpay also checks the website for **Terms, Privacy, Refund/Cancellation, Shipping and Contact pages**, which the site has on `policies.html`. When approved, swap in the `rzp_live_…` keys and a live webhook. With live keys the default test card (4111 1111 1111 1111, CVV 123) is refused by the server by itself.
+7. Complete Razorpay's KYC for live payments: PAN, bank account, GST if registered, business proof, probably an FSSAI licence for supplements. Razorpay also checks the website for **Terms, Privacy, Refund/Cancellation, Shipping and Contact pages**, which the site has on `policies.html`. When approved, swap in the `rzp_live_…` keys and a live webhook.
 8. Register the website address the shop runs on (`tranzlife.in`) in Razorpay's account settings: Razorpay fails payments that come from unregistered websites.
 
 9. Optional: ask Razorpay support to switch on **QR image content** (`qr_image_content`) for QR Codes. With it, Razorpay sends the QR code's `upi://` link and the page draws a clean QR code itself; without it, the page shows the middle of Razorpay's QR picture (the white card with the QR code), cropped so its branding stays out of view.
@@ -205,7 +205,7 @@ Codes are sent by **Twilio Verify** (emails through SendGrid). Until the backend
 ```
 frontend/                the website (Next.js, React)
 ├── src/
-│   ├── app/             pages (Next.js App Router): (home)/ home page, (pages)/ stories, policies, sitemap, (account)/account, (admin)/admin
+│   ├── app/             pages (Next.js App Router): (site)/ home page, my account, policies, sitemap and the section pages (about, science, ...), (shells)/ stories and products, (admin)/admin
 │   ├── components/      React components by area: home/, cart/, checkout/, account/, admin/, stories/, policies/, sitemap/, layout/ (header, footer, fonts), ui/ (toast, badges, lightbox)
 │   ├── site/            browser-only homepage animation modules, started by components/home/HomeBoot.jsx: home-runtime.js, intro, loader, smooth scroll, scroll animations, state
 │   ├── features/        one folder per page feature (hero, product-story, products, pipeline, science, lab, finder, cart, account, admin data and more)

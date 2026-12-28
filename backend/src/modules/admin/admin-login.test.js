@@ -61,7 +61,7 @@ beforeAll(async () => {
   expect((await first.login(OWNER)).status).toBe(200);
   ownerId = (await repo.findAdminForSignIn(db, OWNER.email)).admin.id;
   staffId = (await repo.insertAdmin(db, { email:STAFF.email, name:'Staff One', role:'staff', passwordHash:await hashPassword(STAFF.password) })).id;
-});
+}, 30000);
 
 beforeEach(async () => {
   await db.query('DELETE FROM otp_codes');

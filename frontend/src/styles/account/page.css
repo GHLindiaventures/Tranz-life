@@ -1,6 +1,9 @@
 /* The account page: sidebar (who is logged in, the sections) and the main panel (My Orders, one order, profile,
    addresses). Built by src/account-page.js and features/account/*-view.js. */
 body{background:var(--ground);min-height:100vh}
+/* keep the scrollbar's space even while a short page (the "Loading…" line) is showing, so moving between the account
+   pages never changes the page width and the centred layout does not jump left and right */
+html:has(.ac-page){scrollbar-gutter:stable}
 .ac-page{padding:calc(env(safe-area-inset-top,0px) + 118px) 0 80px}
 .ac-page .wrap{max-width:1200px;padding-left:max(24px,env(safe-area-inset-left,0px))}
 .ac-layout{display:grid;grid-template-columns:255px minmax(0,1fr);gap:22px;align-items:start}
@@ -16,7 +19,12 @@ body{background:var(--ground);min-height:100vh}
 .ac-sub{margin:0 0 12px;font-size:13px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
 .ac-sub:not(:first-child){margin-top:20px}
 .ac-list{display:grid;gap:12px}
-.ac-loading{color:var(--muted);font-size:15px}
+.ac-quiet{color:var(--muted);font-size:15px}
+/* loading: a card with a spinner where the content will appear, so it is clearly seen (every "Loading…" in My Account) */
+.ac-loading{display:flex;align-items:center;justify-content:center;gap:12px;min-height:200px;margin:0;padding:24px;background:#fff;border-radius:22px;border:1px solid rgba(31,70,35,.06);box-shadow:0 22px 44px -34px rgba(31,70,35,.4);color:var(--forest);font-size:16px;font-weight:700;text-align:center}
+.ac-loading::before{content:"";flex:none;width:22px;height:22px;border-radius:50%;border:3px solid var(--line-strong);border-top-color:var(--forest);animation:ac-spin .8s linear infinite}
+@keyframes ac-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ac-loading::before{animation-duration:2.4s}}
 .ac-btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 24px;border-radius:999px;background:var(--forest);color:#f4f8ef;font-weight:750;font-size:15px;text-decoration:none;transition:transform .2s,opacity .2s}
 .ac-btn:hover{transform:translateY(-1px)}
 .ac-btn:disabled{opacity:.6;cursor:wait}

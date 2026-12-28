@@ -41,7 +41,7 @@ A 25-second fail-safe always hides the loader, even if a 3D scene fails.
 - **Events.**
   - `tl:page` fires when the current section or theme changes. The nav and dock listen to it.
   - `tl:goStage` jumps to a pipeline stage.
-  - `tl:ordered` fires when the customer has paid (UTR sent, or test card paid; `detail`: ref, total, status, method). The bag listens to it and empties.
+  - `tl:ordered` fires when the customer has paid (UTR sent, or the payment confirmed; `detail`: ref, total, status, method). The bag listens to it and empties.
 - **Product images.** Only the client's own product images are shown. `features/products/product-images.js` exports `SHOTS` (square shots), `CUTS` (transparent cut-outs for the hero and the product story) and `DESIGNS` (full boards for the lightbox).
 - **Checkout and payments.**
   - Adding a product shows the mini bag bar (`features/cart/mini-bag.js`): the item just added, the bag's thumbnails, count, subtotal and free-delivery progress, with View bag / Checkout.

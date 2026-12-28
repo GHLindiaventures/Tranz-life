@@ -1,4 +1,5 @@
 'use client';
+import AdminLink from '../AdminLink.jsx';
 import { useEffect, useState } from 'react';
 import { API, api, dateTime, formDialog, num, toast } from '../../../features/admin/lib.js';
 import { Badge, Loading, PageHead, Problem } from '../AdminUi.jsx';
@@ -208,9 +209,9 @@ export default function SystemView({ admin }) {
             </dd>
             <dt>Full topic breakdown</dt>
             <dd>
-              <a className="link" href="#/analytics">
+              <AdminLink className="link" href="#/analytics">
                 View in Sales analytics →
-              </a>
+              </AdminLink>
             </dd>
           </dl>
         </section>

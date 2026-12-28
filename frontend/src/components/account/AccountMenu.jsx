@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from '../ui/toast.js';
 import {
@@ -10,9 +11,9 @@ import {
   ready
 } from '../../features/account/account-state.js';
 import { openLogin } from '../../features/account/login-dialog.js';
+import { ROUTES } from '../../utils/routes.js';
 
 const ASKED = 'tl-login-asked';
-const PAGE = 'account.html';
 
 const ICONS = {
   person: (
@@ -152,18 +153,18 @@ export default function AccountMenu() {
           <b>{user?.name || 'TranzLife customer'}</b>
           <small>{user ? loginLabel(user) : ''}</small>
         </p>
-        <a ref={firstLinkRef} href={`${PAGE}#orders`} onClick={() => setMenuOpen(false)}>
+        <Link ref={firstLinkRef} href={ROUTES.orders} onClick={() => setMenuOpen(false)}>
           {ICONS.orders}My Orders
-        </a>
-        <a href={`${PAGE}#notifications`} onClick={() => setMenuOpen(false)}>
+        </Link>
+        <Link href={ROUTES.notifications} onClick={() => setMenuOpen(false)}>
           {ICONS.bell}Notifications
-        </a>
-        <a href={`${PAGE}#profile`} onClick={() => setMenuOpen(false)}>
+        </Link>
+        <Link href={ROUTES.profile} onClick={() => setMenuOpen(false)}>
           {ICONS.profile}My Profile
-        </a>
-        <a href={`${PAGE}#addresses`} onClick={() => setMenuOpen(false)}>
+        </Link>
+        <Link href={ROUTES.addresses} onClick={() => setMenuOpen(false)}>
           {ICONS.pin}Saved addresses
-        </a>
+        </Link>
         <button
           type="button"
           onClick={async () => {

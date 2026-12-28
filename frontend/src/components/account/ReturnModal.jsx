@@ -1,4 +1,6 @@
 'use client';
+import Link from 'next/link';
+import { ROUTES } from '../../utils/routes.js';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { toast } from '../ui/toast.js';
 import { account } from '../../features/account/account-state.js';
@@ -464,13 +466,13 @@ const ReturnModal = forwardRef(function ReturnModal({ order, onOrderUpdated }, r
                   Return and replacement requests must be made within <b>48 hours</b> of delivery. Opened, used, or
                   tampered consumables do not qualify for change-of-mind returns. Please email photos/supporting evidence
                   to <a href="mailto:info@tranzlife.in">info@tranzlife.in</a> with your order ID. See{' '}
-                  <a href="policies.html#shipping" target="_blank" rel="noopener">
+                  <Link href={ROUTES.policy('shipping')} target="_blank" rel="noopener">
                     Shipping
-                  </a>{' '}
+                  </Link>{' '}
                   &amp;{' '}
-                  <a href="policies.html#refunds" target="_blank" rel="noopener">
+                  <Link href={ROUTES.policy('refunds')} target="_blank" rel="noopener">
                     Cancellation &amp; Refunds
-                  </a>
+                  </Link>
                   .
                 </p>
 

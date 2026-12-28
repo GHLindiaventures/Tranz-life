@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import AccountMenu from './AccountMenu.jsx';
 import BagButton from '../cart/BagButton.jsx';
 
@@ -6,22 +7,22 @@ import BagButton from '../cart/BagButton.jsx';
 export default function AccountHeader() {
   return (
     <header className="nav" id="nav">
-      <a className="brand" href="index.html#home" aria-label="TranzLife Biosciences home">
+      <Link className="brand" href="/#home" aria-label="TranzLife Biosciences home">
         <span className="logo-em" aria-hidden="true" />
         <span className="logo-word" aria-hidden="true" />
-      </a>
+      </Link>
       <nav className="nav-pills" aria-label="Main">
-        <a href="index.html#home">Home</a>
-        <a href="index.html#products">Products</a>
-        <a href="index.html#shop">Shop</a>
+        <Link href="/#home">Home</Link>
+        <Link href="/#products">Products</Link>
+        <Link href="/#shop">Shop</Link>
       </nav>
       <div className="nav-act">
         <AccountMenu />
         <BagButton />
-        <a className="pill" href="index.html#shop">
+        <Link className="pill" href="/#shop">
           <i aria-hidden="true">↗</i>
           <b>Shop all</b>
-        </a>
+        </Link>
       </div>
     </header>
   );

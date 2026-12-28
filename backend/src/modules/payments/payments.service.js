@@ -286,7 +286,7 @@ function createPaymentService({ db, gateways = [], mailer = null, onPaid = null,
       catch(err){ log.warn(`[${g.name}] ${order.ref}: could not end its order there: ${err.message}`); }
     }
   }
-  // the checkout ended unpaid (expired, replaced, left by the customer), or it was paid by the default test card
+  // the checkout ended unpaid (expired, replaced, left by the customer)
   const endCheckout = order => closeOpen(order);
 
   // ---------- callbacks ----------
@@ -325,7 +325,7 @@ function createPaymentService({ db, gateways = [], mailer = null, onPaid = null,
   return {
     check, checkNow, orderQr, appLinks, endCheckout, confirmRazorpay, handleWebhook, sendPaymentMail,
     hostedCheckout, ownFormOptions, leaveHosted,
-    // real money: at least one gateway has live keys (the default test card is refused then)
+    // real money: at least one gateway has live keys (shipping books couriers by itself only when payments are real)
     live:gateways.some(g => g.mode === 'live'),
     gateways:gateways.map(g => ({ name:g.name, mode:g.mode }))
   };

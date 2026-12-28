@@ -77,7 +77,7 @@ function extractReplyText(json) {
 
 function normalisePageContext(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const seg = String(raw.path || '').trim().toLowerCase().replace(/\/+$/, '').split('/').pop() || '';
+  const seg = String(raw.path || '').trim().toLowerCase().split('/').filter(Boolean)[0] || '';
   const path = PAGE_ALIASES.get(seg) || 'index.html';
   const rawHash = String(raw.hash || '').trim();
   const hash = /^#[a-z0-9_-]{1,50}$/i.test(rawHash) ? rawHash : '';

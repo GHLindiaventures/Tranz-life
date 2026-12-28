@@ -1,4 +1,6 @@
 'use client';
+import AdminLink from '../AdminLink.jsx';
+import { adminReplaceUrl } from '../../../features/admin/routes.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ago,
@@ -274,7 +276,7 @@ export default function ReturnsView({ admin, params, onChange }) {
       ...(q ? { q } : {}),
       ...(p > 1 ? { page: p } : {})
     }).toString();
-    history.replaceState(null, '', `#/returns?${qs}`);
+    adminReplaceUrl(`#/returns?${qs}`);
     setError(null);
     try {
       const res = await api(`/returns?${qs}`);
@@ -305,7 +307,7 @@ export default function ReturnsView({ admin, params, onChange }) {
 
       <nav className="tabs" aria-label="Return status">
         {TABS.map(([k, label]) => (
-          <a
+          <AdminLink
             key={k}
             href={`#/returns?status=${k}`}
             aria-current={k === status ? 'page' : undefined}
@@ -317,7 +319,7 @@ export default function ReturnsView({ admin, params, onChange }) {
           >
             {label}
             {data && <em>{num(data.counts[k] || 0)}</em>}
-          </a>
+          </AdminLink>
         ))}
       </nav>
 
@@ -466,7 +468,7 @@ export default function ReturnsView({ admin, params, onChange }) {
                             <small>Customer</small>
                             <div className="q-kv-line">
                               {r.customerId ? (
-                                <a href={`#/customers/${r.customerId}`}>{c.name || 'Customer'}</a>
+                                <AdminLink href={`#/customers/${r.customerId}`}>{c.name || 'Customer'}</AdminLink>
                               ) : (
                                 <b>{c.name || 'Customer'}</b>
                               )}
@@ -477,9 +479,9 @@ export default function ReturnsView({ admin, params, onChange }) {
                         <div className="q-kv">
                           <small>Order</small>
                           <div className="q-kv-line">
-                            <a className="mono" href={`#/orders/${r.orderRef}`}>
+                            <AdminLink className="mono" href={`#/orders/${r.orderRef}`}>
                               {r.orderRef}
-                            </a>
+                            </AdminLink>
                             {r.type === 'return' && !['rejected', 'cancelled'].includes(r.status) && (
                               <span> · {inr(r.refundAmount)}</span>
                             )}
@@ -494,7 +496,7 @@ export default function ReturnsView({ admin, params, onChange }) {
                       </div>
                       <div className="q-links">
                         <WhatsAppLink ticket={r} plain refText={refText} />
-                        <a href={`#/orders/${r.orderRef}`}>Open order →</a>
+                        <AdminLink href={`#/orders/${r.orderRef}`}>Open order →</AdminLink>
                       </div>
                     </footer>
                   </article>

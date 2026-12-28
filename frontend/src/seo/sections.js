@@ -1,7 +1,7 @@
 // The site's main sections as pages of their own (/about, /benefits, /process, /science, /contact), so search engines
 // can show them as sitelinks under a "TranzLife" search and AI assistants can quote and link each one. The home page
 // keeps the same sections as scroll anchors (#benefits, …); these pages carry the same facts as plain server-built text.
-// Pure data, no browser or Node calls: Next.js (pages.js, app/(pages)/*) and the backend (sitemap, llms.txt) share it.
+// Pure data, no browser or Node calls: Next.js (pages.js, app/(site)/*) and the backend (sitemap, llms.txt) share it.
 // Wording rule (as everywhere on the site): wellness "supports / designed for", never treats, cures or prevents.
 
 const SECTION_PAGES = [
@@ -79,7 +79,7 @@ const SECTION_PAGES = [
     llm: 'email, phone/WhatsApp, address and the enquiry form',
     faqs: [
       ['How do I contact TranzLife?', 'Email info@tranzlife.in, call or WhatsApp +91 91503 94443, or use the form on tranzlife.in/contact.'],
-      ['Does TranzLife deliver across India?', 'Yes. TranzLife sells through its website and delivers across India. See the shipping policy at tranzlife.in/policies#shipping.']
+      ['Does TranzLife deliver across India?', 'Yes. TranzLife sells through its website and delivers across India. See the shipping policy at tranzlife.in/policies/shipping.']
     ]
   }
 ];

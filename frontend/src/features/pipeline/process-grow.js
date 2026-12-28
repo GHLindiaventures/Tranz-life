@@ -16,6 +16,7 @@
 import { ScrollTrigger, gsap } from '../../lib/gsap.js';
 import { reduce } from '../../utils/media.js';
 import { $ } from '../../utils/dom.js';
+import { listen } from '../../site/teardown.js';
 
 const ENTER = 40;               // the video starts to grow when the top of the section is this % down the screen
 const GROW = 1;                 // length of the grow timeline (only proportions matter: it is spread over the scroll distance)
@@ -99,7 +100,7 @@ function initProcessGrow(){
   // the sentence moves a little when the fonts arrive; measure again then
   ScrollTrigger.refresh();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => ScrollTrigger.refresh());
-  window.addEventListener('load', () => ScrollTrigger.refresh());
+  listen(window, 'load', () => ScrollTrigger.refresh());
 }
 
 export { initProcessGrow };

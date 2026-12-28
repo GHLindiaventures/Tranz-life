@@ -132,7 +132,7 @@ It expires in ${expiresMinutes} minutes. If this was not you, someone knows your
 }
 
 // "Track your order": this order in My Orders (the customer signs in first, if they are not already)
-const trackOrderUrl = (siteUrl, ref) => (siteUrl ? `${String(siteUrl).replace(/\/+$/, '')}/account.html#orders/${encodeURIComponent(ref)}` : '');
+const trackOrderUrl = (siteUrl, ref) => (siteUrl ? `${String(siteUrl).replace(/\/+$/, '')}/account/order?ref=${encodeURIComponent(ref)}` : '');
 const trackButtonHtml = url => (url
   ? `<div style="margin-top:22px;text-align:center;"><a href="${esc(url)}" style="display:inline-block;background:#24502a;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 28px;border-radius:999px;">Track your order</a></div>`
   : '');
@@ -244,7 +244,7 @@ function orderAdminAlertEmail({ order, to }){
 }
 
 // ---------- team alerts from the automatic courier booking (shipping.service.js) ----------
-const shipmentsUrl = siteUrl => siteUrl ? `${siteUrl.replace(/\/+$/, '')}/admin#/shipments` : '';
+const shipmentsUrl = siteUrl => siteUrl ? `${siteUrl.replace(/\/+$/, '')}/admin/shipments` : '';
 
 // the courier is booked: print the label, pack, and hand the parcel to the courier at pickup
 // warehouse: the pickup address it ships from (with several warehouses, the team there packs it)
