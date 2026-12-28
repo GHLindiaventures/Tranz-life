@@ -138,6 +138,10 @@ export const POLICIES = [
 
       { t: 'h3', text: '4. Shipping Charges' },
       { t: 'p', text: 'Shipping charges, if applicable, will be displayed at checkout before payment confirmation.' },
+      {
+        t: 'p',
+        text: 'Cash on delivery, where offered (orders up to ₹1,500 to PIN codes where our courier partner collects cash), carries the courier’s cash-collection charge in addition to the delivery charge; on orders eligible for free delivery, only that charge applies. The exact amount is shown at checkout before the order is placed, and is paid to the delivery partner in cash or by UPI on delivery.'
+      },
       { t: 'p', text: 'Promotional free-shipping offers may be subject to minimum order values or other stated conditions.' },
 
       { t: 'h3', text: '5. Order Tracking' },

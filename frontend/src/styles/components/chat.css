@@ -374,7 +374,7 @@ html.menu-open .tl-chat-root{opacity:0;pointer-events:none}
 .tl-chat-root .tl-chat-send:active:not(:disabled){transform:scale(.97)}
 .tl-chat-root .tl-chat-send:disabled{opacity:.5;cursor:wait}
 
-@media (max-width:1080px){
+@media (max-width:1180px){
   html.mb-on .tl-chat-root .tl-chat-fab{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
   html.mb-on .tl-chat-root .tl-chat-teaser{bottom:calc(148px + env(safe-area-inset-bottom,0px))}
   /* 16px prevents automatic browser zoom when focusing inputs on iOS/mobile */
@@ -382,11 +382,11 @@ html.menu-open .tl-chat-root{opacity:0;pointer-events:none}
   .tl-chat-root .tl-chat-support-in{font-size:16px}
   .tl-chat-root .tl-chat-in::placeholder{font-size:14.5px}
 }
-@media (min-width:601px) and (max-width:1080px){
+@media (min-width:641px) and (max-width:1180px){
   .tl-chat-root .tl-chat-box{height:min(504px,calc(100dvh - 110px))}
   html.mb-on .tl-chat-root .tl-chat-box{bottom:calc(148px + env(safe-area-inset-bottom,0px));height:min(460px,calc(100dvh - 170px))}
 }
-@media (max-width:600px){
+@media (max-width:640px){
   html.tl-chat-open{overflow:hidden}
   html.tl-chat-open .tl-chat-root .tl-chat-fab,
   html.tl-chat-open .tl-chat-root .tl-chat-teaser{opacity:0;pointer-events:none;visibility:hidden}
@@ -433,7 +433,7 @@ html.menu-open .tl-chat-root{opacity:0;pointer-events:none}
   .tl-chat-root .tl-chat-in{padding:8px 0}
   .tl-chat-root .tl-chat-send{height:40px;padding:0 16px;font-size:13.5px}
 }
-@media (max-width:380px){
+@media (max-width:420px){
   .tl-chat-root .tl-chat-card{gap:10px;padding:9px 10px}
   .tl-chat-root .tl-chat-card-img{width:48px;height:48px}
 }

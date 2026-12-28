@@ -46,7 +46,7 @@
 
 html.ben-flying #flight{opacity:0 !important;transition:opacity .15s}
 
-@media (max-width:760px){
+@media (max-width:640px){
   .ben-head{flex-direction:column;align-items:flex-start;gap:14px}
   .ben-head .h2{font-size:clamp(1.9rem,8.4vw,2.6rem)}
   .ben-stage{margin-top:22px}

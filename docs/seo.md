@@ -13,6 +13,19 @@ The canonical address of every page is **https://tranzlife.in** (set `SEO_SITE_U
 | `/llms.txt` | Made live by the backend: a plain-text map of the business, its products and its stories, for AI assistants |
 | IndexNow | A changed story is announced to Bing and the other IndexNow engines (off until `INDEXNOW_KEY` is set) |
 
+## Section pages (sitelinks)
+
+`/about`, `/benefits`, `/process`, `/science` and `/contact` are real, server-built pages (titles, descriptions, FAQs in
+`frontend/src/seo/sections.js`; layout in `frontend/src/components/info/SectionPage.jsx`, content from the same `src/data`
+files as the home page). The header and footer link to them, the home page carries a `SiteNavigationElement` list, and
+the sitemap and `llms.txt` list them. Google chooses sitelinks itself; these pages make them possible.
+`/llms-full.txt` (backend) is the whole site (sections, products, every story's text) as one file for AI assistants.
+
+## Launch stories
+
+`backend/src/db/migrations/016_launch_stories.sql` publishes the 23 wellness guides that were in the code before stories
+moved to the admin panel (commit 5fe4041). It only adds a story whose address is free, so it never overwrites admin edits.
+
 ## Addresses
 
 | Address | What it is |

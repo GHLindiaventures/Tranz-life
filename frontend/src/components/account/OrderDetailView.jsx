@@ -206,7 +206,8 @@ function TrackingCard({ order: o, onOrderUpdated }) {
     );
   }
 
-  if (o.status !== 'paid') {
+  // paid, or cash on delivery (it ships the same way; paid when it is delivered)
+  if (o.status !== 'paid' && o.status !== 'cod') {
     return (
       <section className="ac-card">
         <div className={`ac-note ${stage.tone}`}>
@@ -329,6 +330,7 @@ function TrackingCard({ order: o, onOrderUpdated }) {
 }
 
 function formatPaymentMethod(pay, o) {
+  if (pay.method === 'cod') return 'Cash on delivery';
   if (pay.method === 'card') {
     const raw = String(pay.brand || '').trim();
     const brand = PAY_BRANDS[raw.toLowerCase()] || raw;
@@ -348,6 +350,7 @@ function formatPaymentMethod(pay, o) {
 
 function paymentStatusBadge(o, pay, ret) {
   const paidAmt = Number(pay.amount || o.total || 0);
+  if (o.status === 'cod') return { tone: 'wait', text: 'Pay on delivery' };
   if (o.status === 'paid') {
     if (ret.refunded >= paidAmt && paidAmt > 0) return { tone: 'done', text: 'Refunded' };
     if (ret.refunded > 0) return { tone: 'done', text: 'Partially refunded' };
@@ -397,7 +400,7 @@ function PricePaymentCard({ order: o }) {
           <dd className={o.shipping ? undefined : 'ac-free'}>{o.shipping ? inr(o.shipping) : 'Free'}</dd>
         </div>
         <div className="total">
-          <dt>{o.status === 'paid' || pay.paidAt ? 'Total Paid' : 'Total'}</dt>
+          <dt>{o.status === 'paid' || pay.paidAt ? 'Total Paid' : o.status === 'cod' ? 'To pay on delivery' : 'Total'}</dt>
           <dd>{inr(o.total)}</dd>
         </div>
         {totalRefunded > 0 && (
@@ -451,7 +454,12 @@ function PricePaymentCard({ order: o }) {
         )}
       </div>
 
-      {o.status === 'rejected' && o.rejectedReason ? (
+      {o.status === 'cod' ? (
+        <p className="ac-pay-note">
+          Please keep <b>{inr(o.total)}</b> ready. You can pay the delivery partner in cash or by UPI when your order
+          arrives.
+        </p>
+      ) : o.status === 'rejected' && o.rejectedReason ? (
         <p className="ac-pay-note bad">{o.rejectedReason}</p>
       ) : o.status === 'verifying' ? (
         <p className="ac-pay-note">Matching your UPI reference against our bank statement.</p>

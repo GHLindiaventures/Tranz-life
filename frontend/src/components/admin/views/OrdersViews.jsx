@@ -37,6 +37,7 @@ const TABS = [
   ['shipped', 'Shipped'],
   ['delivery_failed', 'Delivery failed'],
   ['delivered', 'Delivered'],
+  ['cod', 'COD to collect'],
   ['cancelled', 'Cancelled'],
   ['refund_due', 'Refund due']
 ];
@@ -70,12 +71,15 @@ const EVENT = {
   utr_rejected: 'Payment rejected',
   paid: 'Payment confirmed',
   paid_twice: 'Paid a second time',
+  cod_confirmed: 'Confirmed for cash on delivery',
+  paid_after_cod: 'Paid online after choosing cash on delivery',
   paid_after_cancel: 'Paid after it was cancelled',
   packed: 'Packed',
   shipped: 'Shipped',
   out_for_delivery: 'Out for delivery',
   delivered: 'Delivered',
   delivery_failed: 'Delivery failed, returned to us',
+  courier_update: 'Courier update',
   cancelled: 'Cancelled',
   refunded: 'Refund recorded',
   return_requested: 'Return / replacement requested',
@@ -94,6 +98,7 @@ const EVENT = {
 
 function payTypeLabel(p) {
   if (!p) return '';
+  if (p.method === 'cod') return 'Cash on delivery';
   if (p.method === 'card') {
     const card = [BRAND[p.brand] || p.brand, p.last4 ? `•••• ${p.last4}` : ''].filter(Boolean).join(' ');
     return card ? `Card · ${card}` : 'Card';
@@ -109,7 +114,13 @@ function eventText(e) {
       return d.utr ? `Reference ${d.utr}` : null;
     case 'utr_rejected':
       return d.reason || null;
+    case 'cod_confirmed':
+      return [d.total ? `${inr(d.total)} to collect` : null, d.shipping != null ? `delivery ${d.shipping ? inr(d.shipping) : 'free'}` : null, d.courier]
+        .filter(Boolean).join(' · ') || null;
+    case 'paid_after_cod':
+      return `${gatewayLabel(d.via)} ${d.paymentId}: refund it from the ${gatewayLabel(d.via)} dashboard (the courier still collects on delivery)`;
     case 'paid': {
+      if (d.via === 'cod') return `Cash collected on delivery${d.amount ? ` · ${inr(d.amount)}` : ''}`;
       const type = d.method === 'card' || d.via === 'test_card' ? 'Card' : 'UPI';
       const ref = d.paymentId || d.reference || null;
       return d.via === 'test_card'
@@ -122,7 +133,9 @@ function eventText(e) {
     case 'paid_after_cancel':
       return `${gatewayLabel(d.via)} ${d.paymentId}: refund it from the ${gatewayLabel(d.via)} dashboard`;
     case 'shipped':
-      return d.trackingNo ? `${d.courier} · ${d.trackingNo}` : null;
+      return d.trackingNo ? [d.courier, d.trackingNo, d.from ? `from ${d.from}` : null].filter(Boolean).join(' · ') : null;
+    case 'courier_update':
+      return d.status || null;
     case 'cancelled':
       return (d.reason || '') + (d.refundDue ? ' (refund due)' : '');
     case 'refunded':
@@ -156,9 +169,9 @@ function eventText(e) {
 function whatsappOrderUrl(o) {
   const first = o.customer.name.split(' ')[0];
   const text =
-    o.status === 'paid' && o.trackingNo
+    (o.status === 'paid' || o.status === 'cod') && o.trackingNo
       ? `Hi ${first}, your TranzLife order ${o.ref} has shipped with ${o.courier}. Tracking number: ${o.trackingNo}.`
-      : o.status === 'paid'
+      : o.status === 'paid' || o.status === 'cod'
         ? `Hi ${first}, your TranzLife order ${o.ref} (${inr(o.total)}) is confirmed. Thank you!`
         : o.status === 'rejected'
           ? `Hi ${first}, we could not confirm your payment for TranzLife order ${o.ref}. Please reach out if you need help.`
@@ -209,7 +222,11 @@ const COLUMNS = [
     cell: (o) => (
       <>
         <PaymentBadge order={o} />
-        {o.payment?.method && <span className="sub">{o.payment.method === 'card' ? 'Card' : 'UPI'}</span>}
+        {o.cod ? (
+          <span className="sub">Cash on delivery</span>
+        ) : (
+          o.payment?.method && <span className="sub">{o.payment.method === 'card' ? 'Card' : 'UPI'}</span>
+        )}
       </>
     )
   },
@@ -218,7 +235,7 @@ const COLUMNS = [
     cell: (o) => (
       <>
         <DeliveryBadge order={o} />
-        {o.status !== 'paid' && !(o.status === 'cancelled' && o.refundDue) && <span className="faint">—</span>}
+        {o.status !== 'paid' && o.status !== 'cod' && !(o.status === 'cancelled' && o.refundDue) && <span className="faint">—</span>}
       </>
     )
   }
@@ -441,7 +458,9 @@ function NextStepCard({ order: o, admin, onDone }) {
           text:
             o.status === 'paid'
               ? `It is paid: its items go back into stock, and you then refund ${inr(o.total)} to the customer.`
-              : 'The customer sees the reason in My Orders.',
+              : o.status === 'cod'
+                ? 'Cash on delivery: its items go back into stock. Nothing was paid, so there is nothing to refund.'
+                : 'The customer sees the reason in My Orders.',
           fields: [{ name: 'reason', label: 'Reason (the customer sees it)', value: 'Cancelled at your request.' }],
           submit: 'Cancel order',
           danger: true,
@@ -474,6 +493,46 @@ function NextStepCard({ order: o, admin, onDone }) {
       }
     />
   );
+
+  // Shiprocket (when set up on the server): books the courier, fills in the courier and AWB, emails the customer
+  const bookBtn = (label, tone = 'primary') =>
+    o.courierBooking ? (
+      <StepBtn
+        label={label}
+        tone={tone}
+        after={onDone}
+        run={() =>
+          formDialog({
+            title: `Book a courier for ${o.ref}?`,
+            text: 'Shiprocket picks the courier, gives the tracking number (AWB) and books the pickup. The customer is emailed. Then print the label and stick it on the parcel.',
+            fields: [],
+            submit: 'Book courier',
+            onSubmit: () => post('book-courier', {})
+          })
+        }
+      />
+    ) : null;
+
+  const labelBtn =
+    o.courierBooking && o.shipment?.booked ? (
+      <StepBtn
+        label="Print label"
+        tone="ghost"
+        after={onDone}
+        run={async () => {
+          const tab = window.open('', '_blank');
+          try {
+            const { url } = await api(`/orders/${o.ref}/label`);
+            if (tab) tab.location.href = url;
+            else window.location.href = url;
+          } catch (err) {
+            tab?.close();
+            throw err;
+          }
+          return null;
+        }}
+      />
+    ) : null;
 
   const failedBtn = (
     <StepBtn
@@ -560,9 +619,10 @@ function NextStepCard({ order: o, admin, onDone }) {
   if (!o.deliveryStep) {
     return wrap(
       '',
-      'Paid. Pack the order next.',
+      `${o.status === 'cod' ? `Cash on delivery: the courier collects ${inr(o.total)}.` : 'Paid.'} Pack the order next${o.parcel?.pickup ? ` at the ${o.parcel.pickup} warehouse` : ''}.${o.shipment?.error ? ` Courier booking failed: ${o.shipment.error}` : ''}`,
       <>
-        {moveBtn('packed')}
+        {bookBtn('Book courier')}
+        {moveBtn('packed', o.courierBooking ? '' : 'primary')}
         {shipBtn('Ship…', '')}
         {cancelBtn}
       </>
@@ -571,9 +631,10 @@ function NextStepCard({ order: o, admin, onDone }) {
   if (o.deliveryStep === 'packed') {
     return wrap(
       '',
-      'Packed. Ship it next and add the tracking number.',
+      `Packed. Ship it next and add the tracking number.${o.shipment?.error ? ` Courier booking failed: ${o.shipment.error}` : ''}`,
       <>
-        {shipBtn('Ship…')}
+        {bookBtn('Book courier')}
+        {shipBtn('Ship…', o.courierBooking ? '' : 'primary')}
         {cancelBtn}
       </>
     );
@@ -581,8 +642,9 @@ function NextStepCard({ order: o, admin, onDone }) {
   if (o.deliveryStep === 'shipped') {
     return wrap(
       '',
-      `Shipped${o.trackingNo ? ` with ${o.courier}, tracking number ${o.trackingNo}` : ''}.`,
+      `Shipped${o.trackingNo ? ` with ${o.courier}, tracking number ${o.trackingNo}` : ''}.${o.status === 'cod' ? ` Cash on delivery: the courier collects ${inr(o.total)}; marking it delivered marks it paid.` : ''}`,
       <>
+        {labelBtn}
         {moveBtn('out_for_delivery')}
         {moveBtn('delivered', '')}
         {shipBtn(o.trackingNo ? 'Edit tracking' : 'Add tracking', 'ghost')}
@@ -605,7 +667,8 @@ function NextStepCard({ order: o, admin, onDone }) {
       'bad',
       `Delivery failed${o.deliveryFailedReason ? `: “${o.deliveryFailedReason}”` : ''}. The parcel is being returned to us. Contact the customer, then ship it again with the new tracking number, or cancel it${o.status === 'paid' ? ` and refund ${inr(o.total)}` : ''}.`,
       <>
-        {shipBtn('Ship again…')}
+        {bookBtn('Book courier again')}
+        {shipBtn('Ship again…', o.courierBooking ? '' : 'primary')}
         {cancelBtn}
       </>
     );

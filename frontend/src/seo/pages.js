@@ -3,11 +3,36 @@
 import { PRODUCTS } from '../data/products.js';
 import { esc } from '../utils/html.js';
 import { fromBuiltIn, productView } from './catalog.js';
-import { graph, itemListNode, websiteNode } from './schema.js';
+import { breadcrumbNode, faqNode, graph, itemListNode, websiteNode } from './schema.js';
+import { SECTION_PAGES, sectionPage } from './sections.js';
+
+const PAGE_TYPES = { about: 'AboutPage', contact: 'ContactPage' };
+
+// /about, /benefits, /process, /science, /contact (sections.js)
+function sectionMeta(site, sec){
+  const url = site.abs(sec.path);
+  return {
+    title: sec.title, description: sec.description, path: sec.path,
+    jsonLd: [graph(site, websiteNode(site),
+      { '@type': PAGE_TYPES[sec.key] || 'WebPage', '@id': `${url}#page`, url, name: sec.h1, description: sec.description,
+        inLanguage: site.language, isPartOf: { '@id': site.abs('/#website') }, about: { '@id': site.abs('/#organization') } },
+      breadcrumbNode(site, [['Home', '/'], [sec.label, sec.path]]),
+      faqNode(site, sec.path, sec.faqs.map(([q, a]) => ({ q, a }))))]
+  };
+}
+
+// the main menu, for search engines choosing sitelinks
+const navNode = site => ({
+  '@type': 'ItemList', '@id': site.abs('/#navigation'), name: 'Main menu',
+  itemListElement: [['Products', '/products'], ...SECTION_PAGES.map(s => [s.label, s.path]), ['Stories', '/stories']]
+    .map(([name, path], i) => ({ '@type': 'SiteNavigationElement', position: i + 1, name, url: site.abs(path) }))
+});
 
 // file name -> the page's tags (without the site: those come from createSite)
 function staticPage(site, file){
   const products = PRODUCTS.map(p => productView(fromBuiltIn(p)));
+  const sec = sectionPage(String(file).replace(/\.html$/, ''));
+  if (sec) return sectionMeta(site, sec);
   switch (file){
     case 'index.html':
       return {
@@ -16,7 +41,8 @@ function staticPage(site, file){
           + 'roll-ons, Liver Booster and Energy Booster. Made in India, delivered across India.',
         path: '/',
         jsonLd: [graph(site, websiteNode(site),
-          itemListNode(site, 'TranzLife products', products.map(p => ({ name: p.name, path: p.path }))))]
+          itemListNode(site, 'TranzLife products', products.map(p => ({ name: p.name, path: p.path }))),
+          navNode(site))]
       };
     case 'policies.html':
       return {
@@ -55,7 +81,7 @@ function homeNoscript(site){
       <p>${esc(site.description)}</p>
       <h2 style="margin:18px 0 6px">Products</h2>
       <ul>${items.map(p => `<li><a href="${esc(p.path)}">${esc(p.name)}</a>: ${esc(p.description)} ${esc(p.size)}, ₹${p.price.toLocaleString('en-IN')}.</li>`).join('')}</ul>
-      <p><a href="/products">All products</a> · <a href="/stories">Stories</a> · <a href="/policies">Policies</a> · <a href="mailto:${esc(site.email)}">${esc(site.email)}</a></p>
+      <p><a href="/products">All products</a> · ${SECTION_PAGES.map(p => `<a href="${p.path}">${esc(p.label)}</a>`).join(' · ')} · <a href="/stories">Stories</a> · <a href="/policies">Policies</a> · <a href="mailto:${esc(site.email)}">${esc(site.email)}</a></p>
       <style>.loader{display:none!important}</style>
     </div>
   </noscript>`;

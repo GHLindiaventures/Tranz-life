@@ -30,7 +30,8 @@ const QR_TEXT = {
 const QR_MINUTES = 10;
 const FRAMED_QR = { width: 674, height: 1644 };
 
-// Step 2 of checkout: UPI (QR on desktop, apps on mobile, or company fallback QR) and Card payments.
+// Step 2 of checkout: UPI (QR on desktop, apps on mobile, or company fallback QR) and Card payments, or Cash on Delivery
+// (order.cod: confirmed with its own delivery charge, nothing paid now).
 const PaymentStep = forwardRef(function PaymentStep(
   {
     hidden,
@@ -354,6 +355,37 @@ const PaymentStep = forwardRef(function PaymentStep(
       onSetError(err.message);
     }
   };
+
+  // --- Cash on delivery (order.cod.available): the server confirms the order with the COD delivery charge; nothing is
+  // paid now. A payment that had just arrived wins: the order is paid instead.
+  const placeCod = async () => {
+    const was = orderRef.current;
+    if (busy || !was?.cod?.available) return;
+    onSetError('');
+    nextPayRun();
+    setBusy('Placing your order…');
+    try {
+      const r = await gw.chooseCod(was);
+      setBusy('');
+      onPlaced({
+        status: 'cod', paymentId: null, utr: null, via: 'cod', paidWith: 'Cash on delivery',
+        order: { status: 'cod', subtotal: r.subtotal, shipping: r.shipping, total: r.total }
+      });
+    } catch (err) {
+      setBusy('');
+      if (err.code === 'paid') {
+        try {
+          const st = await gw.status(was);
+          if (st.status === 'paid') {
+            return onPlaced({ status: 'paid', paymentId: st.paymentId || null, utr: null, via: 'online', paidWith: 'Online payment' });
+          }
+        } catch { }
+      }
+      onSetError(err.message);
+    }
+  };
+  const cod = order?.cod || null;
+  const codPicked = method === 'cod' && !!cod;
 
   const methods = gw?.methods || ['upi', 'card'];
   const shownMethods = order ? methods.filter((m) => order.methods.includes(m)) : methods;
@@ -739,7 +771,7 @@ const PaymentStep = forwardRef(function PaymentStep(
             </form>
           )}
 
-          <div className="co-pane co-hosted" id="coPane-hosted" data-pane="hosted" hidden={!hosted}>
+          <div className="co-pane co-hosted" id="coPane-hosted" data-pane="hosted" hidden={!hosted || codPicked}>
             <span className="co-hosted-ic" aria-hidden="true">
               {ICONS.lock}
             </span>
@@ -763,7 +795,56 @@ const PaymentStep = forwardRef(function PaymentStep(
             <button className="co-link" type="button" onClick={() => { if (!busy) otherWay('choice'); }}>
               Pay another way
             </button>
+            {cod && (
+              <button className="co-link co-cod-switch" type="button" onClick={() => { if (!busy) onSelectMethod('cod'); }}>
+                {ICONS.cod}
+                <span>Cash on delivery instead</span>
+              </button>
+            )}
           </div>
+
+          {cod && (
+            <div
+              className="co-pane co-cod"
+              id="coPane-cod"
+              role="tabpanel"
+              aria-labelledby="coTab-cod"
+              data-pane="cod"
+              hidden={!codPicked}
+            >
+              <span className="co-hosted-ic" aria-hidden="true">
+                {ICONS.cod}
+              </span>
+              {cod.available ? (
+                <>
+                  <h5 className="co-pane-h">
+                    Pay <span>{inr(cod.total)}</span> when it arrives
+                  </h5>
+                  <p className="co-pane-sub">
+                    Pay the delivery partner in cash or by UPI at your door. The delivery charge for cash on delivery is{' '}
+                    <b>{cod.shipping ? inr(cod.shipping) : 'free'}</b>
+                    {cod.extra > 0 ? ` (${inr(cod.extra)} more than paying online now).` : '.'}
+                  </p>
+                  <button className="btn-cream co-cta" type="button" onClick={placeCod}>
+                    <span>
+                      Place order · pay <b>{inr(cod.total)}</b> on delivery
+                    </span>
+                    <i aria-hidden="true">→</i>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <h5 className="co-pane-h">Cash on delivery is not available</h5>
+                  <p className="co-pane-sub">{cod.reason}</p>
+                </>
+              )}
+              {hosted && (
+                <button className="co-link" type="button" onClick={() => { if (!busy) onSelectMethod('upi'); }}>
+                  Pay online instead
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

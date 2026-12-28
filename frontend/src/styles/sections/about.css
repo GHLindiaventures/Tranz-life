@@ -82,7 +82,7 @@ html.ab-lock{overflow:hidden}
 .ab-dots button{width:8px;height:8px;padding:0;border-radius:8px;background:var(--chrome-line);transition:width .4s var(--ease),background .4s}
 .ab-dots button[aria-current="true"]{width:28px;background:var(--chrome-acc)}
 
-@media (max-width:760px){
+@media (max-width:640px){
   .ab-top{grid-template-columns:1fr auto;row-gap:12px}
   .ab-bar{grid-column:1/-1;grid-row:2}
   .ab-scene{padding:120px 22px 110px}

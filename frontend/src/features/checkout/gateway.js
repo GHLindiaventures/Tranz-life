@@ -19,9 +19,17 @@
 //         customer's order goes to their account (My Orders).
 //   demo: the same flow inside the browser, with no server and no money.
 //
-//   methods                          -> payment tabs: ['upi', 'card']
+//   methods                          -> payment tabs: ['upi', 'card', 'cod'] (an order lists the ones it can use)
+//   quote({ lines, pincode })        -> { subtotal, shipping, total, free, courier, days, etd }  the delivery charge to a PIN
+//                                       code, shown as it is typed; rejects with code 'not_serviceable' (no courier goes
+//                                       there) or 'unavailable' (it could not be worked out right now)
 //   createOrder({ lines, customer }) -> order { ref, items, subtotal, shipping, total, customer, methods, upiMode, appPay,
-//                                       testPayments, upi?, razorpay? }
+//                                       testPayments, upi?, razorpay?, cod? }
+//                                       cod: cash on delivery instead: { available, shipping, total, extra } or
+//                                       { available:false, reason }; absent when the shop does not offer it
+//   chooseCod(order)                 -> { status:'cod', subtotal, shipping, total }  the order is confirmed for cash on
+//                                       delivery (no payment); rejects with code 'paid' (a payment had just arrived),
+//                                       'cod_limit', 'cod_not_serviceable', 'expired', 'out_of_stock'
 //                                       upiMode 'gateway': QR code / UPI apps; 'company': TranzLife's own QR + UTR
 //   prepare(order)                   -> gets ready ahead of the tap (a UPI app opens only from a tap): loads the payment
 //                                       script, or fetches the UPI app links
@@ -38,9 +46,10 @@
 //   payCard(order, { card, ask })    -> { done, cancel }  card { number, name, month, year, cvv }: the card details go
 //                                       straight from the browser to the payment gateway (never to our server); the bank's
 //                                       OTP / 3-D Secure page opens in a window
-//   status(order)                    -> { status:'awaiting_payment'|'verifying'|'paid'|'rejected', utr, reason, paymentId }
+//   status(order)                    -> { status:'awaiting_payment'|'verifying'|'paid'|'cod'|'rejected', utr, reason, paymentId }
 // Failures reject with a PaymentError (code: invalid | cancelled | failed | network | unavailable | loading | qr_unavailable | ...).
 import { orderRef, priceOrder } from '../../utils/order.js';
+import { SHIPPING } from '../../data/shipping.js';
 import { isDefaultCard } from '../../utils/payment.js';
 
 class PaymentError extends Error {
@@ -119,6 +128,9 @@ function cardFailure(err){
   if (e.field && /card/.test(e.field)) return new PaymentError('invalid', e.description || 'Please check your card details.');
   return new PaymentError('failed', `${sentence(e.description, 'Your card payment did not go through.')} No money was taken; if any was, it is returned automatically. Try again, or pay with UPI.`);
 }
+// the tabs an order can use: cash on delivery only when the server offered it (available or not: the tab says why not)
+const orderMethods = o => ['upi', 'card', ...(o.cod ? ['cod'] : [])];
+
 // the payment arrived, but an item sold out first: the shop cancelled the order and refunds it in full
 const soldOut = () => new PaymentError('out_of_stock',
   'Sorry, an item in your order sold out just before your payment arrived. Your order was cancelled and the full amount will be refunded. You can see it in My Orders.');
@@ -221,18 +233,23 @@ function liveGateway(api){
   }
 
   return {
-    mode:'live', methods:['upi', 'card'], device, upiApps:() => upiApps(),
+    mode:'live', methods:['upi', 'card', 'cod'], device, upiApps:() => upiApps(),
     // the customer left the payment page: the server ends this unpaid checkout. keepalive, so it is still sent when the
     // page is being closed. Never throws.
     leave(ref){
       try { fetch(`${api}/orders/${encodeURIComponent(ref)}/leave`, { method:'POST', credentials:'include', keepalive:true, headers:{ 'Content-Type':'application/json' }, body:'{}' }).catch(() => {}); } catch(_){}
     },
+    quote({ lines, pincode }){
+      return call('/orders/quote', { items:lines, pincode });
+    },
     // replaces: this checkout's earlier unpaid order, which the server ends first
     async createOrder({ lines, customer, replaces = null }){
       const o = await call('/orders', { items:lines, customer, ...(replaces ? { replaces } : {}) });
       // no payment gateway set up: the UPI tab shows TranzLife's own QR code
-      return { ...o, customer, methods:['upi', 'card'], upiMode:o.upiQr ? 'gateway' : 'company' };
+      return { ...o, customer, methods:orderMethods(o), upiMode:o.upiQr ? 'gateway' : 'company' };
     },
+    // cash on delivery: the server confirms the order with the COD delivery charge, and nothing is paid now
+    chooseCod:order => call(`/orders/${order.ref}/cod`, {}),
     prepare(order){
       if (order?.hosted) loadHosted().catch(() => {});
       if (order?.razorpay) loadRazorpay().catch(() => {});
@@ -351,13 +368,29 @@ function demoGateway(){
     return { done, resolve:y, reject:n, cancel(){ n(new PaymentError('cancelled', 'Payment cancelled.')); } };
   }
   return {
-    mode:'demo', methods:['upi', 'card'], device, upiApps:() => upiApps(),
+    mode:'demo', methods:['upi', 'card', 'cod'], device, upiApps:() => upiApps(),
     leave(ref){ const s = orders.get(ref); if (s?.status === 'awaiting_payment') orders.delete(ref); },
+    async quote({ lines }){
+      await wait(250);
+      const p = priceOrder(lines);
+      return { subtotal:p.subtotal, shipping:p.shipping, total:p.total, free:p.shipping === 0, courier:null, days:null, etd:null };
+    },
     async createOrder({ lines, customer }){
       await wait(400);
       const priced = priceOrder(lines), ref = orderRef(new Date(), crypto.getRandomValues(new Uint8Array(8)));
       orders.set(ref, { status:'awaiting_payment', utr:null, reason:null, paymentId:null });
-      return { ...priced, ref, customer, methods:['upi', 'card'], upiMode:'gateway', appPay:'sdk', testPayments:true };
+      // a stand-in COD charge of ₹45 on top of the online delivery charge (the server asks the courier)
+      const cod = priced.subtotal > SHIPPING.codMax
+        ? { available:false, reason:`Cash on delivery is available for orders up to ₹${SHIPPING.codMax.toLocaleString('en-IN')}. Please pay online.` }
+        : { available:true, shipping:priced.shipping + 45, total:priced.total + 45, extra:45 };
+      const o = { ...priced, ref, customer, upiMode:'gateway', appPay:'sdk', testPayments:true, cod };
+      return { ...o, methods:orderMethods(o) };
+    },
+    async chooseCod(order){
+      await wait(600);
+      if (!order.cod?.available) throw new PaymentError('cod_limit', order.cod?.reason || 'Cash on delivery is not available for this order.');
+      Object.assign(orders.get(order.ref), { status:'cod' });
+      return { ref:order.ref, status:'cod', subtotal:order.subtotal, shipping:order.cod.shipping, total:order.cod.total };
     },
     prepare(){},
 

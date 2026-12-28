@@ -262,6 +262,8 @@ export const PAYMENT = {
   awaiting_payment: { label: 'Awaiting payment', tone: 'wait' },
   verifying: { label: 'Pending review', tone: 'wait' },
   paid: { label: 'Paid', tone: 'ok' },
+  // cash on delivery: confirmed, the courier collects the total (paid when delivered)
+  cod: { label: 'COD · to collect', tone: 'wait' },
   rejected: { label: 'Rejected', tone: 'bad' },
   cancelled: { label: 'Cancelled', tone: 'muted' }
 };

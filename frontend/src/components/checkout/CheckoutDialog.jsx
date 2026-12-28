@@ -65,6 +65,8 @@ export default function CheckoutDialog() {
   const [busy, setBusy] = useState({ msg: '', cancellable: false });
   const [hasPayCancel, setHasPayCancel] = useState(false);
   const [simState, setSimState] = useState(null); // { req, backFocus, resolve }
+  // the delivery charge to the PIN code being typed: { state: idle | loading | ok | error, pin, data, error }
+  const [quote, setQuote] = useState({ state: 'idle', pin: '', data: null, error: '' });
 
   const boxRef = useRef(null);
   const panelRef = useRef(null);
@@ -86,6 +88,11 @@ export default function CheckoutDialog() {
   const pollTimerRef = useRef(0);
   const pollCheckRef = useRef(null);
   const pendingQtyFocusRef = useRef(null);
+  const pinRef = useRef('');
+  const quoteRunRef = useRef(0);
+  const quoteTimerRef = useRef(0);
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
 
   const orderRefLive = useRef(null);
   const viewRef = useRef('details');
@@ -95,6 +102,42 @@ export default function CheckoutDialog() {
   viewRef.current = view;
   customerRef.current = customer;
   methodRef.current = method;
+
+  // asks the server what delivery to this PIN code costs for these items (after a short pause, so typing does not ask
+  // for every digit); only the latest answer is kept. The order is priced again on the server when it is placed.
+  const askQuote = useCallback((pin, forLines) => {
+    clearTimeout(quoteTimerRef.current);
+    const run = ++quoteRunRef.current;
+    if (!/^[1-9]\d{5}$/.test(pin) || !forLines.length || !gwRef.current?.quote) {
+      setQuote({ state: 'idle', pin, data: null, error: '' });
+      return;
+    }
+    setQuote({ state: 'loading', pin, data: null, error: '' });
+    quoteTimerRef.current = setTimeout(async () => {
+      try {
+        const data = await gwRef.current.quote({ lines: forLines, pincode: pin });
+        if (run === quoteRunRef.current) setQuote({ state: 'ok', pin, data, error: '' });
+      } catch (err) {
+        if (run === quoteRunRef.current) setQuote({ state: 'error', pin, data: null, error: err.message, code: err.code });
+      }
+    }, 300);
+  }, []);
+
+  const handlePincode = useCallback(
+    (pin) => {
+      if (pin === pinRef.current) return;
+      pinRef.current = pin;
+      askQuote(pin, linesRef.current);
+    },
+    [askQuote]
+  );
+
+  // the bag changed (or the gateway became ready) while the address is on screen: the same PIN code again
+  useEffect(() => {
+    if (view === 'details' && pinRef.current) askQuote(pinRef.current, lines);
+  }, [lines, view, gw, askQuote]);
+
+  useEffect(() => () => clearTimeout(quoteTimerRef.current), []);
 
   const leaveUnpaid = useCallback(() => {
     if (!unpaidRef.current) return;
@@ -316,9 +359,10 @@ export default function CheckoutDialog() {
     [stopPolling]
   );
 
+  // st: how it ended ({ status, via, … }); st.order: the order's new totals (cash on delivery changes the delivery charge)
   const handlePlaced = useCallback(
     async (st) => {
-      const currentOrder = orderRefLive.current;
+      const currentOrder = orderRefLive.current && st.order ? { ...orderRefLive.current, ...st.order } : orderRefLive.current;
       if (!currentOrder) return;
       unpaidRef.current = null;
       const placedOrder = { ...currentOrder, placedAt: currentOrder.placedAt || new Date().toISOString() };
@@ -354,7 +398,8 @@ export default function CheckoutDialog() {
           }
         })
       );
-      if (st.status !== 'paid') startPolling(placedOrder, st);
+      // nothing to wait for once paid, or confirmed for cash on delivery
+      if (st.status !== 'paid' && st.status !== 'cod') startPolling(placedOrder, st);
     },
     [temporaryCart, startPolling]
   );
@@ -453,7 +498,7 @@ export default function CheckoutDialog() {
       pendingQtyFocusRef.current = { id, d };
       setLines(next);
       const name = findProduct(id)?.name || 'The product';
-      setLiveStatus(`${n < 1 ? `${name} removed.` : `${name}: ${n}.`} Total ${inr(priced.total)}.`);
+      setLiveStatus(`${n < 1 ? `${name} removed.` : `${name}: ${n}.`} Subtotal ${inr(priced.subtotal)}.`);
       document.dispatchEvent(
         new CustomEvent('tl:qty', { detail: { id, qty: Math.max(0, n), temporary: temporaryCart } })
       );
@@ -497,10 +542,30 @@ export default function CheckoutDialog() {
 
   let summaryPriced = null;
   if (order) {
-    summaryPriced = order;
+    // the Cash on Delivery tab is open (and offered): the summary shows what it costs that way
+    const codShown = view === 'pay' && method === 'cod' && order.cod?.available;
+    summaryPriced = codShown
+      ? { ...order, shipping: order.cod.shipping, total: order.cod.total, deliveryLabel: 'Delivery (cash on delivery)' }
+      : order.cod && order.status === 'cod'
+        ? { ...order, deliveryLabel: 'Delivery (cash on delivery)' }
+        : order;
   } else if (lines.length) {
+    // before the order is placed: free from ₹999, otherwise the charge to the PIN code typed (null until there is one)
     try {
-      summaryPriced = priceOrder(lines, shopProducts());
+      const est = priceOrder(lines, shopProducts());
+      const q = quote.state === 'ok' && quote.data?.subtotal === est.subtotal ? quote.data : null;
+      summaryPriced =
+        est.subtotal >= SHIPPING.freeFrom
+          ? { ...est, shipping: 0, total: est.subtotal }
+          : q
+            ? { ...est, shipping: q.shipping, total: q.total }
+            : {
+                ...est,
+                shipping: null,
+                total: est.subtotal,
+                deliveryNote:
+                  quote.state === 'loading' ? 'Checking…' : quote.state === 'error' ? 'Not available' : 'Enter your PIN code'
+              };
     } catch { }
   }
 
@@ -590,6 +655,8 @@ export default function CheckoutDialog() {
                 formError={detailsError}
                 onClearError={() => setDetailsError('')}
                 onSubmitCustomer={handleSubmitCustomer}
+                onPincode={handlePincode}
+                quote={quote}
               />
 
               <PaymentStep

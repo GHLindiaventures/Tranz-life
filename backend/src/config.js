@@ -22,6 +22,7 @@ function loadConfig(env = process.env){
   const cashfree = readCashfree(get, problems);
   const gateways = readGatewayOrder(get, problems, { razorpay, cashfree });
   const twilio = readTwilio(get, problems);
+  const shiprocket = readShiprocket(get, problems);
   const smtp = readSmtp(get, problems);
   // info@tranzlife.in: sends only the contact form emails and the email-verification codes (empty: the main sender does)
   const contactSmtp = readSmtp(get, problems, 'CONTACT_SMTP_');
@@ -69,6 +70,7 @@ function loadConfig(env = process.env){
     // the payment gateways that are set up, in the order the checkout tries them
     gateways,
     twilio,
+    shiprocket,
     smtp,
     contactSmtp,
     otpTestMode:get('OTP_TEST_MODE') === 'true',
@@ -133,6 +135,42 @@ function readGatewayOrder(get, problems, keys){
   const unknown = listed.filter(g => !GATEWAYS.includes(g));
   if (unknown.length) problems.push(`PAYMENT_GATEWAYS can list only ${GATEWAYS.join(' and ')} (got "${unknown.join(', ')}").`);
   return [...new Set(listed)].filter(g => GATEWAYS.includes(g) && keys[g]);
+}
+
+// Shipping through Shiprocket (modules/shipping). All empty: off (staff ship by hand with the "Ship…" form).
+//   SHIPROCKET_EMAIL / SHIPROCKET_PASSWORD   the API user (Shiprocket → Settings → API → Configure)
+//   SHIPROCKET_PICKUP_LOCATIONS              the warehouses to ship from: empty (default) = every pickup address in
+//                                            Shiprocket, each order from the nearest; or their names, comma-separated
+//                                            (SHIPROCKET_PICKUP_LOCATION, one name, still works)
+//   SHIPROCKET_WEBHOOK_TOKEN                 the token set on the webhook in Shiprocket (x-api-key)
+//   SHIPROCKET_AUTO=true                     book every paid order by itself, the moment it is paid (only with live
+//                                            payment keys); else: the admin's "Book courier" button
+//   SHIPROCKET_BOX=20x15x10                  the parcel's size in cm (length x breadth x height)
+//   SHIPROCKET_COD=false                     no cash on delivery at the checkout (default: offered, up to
+//                                            SHIPPING.codMax, with the courier's COD rate as the delivery charge)
+// "Chennai, Coimbatore" -> ['Chennai', 'Coimbatore']; empty or "all" -> null (every pickup address)
+function pickupNames(text){
+  const names = [...new Set(String(text || '').split(',').map(s => s.trim()).filter(Boolean))];
+  return !names.length || (names.length === 1 && names[0].toLowerCase() === 'all') ? null : names;
+}
+
+function readShiprocket(get, problems){
+  const email = get('SHIPROCKET_EMAIL'), password = get('SHIPROCKET_PASSWORD');
+  if (!email && !password) return null;
+  if (!email || !password) problems.push('Set both SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD, or neither.');
+  const auto = get('SHIPROCKET_AUTO').toLowerCase();
+  if (!['', 'true', 'false'].includes(auto)) problems.push('SHIPROCKET_AUTO must be true or false.');
+  const dims = (get('SHIPROCKET_BOX') || '20x15x10').toLowerCase().split('x').map(Number);
+  if (dims.length !== 3 || dims.some(n => !(n > 0 && n <= 200))) problems.push('SHIPROCKET_BOX looks like 20x15x10 (cm).');
+  const cod = get('SHIPROCKET_COD').toLowerCase();
+  if (!['', 'true', 'false'].includes(cod)) problems.push('SHIPROCKET_COD must be true or false.');
+  const webhookToken = get('SHIPROCKET_WEBHOOK_TOKEN');
+  if (webhookToken && webhookToken.length < 16) problems.push('SHIPROCKET_WEBHOOK_TOKEN should be at least 16 characters.');
+  return {
+    email, password, webhookToken, auto:auto === 'true', cod:cod !== 'false',
+    pickups:pickupNames(get('SHIPROCKET_PICKUP_LOCATIONS') || get('SHIPROCKET_PICKUP_LOCATION')),
+    box:{ length:dims[0], breadth:dims[1], height:dims[2] }
+  };
 }
 
 function readTwilio(get, problems){

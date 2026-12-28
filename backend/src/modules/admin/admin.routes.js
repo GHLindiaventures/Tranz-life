@@ -33,6 +33,7 @@ import { certificatesAdminRoutes } from '../compliance/certificates.routes.js';
 import { customersAdminRoutes } from '../customers/customers.admin.routes.js';
 import { enquiriesAdminRoutes } from '../enquiries/enquiries.routes.js';
 import { ordersAdminRoutes } from '../orders/orders.admin.routes.js';
+import { shippingAdminRoutes } from '../shipping/shipping.routes.js';
 import { paymentsAdminRoutes } from '../payments/payments.admin.routes.js';
 import { productsAdminRoutes } from '../products/products.admin.routes.js';
 import { storiesAdminRoutes } from '../stories/stories.routes.js';
@@ -40,7 +41,7 @@ import { reportsRoutes } from '../reports/reports.routes.js';
 import { returnsAdminRoutes } from '../returns/returns.routes.js';
 import { supportAdminRoutes } from '../support/support.routes.js';
 
-function adminRoutes({ db, admins, loginCodes, orderAdmin, customerAdmin, products, stories, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, chat = null, mailer = null, adminPageUrl = '/admin/', log = console }){
+function adminRoutes({ db, admins, loginCodes, orderAdmin, shipping = null, customerAdmin, products, stories, reports, paymentAdmin, enquiries, certificates, returns, support, workspace, chat = null, mailer = null, adminPageUrl = '/admin/', log = console }){
   const r = Router();
   const limitLogin = rateLimit(10, 15 * 60e3, 'Too many sign-in attempts. Wait 15 minutes and try again.');
   const limitCode = rateLimit(15, 15 * 60e3, 'Too many wrong codes. Wait 15 minutes and try again.');
@@ -100,7 +101,7 @@ function adminRoutes({ db, admins, loginCodes, orderAdmin, customerAdmin, produc
     await mailer.send(testSmtpEmail({ to, from:mailer.from, host:mailer.host }));
     res.json({ ok:true, to });
   });
-  panel.use(reportsRoutes({ reports }), ordersAdminRoutes({ orderAdmin }), productsAdminRoutes({ products }), storiesAdminRoutes({ stories }), customersAdminRoutes({ customerAdmin }),
+  panel.use(reportsRoutes({ reports }), ordersAdminRoutes({ orderAdmin }), ...(shipping ? [shippingAdminRoutes({ shipping })] : []), productsAdminRoutes({ products }), storiesAdminRoutes({ stories }), customersAdminRoutes({ customerAdmin }),
     paymentsAdminRoutes({ paymentAdmin }), enquiriesAdminRoutes({ enquiries }), certificatesAdminRoutes({ certificates }),
     returnsAdminRoutes({ returns }), supportAdminRoutes({ support }), activityRoutes({ db }));
   r.use('/admin', panel);

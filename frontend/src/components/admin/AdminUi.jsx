@@ -45,7 +45,7 @@ export function PaymentBadge({ order: o }) {
 
 export function DeliveryBadge({ order: o }) {
   if (o.status === 'cancelled') return o.refundDue ? <Badge tone="bad">Refund due</Badge> : null;
-  if (o.status !== 'paid') return null;
+  if (o.status !== 'paid' && o.status !== 'cod') return null;
   const stepBadge = !o.deliveryStep ? (
     <Badge tone="info">To pack</Badge>
   ) : (

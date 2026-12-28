@@ -84,5 +84,7 @@ console.log('  ➜ \x1b[36mWebsite:\x1b[0m     http://localhost:5173/');
 console.log('  ➜ \x1b[35mAdmin Panel:\x1b[0m http://localhost:5173/admin');
 console.log(`  ➜ \x1b[33mBackend API:\x1b[0m http://localhost:${backendPort}/api\n`);
 
-start('api', ['--watch', 'src/server.js'], { cwd: BACKEND, env: { API_ONLY: 'true', WEB_URL: 'http://localhost:5173' } });
+// backend/scripts/watch.mjs, not `node --watch`: on Windows a file that is only read counted as changed and restarted the
+// API in the middle of an order
+start('api', ['scripts/watch.mjs'], { cwd: BACKEND, env: { API_ONLY: 'true', WEB_URL: 'http://localhost:5173' } });
 start('web', [NEXT, 'dev', '--webpack', '-p', '5173', ...process.argv.slice(2)], { cwd: FRONTEND, env: websiteEnv(), stdin: 'inherit' });

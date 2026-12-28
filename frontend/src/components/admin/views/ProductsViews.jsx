@@ -143,7 +143,8 @@ export function ProductFormView({ id, admin, go }) {
         sortOrder: p?.sortOrder ?? 100,
         barcode: p?.barcode ?? '',
         openingStock: 0,
-        lowStockAt: p?.lowStockAt ?? 20
+        lowStockAt: p?.lowStockAt ?? 20,
+        weightG: p?.weightG ?? 250
       });
       setPhotoBlob(null);
       setPreviewUrl('');
@@ -405,6 +406,14 @@ export function ProductFormView({ id, admin, go }) {
               step: 1,
               disabled: !isOwner,
               inputMode: 'numeric'
+            })}
+            {fieldBox('weightG', 'Packed weight of one unit (grams)', {
+              type: 'number',
+              min: 1,
+              step: 1,
+              disabled: !isOwner,
+              inputMode: 'numeric',
+              help: 'With its own packing. The courier’s rate, so the delivery charge, depends on it.'
             })}
           </div>
         </section>

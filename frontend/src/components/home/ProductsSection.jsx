@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import BenefitsSection from './BenefitsSection.jsx';
 import ProductStoryIcon from './ProductStoryIcon.jsx';
 import { PRODUCTS } from '../../data/products.js';
@@ -22,11 +22,14 @@ function StoryTitle() {
     <span className={lineIndex === 1 ? 'l2' : undefined} data-split="" key={line}>
       {line.split(/\s+/).map((word, index, words) => {
         const indexForWord = wordIndex++;
+        // the space sits outside the inline-block word: a trailing space inside one is dropped, which ran the words together
         return (
-          <span className="w" key={`${lineIndex}:${word}`} style={{ '--i': indexForWord, '--dx': `${((middle - indexForWord) * 42).toFixed(0)}%` }}>
-            {word}
+          <Fragment key={`${lineIndex}:${word}`}>
+            <span className="w" style={{ '--i': indexForWord, '--dx': `${((middle - indexForWord) * 42).toFixed(0)}%` }}>
+              {word}
+            </span>
             {index < words.length - 1 ? ' ' : ''}
-          </span>
+          </Fragment>
         );
       })}
     </span>

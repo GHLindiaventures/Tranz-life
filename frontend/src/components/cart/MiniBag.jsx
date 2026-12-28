@@ -46,7 +46,7 @@ export default function MiniBag() {
   const shouldShow = hasItems && !blocked;
 
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 420px)');
+    const mq = window.matchMedia('(max-width:420px)');
     const sync = () => setNarrow(mq.matches);
     sync();
     mq.addEventListener('change', sync);

@@ -308,6 +308,17 @@ html.co-open {
   display: none
 }
 
+/* the delivery charge to the PIN code, under its field */
+.co-pinq {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sage)
+}
+
+.co-pinq.bad {
+  color: #b5400d
+}
+
 .co-err {
   margin-top: 16px;
   padding: 12px 16px;
@@ -632,6 +643,40 @@ html.co-open {
   height: 15px;
   margin-top: 1px;
   color: var(--sage)
+}
+
+/* cash on delivery: laid out like the checkout window's pane (a tab of its own, or reached from that pane) */
+.co-cod {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+  padding: clamp(22px, 3vw, 34px)
+}
+
+.co-cod[hidden] {
+  display: none
+}
+
+.co-cod .co-pane-sub {
+  max-width: 46ch;
+  margin: 0 0 4px
+}
+
+.co-cod .co-cta {
+  width: min(100%, 360px);
+  margin-top: 12px
+}
+
+.co-cod-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px
+}
+
+.co-cod-switch svg {
+  width: 18px;
+  height: 18px
 }
 
 .co-step {
@@ -2197,7 +2242,7 @@ html.co-open {
   margin-top: 1px
 }
 
-@media (max-width:860px) {
+@media (max-width:980px) {
   .co {
     padding: 0;
     place-items: end stretch
@@ -2248,7 +2293,7 @@ html.co-open {
 }
 
 /* too narrow for methods beside the pane: they sit in a row above it */
-@media (max-width:1080px) {
+@media (max-width:1180px) {
 
   .co-paybox,
   .co.co-is-pay .co-paybox {
@@ -2261,7 +2306,7 @@ html.co-open {
   }
 }
 
-@media (max-width:560px) {
+@media (max-width:640px) {
 
   .co-grid,
   .co-done-track {
@@ -2301,7 +2346,7 @@ html.co-open {
   }
 }
 
-@media (max-width:400px) {
+@media (max-width:420px) {
   .co-method small {
     display: none
   }

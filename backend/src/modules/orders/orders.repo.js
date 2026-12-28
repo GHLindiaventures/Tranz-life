@@ -6,20 +6,28 @@ import { findOrderReviews, toOrderReview } from '../products/reviews.repo.js';
 import { loadOrderReturns } from '../returns/returns.repo.js';
 import { loadOrderTickets } from '../support/support.repo.js';
 
-// An order is "placed" once it is paid (or its UTR was sent: being checked, or rejected). A checkout that was opened but
-// never paid is not an order, for the admin panel as for the customer (as on Flipkart): it is not listed or counted.
-const PLACED = "(paid_at IS NOT NULL OR status IN ('verifying', 'rejected'))";
+// An order is "placed" once it is paid, confirmed for cash on delivery (cod), or its UTR was sent (being checked, or
+// rejected). A checkout that was opened but never paid is not an order, for the admin panel as for the customer (as on
+// Flipkart): it is not listed or counted.
+const PLACED = "(paid_at IS NOT NULL OR cod OR status IN ('verifying', 'rejected'))";
+// an order to send to the customer: paid, or cash on delivery (the courier collects; it becomes paid when delivered)
+const TO_FULFIL = "status IN ('paid', 'cod')";
 
 // The admin panel's order tabs, as SQL conditions (constants: never built from what a browser sends)
 const ADMIN_VIEWS = {
   all:PLACED,
   paid:"status = 'paid'",
-  to_pack:"status = 'paid' AND delivery_step IS NULL",
-  to_ship:"status = 'paid' AND delivery_step = 'packed'",
-  shipped:"status = 'paid' AND delivery_step IN ('shipped', 'out_for_delivery')",
-  // the courier could not deliver and is returning the parcel: re-ship it or cancel and refund
-  delivery_failed:"status = 'paid' AND delivery_step = 'returned'",
-  delivered:"status = 'paid' AND delivery_step = 'delivered'",
+  // cash on delivery, not delivered yet: the courier still has to collect
+  cod:"status = 'cod'",
+  to_pack:`${TO_FULFIL} AND delivery_step IS NULL`,
+  to_ship:`${TO_FULFIL} AND delivery_step = 'packed'`,
+  shipped:`${TO_FULFIL} AND delivery_step IN ('shipped', 'out_for_delivery')`,
+  // the courier could not deliver and is returning the parcel: re-ship it or cancel (and refund, when it was paid)
+  delivery_failed:`${TO_FULFIL} AND delivery_step = 'returned'`,
+  delivered:`${TO_FULFIL} AND delivery_step = 'delivered'`,
+  // the Shipments page: to send and not on its way yet (to pack or packed), and the ones whose courier booking failed
+  ready_to_ship:`${TO_FULFIL} AND (delivery_step IS NULL OR delivery_step = 'packed')`,
+  booking_failed:`${TO_FULFIL} AND (delivery_step IS NULL OR delivery_step IN ('packed', 'returned')) AND shipment_error IS NOT NULL`,
   cancelled:`status = 'cancelled' AND ${PLACED}`,
   refund_due:`((status = 'cancelled' AND paid_at IS NOT NULL AND refunded_at IS NULL)
     OR EXISTS (
@@ -32,7 +40,7 @@ const ADMIN_VIEWS = {
 function toOrder(row, items = [], payments = [], events = [], reviews = [], returns = [], supportTickets = []){
   return {
     ref:row.order_ref, dbId:String(row.id), customerId:row.customer_id === null ? null : String(row.customer_id),
-    status:row.status, deliveryStep:row.delivery_step,
+    status:row.status, deliveryStep:row.delivery_step, cod:!!row.cod,
     customer:{ name:row.ship_name, phone:row.ship_phone, email:row.ship_email, address:row.ship_address,
       city:row.ship_city, state:row.ship_state, pincode:row.ship_pincode },
     items:items.map(i => ({ id:i.product_slug, name:i.product_name, price:i.unit_price, qty:i.qty, total:i.unit_price * i.qty })),
@@ -41,7 +49,9 @@ function toOrder(row, items = [], payments = [], events = [], reviews = [], retu
     cashfreeOrderId:row.cashfree_order_id || null, cashfreeSessionId:row.cashfree_session_id || null,
     utr:row.utr, utrSubmittedAt:row.utr_submitted_at, rejectedReason:row.rejected_reason, reviewedAt:row.reviewed_at,
     paidAt:row.paid_at, deliveredAt:row.delivered_at, createdAt:row.created_at,
-    courier:row.courier, trackingNo:row.tracking_no, deliveryFailedAt:row.delivery_failed_at || null, deliveryFailedReason:row.delivery_failed_reason || null,
+    courier:row.courier, trackingNo:row.tracking_no,
+    parcel:typeof row.parcel === 'string' ? JSON.parse(row.parcel) : row.parcel || null,
+    shipment:{ booked:!!row.shiprocket_shipment_id, label:!!row.shipping_label_url, error:row.shipment_error || null }, deliveryFailedAt:row.delivery_failed_at || null, deliveryFailedReason:row.delivery_failed_reason || null,
     cancelledAt:row.cancelled_at, cancelReason:row.cancel_reason, expiredAt:row.expired_at || null,
     refundedAt:row.refunded_at, refundNote:row.refund_note, stockTaken:row.stock_taken,
     payments:payments.map(p => ({ id:p.gateway_payment_id, gateway:p.gateway, method:p.method, vpa:p.vpa, rrn:p.rrn, amount:p.amount, source:p.source, at:p.created_at })),
@@ -105,8 +115,8 @@ async function getOrderByQr(db, gateway, ref){
 // What a customer sees in My Orders and notifications: only orders actually placed, i.e. paid (or a UPI reference sent
 // and being checked / rejected). A checkout they opened but never paid (went to the payment step and came back, or let
 // it expire) is not an order to them, as on Flipkart: the products are still in their bag.
-const NOT_ABANDONED = "(paid_at IS NOT NULL OR status IN ('verifying', 'rejected'))";
-const NOT_ABANDONED_O = "(o.paid_at IS NOT NULL OR o.status IN ('verifying', 'rejected'))";
+const NOT_ABANDONED = "(paid_at IS NOT NULL OR cod OR status IN ('verifying', 'rejected'))";
+const NOT_ABANDONED_O = "(o.paid_at IS NOT NULL OR o.cod OR o.status IN ('verifying', 'rejected'))";
 
 async function listCustomerOrders(db, customerId){
   return withDetails(db, await db.query(`SELECT * FROM orders WHERE customer_id = $1 AND ${NOT_ABANDONED} ORDER BY created_at DESC LIMIT 100`, [customerId]));
@@ -198,11 +208,12 @@ async function recentUnpaidOnlineOrders(db, days, limit){
 async function insertOrder(db, { ref, customerId, customer:c, priced, upiId, razorpayOrderId }){
   const { id: orderId } = await db.one(
     `INSERT INTO orders (order_ref, customer_id, ship_name, ship_phone, ship_email, ship_address, ship_city, ship_state, ship_pincode,
-       subtotal, shipping, total, currency, upi_id, razorpay_order_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+       subtotal, shipping, total, currency, upi_id, razorpay_order_id, parcel)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb)
      RETURNING id`,
     [ref, customerId, c.name, c.phone, c.email, c.address, c.city, c.state, c.pincode,
-      priced.subtotal, priced.shipping, priced.total, priced.currency, upiId, razorpayOrderId]);
+      priced.subtotal, priced.shipping, priced.total, priced.currency, upiId, razorpayOrderId,
+      priced.parcel ? JSON.stringify(priced.parcel) : null]);
   for (const i of priced.items){
     await db.query(
       `INSERT INTO order_items (order_id, product_id, product_name, unit_price, qty)
@@ -231,6 +242,23 @@ async function markPaid(db, ref, { utr = null, reviewed = false } = {}){
   await db.query(
     `UPDATE orders SET status = 'paid', paid_at = now(), rejected_reason = NULL, utr = coalesce($2, utr),
        reviewed_at = CASE WHEN $3 THEN now() ELSE reviewed_at END WHERE order_ref = $1`, [ref, utr, reviewed]);
+}
+
+// cash on delivery chosen for a checkout still waiting for its payment: it is confirmed with the COD delivery charge
+// (shipping, total and parcel from shipping.rates.js). False when it was no longer waiting (paid or ended meanwhile).
+async function confirmCod(db, ref, { shipping, total, parcel }){
+  return !!(await db.one(
+    `UPDATE orders SET status = 'cod', cod = true, shipping = $2, total = $3, parcel = $4::jsonb
+     WHERE order_ref = $1 AND status = 'awaiting_payment' AND paid_at IS NULL RETURNING id`,
+    [ref, shipping, total, JSON.stringify(parcel)]));
+}
+
+// a cash-on-delivery order was delivered: the courier collected its total, so it is paid now (the history says so).
+// Nothing happens to any other order. -> true when it became paid
+async function collectCod(db, ref, by = 'Courier', adminId = null){
+  const row = await db.one("UPDATE orders SET status = 'paid', paid_at = now() WHERE order_ref = $1 AND status = 'cod' RETURNING total", [ref]);
+  if (row) await addEvent(db, ref, 'paid', { via:'cod', method:'cod', amount:row.total, by }, adminId);
+  return !!row;
 }
 
 // money arrived for an order that was already cancelled: it stays cancelled, and paid_at makes its refund due
@@ -343,6 +371,6 @@ export {
   ADMIN_VIEWS, getOrder, getOrderByRazorpayId, getOrderByCashfreeId, getOrderByQr, listCustomerOrders, listCustomerNotifications, markNotificationsRead,
   orderQrs, saveQr, markQrClosed, saveCashfreeOrder, saveRazorpayOrder,
   searchOrders, countOrdersByView, ordersPlacedSince, customerOrderStats, recentUnpaidOnlineOrders,
-  insertOrder, lockOrderStatus, lockOrderForCancel, markPaid, markPaidAfterCancel,
+  insertOrder, lockOrderStatus, lockOrderForCancel, markPaid, markPaidAfterCancel, confirmCod, collectCod, TO_FULFIL,
   markExpired, staleUnpaidRefs, saveDeliveryStep, saveShipment, markDeliveryFailed, markCancelled, markRefunded, saveOrderFeedback, addPayment, addEvent
 };

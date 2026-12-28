@@ -17,13 +17,17 @@
 .hp-photo{backface-visibility:hidden}
 /* the fixed layer that carries the tub while it flies down the page: over the sections, under the nav */
 #flight{position:fixed;inset:0;z-index:40;pointer-events:none;overflow:hidden}
+/* on touch screens the page scrolls natively, off the main thread, and a fixed layer moved by script trails it (the tub
+   swims about on the card it is meant to sit in). There the layer lies on the page instead, so it scrolls with it,
+   and features/hero/hero-jar.js places the tub in page pixels. */
+#flight.on-page{position:absolute;top:0;left:0;right:0;bottom:auto;height:0;overflow:clip visible}
 .st-pop{position:absolute;left:0;top:0;width:240px;height:70px;margin:-35px 0 0 -120px;border-radius:50%;border:2px solid rgba(255,255,255,.9);box-shadow:0 0 24px rgba(255,255,255,.6);opacity:0;pointer-events:none}
 /* the curved band hanging from the foot of the hero: green behind the arc and hill, ribbon and light page in front */
 /* the product floats free over the band, so there is no hill and no ground shadow */
 .st-hill,.hp3-shadow{display:none}
 .curve-band{position:absolute;left:0;right:0;top:100%;pointer-events:none;line-height:0}
 .curve-band svg{position:absolute;left:50%;top:0;width:max(100%,900px);height:auto;transform:translateX(-50%);overflow:visible}
-@media (max-width:680px){.curve-band svg{width:100%}}   /* phones: ribbon fits the screen (features/hero/curve-band.js) */
+@media (max-width:640px){.curve-band svg{width:100%}}   /* phones: ribbon fits the screen (features/hero/curve-band.js) */
 .cb-back{z-index:-1}.cb-back rect{fill:var(--stage)}
 .cb-front{z-index:5}
 .cb-fill{fill:var(--ground)}

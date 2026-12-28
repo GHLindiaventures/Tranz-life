@@ -8,7 +8,7 @@ footer{background:var(--forest);color:#e9efe3;padding:clamp(60px,8vw,100px) 0 36
 .f-row{display:grid;grid-template-columns:minmax(0,1.1fr) repeat(4,minmax(0,1fr)) auto;gap:30px;margin-top:56px}
 /* smaller laptops: the "Shop all products" pill gets its own row so the five link columns keep room, then three across */
 @media (max-width:1280px){.f-row{grid-template-columns:repeat(4,minmax(0,1fr)) auto}.f-row>div:first-child{grid-column:1/-1}}
-@media (max-width:1100px){.f-row{grid-template-columns:repeat(3,minmax(0,1fr))}.f-row>.f-col:last-child{grid-column:span 2}}   /* "Follow us" takes the free cell beside it, so its icons stay on one line */
+@media (max-width:1180px){.f-row{grid-template-columns:repeat(3,minmax(0,1fr))}.f-row>.f-col:last-child{grid-column:span 2}}   /* "Follow us" takes the free cell beside it, so its icons stay on one line */
 .f-row .pill{color:var(--forest)}.f-row .pill i,.f-row .pill b{background:#e9efe3}
 .f-col h4{margin:0 0 12px;font-family:var(--f-body);font-stretch:85%;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--moss);font-weight:700}
 .f-col a{display:block;padding-block:4px;color:#d3dfcb}
@@ -25,12 +25,12 @@ footer{background:var(--forest);color:#e9efe3;padding:clamp(60px,8vw,100px) 0 36
 .f-addr{font-style:normal;font-size:14px;line-height:1.65;color:#d3dfcb}
 .f-addr-mail{display:inline-block;margin-top:6px}
 .f-col .f-addr-mail a{display:inline;padding:0;color:#e9efe3;text-decoration:underline;text-underline-offset:3px}
-@media (max-width:620px){.f-row>.f-col:last-child{grid-column:1/-1}}   /* phones: "Follow us" is left alone on the last row, so it takes the whole row */
+@media (max-width:640px){.f-row>.f-col:last-child{grid-column:1/-1}}   /* phones: "Follow us" is left alone on the last row, so it takes the whole row */
 @media (prefers-reduced-motion:reduce){.f-col .f-social a{transition:none}.f-col .f-social a:hover,.f-col .f-social a:focus-visible{transform:none}}
 .f-bot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;margin-top:46px;padding-top:22px;border-top:1px solid rgba(233,239,227,.18);font-size:13px;color:#a9bda1}
 .f-bot p{max-width:72ch}
 /* wide screens: copyright on the left, certificates on the right (copyright alone also sits on the right) */
-@media (min-width:1101px){.f-bot .f-badges{order:2;margin-left:auto}.f-bot>span:only-child{margin-left:auto}}
+@media (min-width:1181px){.f-bot .f-badges{order:2;margin-left:auto}.f-bot>span:only-child{margin-left:auto}}
 /* registration / recognition logos, each on a small white tile (the logos are made for white) */
 .f-bot{align-items:flex-start}
 .f-badges{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0;padding:0;list-style:none}
@@ -39,5 +39,5 @@ footer{background:var(--forest);color:#e9efe3;padding:clamp(60px,8vw,100px) 0 36
 .f-badges li:has(> [data-cert]):hover{transform:translateY(-2px);box-shadow:0 14px 28px -14px rgba(0,0,0,.6)}
 .f-badges [data-cert]{display:flex;align-items:center;justify-content:center;height:100%;padding:8px 12px;border-radius:12px;cursor:pointer}
 .f-badges img{display:block;height:100%;width:auto;max-width:120px;object-fit:contain}
-@media (max-width:1100px){.f-bot{flex-direction:column}.f-badges{order:-1}}
-@media (max-width:560px){.f-badges{gap:8px}.f-badges li{height:48px;padding:6px 9px}.f-badges li:has(> [data-cert]){padding:0}.f-badges [data-cert]{padding:6px 9px}.f-badges img{max-width:96px}}
+@media (max-width:1180px){.f-bot{flex-direction:column}.f-badges{order:-1}}
+@media (max-width:640px){.f-badges{gap:8px}.f-badges li{height:48px;padding:6px 9px}.f-badges li:has(> [data-cert]){padding:0}.f-badges [data-cert]{padding:6px 9px}.f-badges img{max-width:96px}}

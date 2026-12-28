@@ -24,6 +24,7 @@ import DashboardView from './views/DashboardView.jsx';
 import EnquiriesView from './views/EnquiriesView.jsx';
 import InventoryView from './views/InventoryView.jsx';
 import { OrderDetailView, OrdersListView } from './views/OrdersViews.jsx';
+import ShipmentsView from './views/ShipmentsView.jsx';
 import PaymentsView from './views/PaymentsView.jsx';
 import { ProductFormView, ProductsListView } from './views/ProductsViews.jsx';
 import ReturnsView from './views/ReturnsView.jsx';
@@ -40,6 +41,7 @@ const I = {
   home: 'M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z',
   orders: 'M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0',
   returns: 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
+  shipments: 'M1 3h15v13H1zM16 8h4l3 3v5h-7zM5.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   support:
     'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z',
   payments: 'M2 5h20v14H2zM2 10h20M6 15h4',
@@ -66,6 +68,7 @@ const NAV = [
     'Sell',
     [
       ['#/orders', 'Orders', I.orders, { count: 'orders' }],
+      ['#/shipments', 'Shipments', I.shipments, { count: 'shipments' }],
       ['#/returns', 'Returns', I.returns, { count: 'returns' }],
       ['#/support', 'Support', I.support, { count: 'support' }],
       ['#/payments', 'Payments', I.payments]
@@ -111,6 +114,7 @@ const ROUTE_DEFS = [
   [/^#\/dashboard$/, 'dashboard', 'Dashboard'],
   [/^#\/orders$/, 'orders_list', 'Orders'],
   [/^#\/orders\/(TL-[\w-]+)$/, 'order_detail', 'Orders'],
+  [/^#\/shipments$/, 'shipments', 'Shipments'],
   [/^#\/returns$/, 'returns', 'Returns'],
   [/^#\/support$/, 'support', 'Support'],
   [/^#\/payments$/, 'payments', 'Payments'],
@@ -233,7 +237,12 @@ export default function AdminShell() {
 
   const refreshCounts = useCallback((c) => {
     if (!c) return;
-    setCounts((prev) => ({ ...prev, to_pack: c.to_pack || 0 }));
+    // the Orders list and the pulse send every count; the Shipments page sends only its own
+    setCounts((prev) => ({
+      ...prev,
+      ...(c.to_pack != null ? { to_pack: c.to_pack } : {}),
+      ...(c.ready_to_ship != null ? { ready_to_ship: c.ready_to_ship } : {})
+    }));
   }, []);
 
   const loadAlerts = useCallback(async () => {
@@ -566,6 +575,8 @@ export default function AdminShell() {
 
   const countMap = {
     orders: counts.to_pack > 0 ? { val: counts.to_pack, title: `${counts.to_pack} to pack` } : null,
+    shipments:
+      counts.ready_to_ship > 0 ? { val: counts.ready_to_ship, title: `${counts.ready_to_ship} paid, not shipped yet` } : null,
     returns: counts.returns > 0 ? { val: counts.returns, title: 'pending returns or return refunds due' } : null,
     support: counts.support > 0 ? { val: counts.support, title: 'open order support tickets' } : null,
     enquiries: counts.enquiries > 0 ? { val: counts.enquiries, title: 'new enquiries' } : null,
@@ -603,6 +614,8 @@ export default function AdminShell() {
         return <OrdersListView {...commonProps} reloadSignal={ordersReloadKey} />;
       case 'order_detail':
         return <OrderDetailView refCode={match[1]} {...commonProps} />;
+      case 'shipments':
+        return <ShipmentsView {...commonProps} />;
       case 'returns':
         return <ReturnsView {...commonProps} />;
       case 'support':

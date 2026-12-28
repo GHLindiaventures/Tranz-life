@@ -10,7 +10,7 @@
 import { HttpError } from '../../lib/errors.js';
 import {
   FACTS, articleNode, breadcrumbNode, clip, collectionNode, coverOf, createSite, faqNode, fromShop, graph, headTags,
-  itemListNode, llmsTxt, productIdFromSlug, productNode, productPageMain, productProblemMain, productRedirect,
+  itemListNode, llmsTxt, llmsFullTxt, SECTION_PAGES, productIdFromSlug, productNode, productPageMain, productProblemMain, productRedirect,
   productView, productsIndexMain, sitemapXml, slugify, storyArticleMain, storyFaqs, storyListMain,
   storyPath, storyProblemMain, productFaqs, withHead
 } from './seo.shared.js';
@@ -147,6 +147,7 @@ function createSeoService({ products, stories, shells, siteUrl, log = console })
       ...catalog.map(p => ({ path:p.path, images:p.image ? [p.image] : [] })),
       { path:'/stories', lastmod:newest },
       ...list.map(s => ({ path:storyPath(s.id), lastmod:iso(s.updatedAt) || s.date, images:s.cover ? [s.cover] : [] })),
+      ...SECTION_PAGES.map(p => ({ path:p.path })),
       { path:'/policies' }
     ]);
   }
@@ -159,10 +160,19 @@ function createSeoService({ products, stories, shells, siteUrl, log = console })
     });
   }
 
+  async function llmsFull(){
+    const [list, catalog] = await Promise.all([storyList(), catalogue()]);
+    const full = await Promise.all(list.map(s => stories.shopStory(s.id).catch(() => s)));
+    return llmsFullTxt(site, {
+      products:catalog,
+      stories:full.map(s => ({ title:s.title, path:storyPath(s.id), excerpt:s.excerpt, category:s.category, date:s.date, body:s.body }))
+    });
+  }
+
   // the pages that changed when a story did, for IndexNow
   const storyPaths = id => [storyPath(id), '/stories'];
 
-  return { site, storiesPage, storyPage, productsPage, productPage:productPageFor, sitemap, llms, storyPaths };
+  return { site, storiesPage, storyPage, productsPage, productPage:productPageFor, sitemap, llms, llmsFull, storyPaths };
 }
 
 export { createSeoService, fillShell, pageTitle };

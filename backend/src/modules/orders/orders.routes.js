@@ -1,8 +1,16 @@
 // Orders.
 // Checkout (logged in: every order belongs to the customer's account)
 //   POST /api/orders                  { items:[{ id, qty }], customer } -> 201 order number, totals and how it is paid: `hosted`
-//                                     ({ sessionId, mode }: the checkout window) or the UPI / card tabs' details (401 when
-//                                     nobody is logged in)
+//                                     ({ sessionId, mode }: the checkout window) or the UPI / card tabs' details, and `cod`
+//                                     (what cash on delivery would cost: { available, shipping, total, extra } or
+//                                     { available:false, reason }; absent when the shop does not offer it). 401 when nobody
+//                                     is logged in
+//   POST /api/orders/:ref/cod         -> { ref, status:'cod', subtotal, shipping, total }   the customer chose cash on
+//                                     delivery: confirmed with the COD delivery charge, no payment (409 paid / expired /
+//                                     cod_off / cod_limit / out_of_stock, 400 cod_not_serviceable)
+//   POST /api/orders/quote            { items:[{ id, qty }], pincode } -> { subtotal, shipping, total, free, courier, days, etd }
+//                                     the delivery charge to that PIN code, shown as soon as it is typed (400 not_serviceable:
+//                                     no courier goes there; 503: Shiprocket could not be asked)
 //   GET  /api/orders/:ref             -> { ref, status, total, utr, reason, paymentId }
 //   POST /api/orders/:ref/check       -> the same, asking the payment gateway right now (the checkout window just closed)
 //   POST /api/orders/:ref/other-way   { why? } -> the UPI / card tabs' details (the customer left the checkout window)
@@ -24,7 +32,12 @@ import { requireCustomer } from '../auth/auth.middleware.js';
 
 function ordersRoutes({ orders, returns, support }){
   const r = Router();
-  const limitOrders = rateLimit(30, 60e3), limitPay = rateLimit(30, 60e3), limitCancel = rateLimit(10, 60e3);
+  const limitOrders = rateLimit(30, 60e3), limitPay = rateLimit(30, 60e3), limitCancel = rateLimit(10, 60e3), limitQuote = rateLimit(40, 60e3);
+
+  r.post('/orders/quote', async (req, res) => {
+    limitQuote(req.ip);
+    res.json(await orders.deliveryQuote(req.body));
+  });
 
   r.post('/orders', async (req, res) => {
     limitOrders(req.ip);
@@ -67,6 +80,12 @@ function ordersRoutes({ orders, returns, support }){
   r.post('/orders/:ref/leave', requireCustomer, async (req, res) => {
     limitPay(req.ip);
     res.json(await orders.leaveCheckout(req.customer.id, req.params.ref));
+  });
+
+  // the customer chose cash on delivery for their checkout
+  r.post('/orders/:ref/cod', requireCustomer, async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.chooseCod(req.customer.id, req.params.ref));
   });
 
   // { number, cvv } of the default card -> status "paid"

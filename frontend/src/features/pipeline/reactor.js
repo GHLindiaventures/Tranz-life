@@ -1,7 +1,20 @@
 // Process video that plays on its own (no controls on the page) with a synced step overlay, plus a fullscreen modal that has controls.
 import { NSTAGE, RX } from '../../data/pipeline.js';
 import { $ } from '../../utils/dom.js';
-import processVideoUrl from '../../assets/process/process-video.mp4';
+import video720 from '../../assets/process/process-video-web.mp4';
+import video540 from '../../assets/process/process-video-540.mp4';
+import video360 from '../../assets/process/process-video-360.mp4';
+import posterUrl from '../../assets/process/process-poster.webp';
+
+const assetUrl = (a) => (typeof a === 'string' ? a : a?.src || a?.default || '');
+
+// One encode per device class: slow connection or Data Saver 360p (1.6 MB), phone 540p (3 MB), tablet and computer 720p (4.9 MB).
+function pickProcessVideo() {
+  const c = navigator.connection;
+  if (c && (c.saveData || /(^|-)2g|3g/.test(c.effectiveType || ''))) return assetUrl(video360);
+  const shortSide = Math.min(window.screen?.width || innerWidth, window.screen?.height || innerHeight);
+  return assetUrl(shortSide < 600 ? video540 : video720);
+}
 
 const STEP_CUES = [
   { start: 0.0  }, // 01 Ethical sourcing
@@ -42,7 +55,7 @@ function initReactor(getProgress) {
 
        <div class="process-grow" id="processGrow">
         <div class="process-mini-card" id="processMiniCard">
-          <video class="process-mini-video" id="processMiniVideo" muted playsinline loop preload="none"></video>
+          <video class="process-mini-video" id="processMiniVideo" muted playsinline loop preload="none" poster="${assetUrl(posterUrl)}"></video>
           <div class="process-mini-scrim"></div>
           <div class="process-mini-top">
             <div class="process-live-step">
@@ -65,7 +78,7 @@ function initReactor(getProgress) {
     modal.className = 'process-modal';
     modal.setAttribute('aria-hidden', 'true');
     modal.innerHTML = `
-      <video class="process-modal-video" id="processModalVideo" muted playsinline loop preload="none"></video>
+      <video class="process-modal-video" id="processModalVideo" muted playsinline loop preload="none" poster="${assetUrl(posterUrl)}"></video>
       <div class="process-modal-scrim"></div>
       <button class="process-modal-close" id="processModalClose" type="button" aria-label="Close full screen video">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -204,7 +217,7 @@ function initReactor(getProgress) {
 
   function ensureVideoSource(video, loadedFlag) {
     if (loadedFlag) return true;
-    video.src = processVideoUrl;
+    video.src = pickProcessVideo();
     video.preload = 'auto';
     video.load();
     return true;

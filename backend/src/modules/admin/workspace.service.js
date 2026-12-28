@@ -73,6 +73,11 @@ function createWorkspaceService({ db, products, enquiries, certificates, returns
       ['cashfree', !!cashfree, 'Online payments: Cashfree', cashfree ? `Connected, ${cashfree.mode === 'live' ? 'live' : 'sandbox'} mode${order.length > 1 ? ` · tried ${order.indexOf('cashfree') === 0 ? 'first' : 'second'}` : ''}${/^https:/.test(config.siteUrl || '') ? '' : ' · no https SITE_URL, so no webhooks: payments are checked when the customer or this panel looks'}` : 'Not set up (CASHFREE_CLIENT_ID, CASHFREE_CLIENT_SECRET). Optional: a second gateway the checkout uses when the first cannot take a payment.', cashfree ? (cashfree.mode === 'live' ? 'ok' : 'wait') : 'wait'],
       ['upi', !!config.merchant.upiId, 'Fallback UPI QR code', config.merchant.upiId ? `Shown when no payment gateway is set up (${config.merchant.upiId})` : 'No MERCHANT_UPI_ID', config.merchant.upiId ? 'ok' : 'wait'],
       ['smtp', !!mailer?.isReady, 'Email delivery (SMTP)', mailer?.isReady ? `${mailer.host}:${mailer.port} · from ${mailer.from}${mailer.notifyTo ? ` · alerts to ${mailer.notifyTo}` : ''}` : 'Not set up: set SMTP_HOST, SMTP_USER and SMTP_PASS in backend/.env (order, shipping, refund and support emails are off)', mailer?.isReady ? 'ok' : 'wait'],
+      ['shiprocket', !!config.shiprocket, 'Shipping: Shiprocket',
+        config.shiprocket
+          ? `Set up (${config.shiprocket.pickups ? `warehouses ${config.shiprocket.pickups.join(', ')}` : 'every Shiprocket pickup address'}, each order from the nearest, ${!config.shiprocket.auto ? 'staff book each order' : payments?.live ? 'books each order the moment it is paid' : 'automatic booking paused while payments are in test mode'})${config.shiprocket.webhookToken ? '' : ' · no SHIPROCKET_WEBHOOK_TOKEN, so tracking updates do not arrive'} · test it on the Shipments page`
+          : 'Not set up (SHIPROCKET_EMAIL, SHIPROCKET_PASSWORD): staff ship by hand with a courier and tracking number',
+        config.shiprocket ? (config.shiprocket.webhookToken ? 'ok' : 'wait') : 'wait'],
       ['adminlogin', !!adminLoginCodes?.enabled(), 'Admin sign-in code',
         adminLoginCodes?.enabled()
           ? (adminLoginCodes.canEmail() ? 'Staff get a 6-digit code by email after their password'

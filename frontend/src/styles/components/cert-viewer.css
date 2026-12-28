@@ -246,7 +246,7 @@ html.cv-lock {
   color: var(--muted)
 }
 
-@media (max-width:960px) {
+@media (max-width:980px) {
   .cv-view {
     display: block;
     padding-top: 10px
@@ -266,7 +266,7 @@ html.cv-lock {
   }
 }
 
-@media (max-width:620px) {
+@media (max-width:640px) {
   .cv-top {
     grid-template-columns: 1fr auto;
     row-gap: 10px

@@ -95,7 +95,8 @@ export default function CartDrawer() {
             Checkout <i aria-hidden="true">→</i>
           </button>
           <p className="d-note">
-            Free delivery on orders of ₹999 or more. Prices include all taxes. Pay by card, UPI or QR code.
+            Free delivery on orders of ₹999 or more. Prices include all taxes. Pay by card, UPI or QR code, or cash on
+            delivery on orders up to ₹1,500.
           </p>
         </div>
       </aside>

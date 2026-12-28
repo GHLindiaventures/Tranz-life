@@ -44,7 +44,7 @@ const CheckoutSummary = forwardRef(function CheckoutSummary(
     <details className="co-summary" ref={detailsRef} open={defaultOpen}>
       <summary>
         <span>Order summary</span>
-        <b data-sum-total>{priced ? inr(priced.total) : ''}</b>
+        <b data-sum-total>{priced ? `${inr(priced.total)}${priced.shipping == null ? ' + delivery' : ''}` : ''}</b>
       </summary>
       <details className="co-items-fold" ref={foldRef} open>
         <summary className="co-items-toggle">
@@ -112,15 +112,15 @@ const CheckoutSummary = forwardRef(function CheckoutSummary(
               <dd>{inr(priced.subtotal)}</dd>
             </div>
             <div>
-              <dt>Delivery</dt>
-              <dd>{priced.shipping ? inr(priced.shipping) : 'Free'}</dd>
+              <dt>{priced.deliveryLabel || 'Delivery'}</dt>
+              <dd>{priced.shipping == null ? priced.deliveryNote || 'Enter your PIN code' : priced.shipping ? inr(priced.shipping) : 'Free'}</dd>
             </div>
-            {priced.shipping > 0 && (
+            {priced.subtotal < SHIPPING.freeFrom && (
               <p className="co-free">Add {inr(SHIPPING.freeFrom - priced.subtotal)} more for free delivery.</p>
             )}
             <div className="co-grand">
               <dt>Total Amount</dt>
-              <dd>{inr(priced.total)}</dd>
+              <dd>{priced.shipping == null ? `${inr(priced.total)} + delivery` : inr(priced.total)}</dd>
             </div>
           </>
         )}

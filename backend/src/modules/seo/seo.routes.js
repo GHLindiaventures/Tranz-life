@@ -1,5 +1,6 @@
 // The pages and files for search engines and AI assistants (seo.service.js), at the website's own addresses, outside /api:
 //   GET /sitemap.xml            every page worth reading, a story with the date it last changed
+//   GET /llms-full.txt          every section, product and story as one plain-text file
 //   GET /llms.txt               a plain-text map of the site for AI assistants
 //   GET /stories                the stories, already written into the page
 //   GET /stories/:story         one story
@@ -56,6 +57,10 @@ function seoRoutes({ seo, log = console }){
 
   r.get('/sitemap.xml', guard(async (req, res) => {
     res.set({ 'Content-Type':'application/xml; charset=utf-8', 'Cache-Control':HTML_CACHE }).send(await seo.sitemap());
+  }));
+
+  r.get('/llms-full.txt', guard(async (req, res) => {
+    res.set({ 'Content-Type':'text/plain; charset=utf-8', 'Cache-Control':HTML_CACHE }).send(await seo.llmsFull());
   }));
 
   r.get('/llms.txt', guard(async (req, res) => {

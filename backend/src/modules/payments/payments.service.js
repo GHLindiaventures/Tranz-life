@@ -28,7 +28,8 @@ const alreadyPaid = () => conflict('paid', 'This order is already paid.');
 const checkoutEnded = () => conflict('expired', 'This checkout has ended. Close it and check out again from your bag. No payment was taken.');
 const DEVICES = ['android', 'ios', 'desktop'];
 
-function createPaymentService({ db, gateways = [], mailer = null, log = console }){
+// onPaid(ref): told when a payment makes an order paid (app.js: the courier is booked next). Not waited for.
+function createPaymentService({ db, gateways = [], mailer = null, onPaid = null, log = console }){
   const byName = new Map(gateways.map(g => [g.name, g]));
   const lastCheck = new Map();
 
@@ -101,6 +102,15 @@ function createPaymentService({ db, gateways = [], mailer = null, log = console 
   async function applyPayment(order, p, source){
     if (!p?.id) return false;
     const tag = `[${p.gateway}]`, where = `${gatewayName(p.gateway)} dashboard`;
+    if (order.status === 'cod'){
+      // the customer chose cash on delivery, then paid online anyway (an app that was already open): the courier still
+      // collects on delivery, so this payment goes back
+      if (await repo.addPayment(db, order.ref, p, source)){
+        await repo.addEvent(db, order.ref, 'paid_after_cod', { paymentId:p.id, via:p.gateway, amount:p.amount / 100 });
+        log.warn(`${tag} ${order.ref} is cash on delivery, but payment ${p.id} paid ₹${p.amount / 100} online too. Refund it from the ${where}.`);
+      }
+      return true;
+    }
     if (p.amount !== toPaise(order.total) || p.currency !== 'INR'){
       log.error(`${tag} ${order.ref}: payment ${p.id} is for ${p.currency} ${p.amount / 100}, not ₹${order.total}. Not marked paid; check it in the ${where}.`);
       return false;
@@ -119,6 +129,11 @@ function createPaymentService({ db, gateways = [], mailer = null, log = console 
     const done = await db.tx(async t => {
       if (!await repo.addPayment(t, order.ref, p, source)) return true; // already recorded
       const status = await repo.lockOrderStatus(t, order.ref);
+      if (status === 'cod'){
+        await repo.addEvent(t, order.ref, 'paid_after_cod', { paymentId:p.id, via:p.gateway, amount:p.amount / 100 });
+        log.warn(`${tag} ${order.ref} is cash on delivery, but payment ${p.id} paid ₹${p.amount / 100} online too. Refund it from the ${where}.`);
+        return true;
+      }
       if (status === 'paid'){
         await repo.addEvent(t, order.ref, 'paid_twice', { paymentId:p.id, via:p.gateway });
         log.warn(`${tag} ${order.ref} was already paid, and payment ${p.id} paid ₹${order.total} again. Refund it from the ${where}.`);
@@ -170,6 +185,10 @@ function createPaymentService({ db, gateways = [], mailer = null, log = console 
     // paid: whatever else of this order could still be paid (its other QR codes, its order at the other gateway) ends now
     if (mail) await closeOpen(order, p);
     await sendPaymentMail(order.ref, mail);
+    if (mail === 'paid' && onPaid){
+      try { onPaid(order.ref); }
+      catch(err){ log.error(`[orders] ${order.ref}: after payment: ${err.message}`); }
+    }
     return done;
   }
 

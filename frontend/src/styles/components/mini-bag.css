@@ -39,7 +39,7 @@ html.mb-on .toast{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 
 @keyframes mb-pop{0%{transform:scale(.6)}60%{transform:scale(1.12)}100%{transform:none}}
 
-@media (max-width:620px){
+@media (max-width:640px){
   .mb{bottom:calc(10px + env(safe-area-inset-bottom,0px));width:calc(100% - 20px)}
   .mb-thumbs .t{width:36px;height:36px}
   .mb-line{font-size:15px}

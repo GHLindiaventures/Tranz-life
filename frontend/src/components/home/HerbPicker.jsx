@@ -73,7 +73,7 @@ export function HerbVitrine({ selected }) {
   const color = `#${herb.color.toString(16).padStart(6, '0')}`;
 
   useEffect(() => {
-    const query = window.matchMedia('(max-width: 680px)');
+    const query = window.matchMedia('(max-width:640px)');
     const sync = () => setPhone(query.matches);
     sync();
     query.addEventListener?.('change', sync);

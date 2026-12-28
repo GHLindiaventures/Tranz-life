@@ -48,4 +48,4 @@
 .pd-card-act{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:8px}
 .pd-card .pd-add{min-width:0;font-size:14.5px;padding:5px 16px 5px 5px}
 .pd-card .pd-add i{width:32px;height:32px;font-size:18px}
-@media (max-width:860px){.pd-grid{grid-template-columns:1fr}.pd-media{max-width:560px}}
+@media (max-width:980px){.pd-grid{grid-template-columns:1fr}.pd-media{max-width:640px}}

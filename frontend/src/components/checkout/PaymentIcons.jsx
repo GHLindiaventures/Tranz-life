@@ -22,11 +22,12 @@ export const SCAN_WITH = [
   ['bhim', 'BHIM']
 ];
 
-export const METHOD_NAMES = { upi: 'UPI', card: 'Card' };
+export const METHOD_NAMES = { upi: 'UPI', card: 'Card', cod: 'Cash on delivery' };
 
 export const TABS = {
   upi: { label: 'UPI', sub: 'Pay by any UPI app' },
-  card: { label: 'Debit / Credit Card', sub: 'Visa, Mastercard, RuPay' }
+  card: { label: 'Debit / Credit Card', sub: 'Visa, Mastercard, RuPay' },
+  cod: { label: 'Cash on Delivery', sub: 'Pay when it arrives' }
 };
 
 export const BRAND_NAMES = {
@@ -170,6 +171,14 @@ export const ICONS = {
       <rect x="2" y="5" width="20" height="14" rx="2.2" />
       <path d="M2 9.5h20" />
       <path d="M5.5 15h4" />
+    </svg>
+  ),
+  // a banknote: cash on delivery
+  cod: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <rect x="2" y="6" width="20" height="12" rx="2" />
+      <circle cx="12" cy="12" r="2.6" />
+      <path d="M5.5 9.5v5M18.5 9.5v5" />
     </svg>
   ),
   cardChip: (

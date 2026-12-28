@@ -401,10 +401,10 @@ button.ac-line-badge:hover{filter:brightness(.96)}
 .ac-detail-side .ac-ret-pick{padding:8px 10px;gap:8px 10px}
 .ac-detail-side .ac-ret-pick img,.ac-detail-side .ac-ret-pick .ac-noimg{width:36px;height:36px}
 .ac-detail-side .ac-ret-pick-info{min-width:110px}
-@media (max-width:960px){
+@media (max-width:980px){
   .ac-detail-layout{grid-template-columns:minmax(0,1fr)}
 }
-@media (max-width:900px){
+@media (max-width:980px){
   .ac-page{padding-top:calc(env(safe-area-inset-top,0px) + 96px)}
   .ac-layout{grid-template-columns:minmax(0,1fr)}
   .ac-side{position:static}

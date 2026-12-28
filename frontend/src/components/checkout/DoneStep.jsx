@@ -25,6 +25,12 @@ const DONE_TEXT = {
     badge: 'Confirmed',
     lead: (first, total) => `Thank you, ${first}. Your order for ${total} is confirmed.`
   },
+  cod: {
+    title: 'Order confirmed',
+    badge: 'Cash on delivery',
+    lead: (first, total) =>
+      `Thank you, ${first}. Your order is confirmed. Please keep ${total} ready to pay the delivery partner in cash or by UPI when it arrives.`
+  },
   processing: {
     title: 'Payment received',
     badge: 'Processing',
@@ -98,6 +104,9 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
   const c = order.customer;
   const first = c.name.split(' ')[0];
   const paid = receipt.status === 'paid';
+  const cod = receipt.status === 'cod';
+  // confirmed: paid, or cash on delivery (nothing to wait for either way)
+  const confirmed = paid || cod;
   const t = DONE_TEXT[receipt.status] || DONE_TEXT.verifying;
   const showUtr = receipt.via === 'upi' && receipt.utr;
   const placedText = dayDateTime(order.placedAt || new Date().toISOString());
@@ -128,7 +137,7 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
   if (phase === 'celebrate') {
     return (
       <div ref={rootRef} className="co-view co-done is-celebrating" data-view="done" aria-live="polite" hidden={hidden}>
-        <section className={`co-done-stage${paid ? '' : ' is-wait'}`}>
+        <section className={`co-done-stage${confirmed ? '' : ' is-wait'}`}>
           <div className="co-stage-burst" aria-hidden="true">
             <span className="co-stage-ring" />
             <span className="co-stage-ring r2" />
@@ -139,12 +148,12 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
                 style={{ '--tx': p.tx, '--ty': p.ty, '--rot': p.rot, '--pc': p.c, '--pd': p.d }}
               />
             ))}
-            <div className={`co-stage-seal${paid ? '' : ' wait'}`}>
+            <div className={`co-stage-seal${confirmed ? '' : ' wait'}`}>
               <svg className="co-stage-wreath" viewBox="0 0 100 100">
                 <circle cx="50" cy="50" r="46" pathLength={1} />
               </svg>
               <span className="co-stage-core">
-                {paid ? (
+                {confirmed ? (
                   <svg className="co-stage-check" viewBox="0 0 24 24">
                     <path d="m5.5 12.6 4.4 4.4 8.6-9.2" pathLength={1} />
                   </svg>
@@ -155,15 +164,15 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
             </div>
           </div>
 
-          <span className={`co-done-badge co-stage-pill${paid ? '' : ' wait'}`}>
+          <span className={`co-done-badge co-stage-pill${confirmed ? '' : ' wait'}`}>
             {t.badge} · {order.ref}
           </span>
           <h4 className="co-h co-stage-h" tabIndex={-1}>
             Thank you, {first}!
           </h4>
           <p className="co-lead co-stage-sub">
-            {paid
-              ? `Order for ${inr(order.total)} confirmed · Preparing your TranzLife wellness order`
+            {confirmed
+              ? `Order for ${inr(order.total)} confirmed${cod ? ' · cash on delivery' : ''} · Preparing your TranzLife wellness order`
               : `${t.title} · Checking confirmation for ${inr(order.total)}`}
           </p>
           <div className="co-stage-bar" aria-hidden="true">
@@ -179,10 +188,10 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
 
   return (
     <div ref={rootRef} className="co-view co-done is-receipt" data-view="done" aria-live="polite" hidden={hidden}>
-      <section className={`co-done-hero${paid ? '' : ' is-wait'}`}>
+      <section className={`co-done-hero${confirmed ? '' : ' is-wait'}`}>
         <div className="co-done-toprow">
-          <div key={receipt.status} className={`co-done-mark${paid ? '' : ' wait'}`}>
-            {paid ? (
+          <div key={receipt.status} className={`co-done-mark${confirmed ? '' : ' wait'}`}>
+            {confirmed ? (
               <svg className="co-done-check" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="m5 12.5 4.5 4.5L19 7.5" pathLength={1} />
               </svg>
@@ -191,7 +200,7 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
             )}
           </div>
           <div className="co-done-copy">
-            <span className={`co-done-badge${paid ? '' : ' wait'}`}>{t.badge}</span>
+            <span className={`co-done-badge${confirmed ? '' : ' wait'}`}>{t.badge}</span>
             <h4 className="co-h" tabIndex={-1}>
               {t.title}
             </h4>
@@ -210,7 +219,7 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
             <dd>{order.ref}</dd>
           </div>
           <div>
-            <dt>{paid ? 'Amount paid' : 'Order total'}</dt>
+            <dt>{paid ? 'Amount paid' : cod ? 'To pay on delivery' : 'Order total'}</dt>
             <dd>{inr(order.total)}</dd>
           </div>
           <div>
@@ -218,7 +227,7 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
             <dd>{placedText}</dd>
           </div>
           <div>
-            <dt>Paid with</dt>
+            <dt>{cod ? 'Payment' : 'Paid with'}</dt>
             <dd>{methodText}</dd>
           </div>
           {showUtr && (
@@ -250,9 +259,9 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
         </p>
         <ol className="co-done-track" aria-label="Order progress">
           <li className="on">
-            <span aria-hidden="true">{paid ? ICONS.check : '•'}</span>
+            <span aria-hidden="true">{confirmed ? ICONS.check : '•'}</span>
             <div>
-              <b>{paid ? 'Order Confirmed' : 'Order Placed'}</b>
+              <b>{confirmed ? 'Order Confirmed' : 'Order Placed'}</b>
               <small>{placedText}</small>
             </div>
           </li>
@@ -260,7 +269,7 @@ export default function DoneStep({ hidden, order, receipt, isDemo, onClose }) {
             <span aria-hidden="true">2</span>
             <div>
               <b>Preparing to Pack</b>
-              <small>{paid ? 'Dispatched in 1–3 business days' : 'Starts once payment confirms'}</small>
+              <small>{confirmed ? 'Dispatched in 1–3 business days' : 'Starts once payment confirms'}</small>
             </div>
           </li>
           <li>

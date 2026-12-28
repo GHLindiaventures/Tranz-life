@@ -49,6 +49,18 @@ function initHeroJar() {
   // (max-width:980px), (orientation:portrait) and (max-width:1366px). The flight runs on both; plan() picks the route
   // for the layout (on phones it travels down the middle, at a size that fits the narrow screen).
   const wide = matchMedia('(min-width: 981px) and (orientation: landscape), (min-width: 1367px)');
+  // of the stacked screens, the ones held upright set the hero out like the desktop (styles/responsive.css)
+  const upright = matchMedia('(orientation: portrait) and (max-width: 1366px)');
+  // touch screens scroll natively, off the main thread: there the layer lies on the page (hero.css, #flight.on-page)
+  // and the tub follows the scroll as it is, without the easing (which would leave it behind the card it sits on), and
+  // the route keeps its screen height while the browser's address bar slides in and out (only turning the phone or a
+  // real resize moves it)
+  const touch = matchMedia('(hover: none) and (pointer: coarse)');
+  let vw = innerWidth, vh = innerHeight;
+  const viewH = () => {
+    if (!touch.matches || innerWidth !== vw || Math.abs(innerHeight - vh) > 160) { vw = innerWidth; vh = innerHeight; }
+    return vh;
+  };
   const canFly = () => !reduce && !!arc && !!seq;
   function setFlight(on) {
     if (on === hf.active) return;
@@ -56,6 +68,7 @@ function initHeroJar() {
     document.documentElement.classList.toggle('flight-on', on);   // empties the Lung Booster photo slots the tub will fill
     if (on) {
       if (!layer) { layer = document.createElement('div'); layer.id = 'flight'; layer.setAttribute('aria-hidden', 'true'); document.body.appendChild(layer); shadow = document.createElement('i'); shadow.className = 'flight-shadow'; layer.appendChild(shadow); }
+      layer.classList.toggle('on-page', touch.matches);
       layer.appendChild(img); layer.style.visibility = 'visible';
       cur = scrollY;
     } else {
@@ -76,8 +89,11 @@ function initHeroJar() {
     const ar = (img.naturalWidth || 814) / (img.naturalHeight || 1200);
     const mobile = W < 760 || W / Hv < .9;   // the same test as features/product-story's stacked lineup
     // A ends exactly on the story's first tub: on phones it stands centred, higher up, fitted to a box W*.8 x min(H*.34, W*.66)
-    const hEnd = mobile ? Math.min(Math.min(Hv * .31, W * .64), W * .8 / ar) : Math.min(Hv * .5, W * .27 / ar), kEnd = hEnd / G.h;
-    const xEnd = mobile ? W * .5 : W * .575;
+    // (in the story's split mode, phones and tablets held upright, the first product stands where product-story.js
+    // says: state.storyHand, its centre and the box it is fitted to)
+    const hand = mobile ? state.storyHand : null;
+    const hEnd = hand ? Math.min(hand.bh, hand.bw / ar) : mobile ? Math.min(Math.min(Hv * .31, W * .64), W * .8 / ar) : Math.min(Hv * .5, W * .27 / ar), kEnd = hEnd / G.h;
+    const xEnd = hand ? hand.x : mobile ? W * .5 : W * .575;
     const sr = seq.getBoundingClientRect(), B = sr.top + scrollY;
     // in flight on a phone the tub is kept to about 42% of the screen width, so it never fills the narrow screen
     const fk = mobile ? Math.min(1, (W * .42 / ar) / (Hv * .31)) : 1;
@@ -90,7 +106,7 @@ function initHeroJar() {
       if (mobile) dockX = r.left + r.width / 2;
     }
     const sHand = mobile ? B : Math.max(B - Hv * .45, Hv * 1.5);
-    const yHand = B + Hv * (mobile ? .27 : .52) - sHand;
+    const yHand = B + (hand ? hand.y : Hv * (mobile ? .27 : .52)) - sHand;
     let ss, xs, ys, ks; stops = [];
     const dockReady = slotA && sDock > Hv * (mobile ? .45 : 1.7) && sDock + Hv * .3 < sHand - Hv * .1;
     if (dockReady && !mobile && sDock > Hv * 1.7) {
@@ -141,14 +157,23 @@ function initHeroJar() {
         Bp = { x: curve(bs, [x2, mx1, mx2, cx]), y: curve(bs, [y2, Hv * .5, Hv * .68, Hv * .55]), s: curve(bs, [k2, Hv * .26 / G.h, Hv * .28 / G.h, kDock]) };
       }
     }
-    path = { A, B: Bp, W, Hv, sHand, sLift, sDockB, curIdx: activeIdx };
+    path = { A, B: Bp, W, Hv, mobile, sHand, sLift, sDockB, curIdx: activeIdx, handRev: state.storyHand?.rev || 0 };
   }
 
   function layout() {
     // the stacked layout gives the tub its own space below the headline (.stage-space); the wide one stands it in the arc
     const W = stage.clientWidth, H = stage.clientHeight, mobile = !wide.matches, sp = $('.stage-space');
     let cx, y, h, lift = 0;
-    if (mobile && arc) {
+    if (mobile && arc && upright.matches) {
+      // phones and tablets held upright: the tub stands in the middle of the whole white arch, its base just above the
+      // ribbon, its top well out of the arch (sized so it clears the facts on the arch's line on either side)
+      const sr = stage.getBoundingClientRect(), ab = arc.getBoundingClientRect(), r = ab.width / 2 * .984;
+      const ar = (img.naturalWidth || 710) / (img.naturalHeight || 1074);
+      cx = ab.left + ab.width / 2 - sr.left;
+      h = Math.min(r * 1.64, W * .5 / ar, sp ? sp.offsetHeight - 20 : Infinity);
+      const base = ribbonTop ?? (ab.top - sr.top + r);
+      y = base - 8 - h / 2;
+    } else if (mobile && arc) {
       // larger mobile tub resting above the ribbon so the white half-round crosses its vertical midpoint
       const sr = stage.getBoundingClientRect(), ar = arc.getBoundingClientRect(), r = ar.width / 2 * .984;
       cx = W * .5;
@@ -175,7 +200,7 @@ function initHeroJar() {
     img.style.height = h.toFixed(0) + 'px';
     if (hf.active) {
       img.style.left = img.style.top = '0px';
-      plan(W, innerHeight);
+      plan(W, viewH());
     } else {
       img.style.left = cx.toFixed(0) + 'px';
       img.style.top = y.toFixed(0) + 'px';
@@ -198,9 +223,10 @@ function initHeroJar() {
   // while it flies: place the tub for the (smoothed) scroll position
   function flightRender() {
     const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
-    cur += (scrollY - cur) * (1 - Math.exp(-dt * 12)); if (Math.abs(scrollY - cur) < .05) cur = scrollY;
-    const activeIdx = state.benefitIdx || 0;
-    if (!path || path.W !== stage.clientWidth || path.Hv !== innerHeight || path.curIdx !== activeIdx) plan(stage.clientWidth, innerHeight);
+    if (touch.matches) cur = scrollY;
+    else { cur += (scrollY - cur) * (1 - Math.exp(-dt * 12)); if (Math.abs(scrollY - cur) < .05) cur = scrollY; }
+    const activeIdx = state.benefitIdx || 0, Hnow = viewH();
+    if (!path || path.W !== stage.clientWidth || path.Hv !== Hnow || path.curIdx !== activeIdx || path.handRev !== (state.storyHand?.rev || 0)) plan(stage.clientWidth, Hnow);
     const Hv = path.Hv, sc = cur, t = now / 1000;
     // the story's own copy of the tub is the one on show between the two flights
     const story = sc >= path.sHand - 1 && (!path.B || sc < path.sLift);
@@ -227,8 +253,11 @@ function initHeroJar() {
         state.benefitIdx = 0;
       }
       // fill the empty Lung Booster card in "You deserve the best" as it comes by, and let go as it scrolls away
+      // (on the narrow layout the pull starts as soon as the card comes up into the screen, so the tub sinks into it
+      // and rides up with it rather than waiting above the empty card and snapping in at the last moment)
       if (slotA) {
-        const d = onSlot(slotA, 18), w = 1 - smooth(.1, .42, Math.abs(d.cy - Hv * .47) / Hv);
+        const d = onSlot(slotA, 18), dist = Math.abs(d.cy - Hv * .47) / Hv;
+        const w = 1 - (path.mobile ? smooth(.05, .72, dist) : smooth(.1, .42, dist));
         if (w > 0) { x = lerp(x, d.x, w); y = lerp(y, d.y, w); k = lerp(k, d.k, w); rot = lerp(rot, d.rot, w); }
       }
       rot += -1.06 * smooth(path.sHand - Hv * .3, path.sHand, sc);       // meets the story's tilt
@@ -268,6 +297,9 @@ function initHeroJar() {
     }
     layer.style.opacity = op.toFixed(3);
     // the ground shadow: strongest while it rests at a marked stop, gone while docked or in flight between
+    // a layer lying on the page (touch screens) is placed in page pixels: off by where it now sits on the screen
+    const lr = layer.classList.contains('on-page') ? layer.getBoundingClientRect() : null;
+    if (lr) { x -= lr.left; y -= lr.top; }
     let sh = 0;
     if (P === path.A) for (const s0 of stops) sh = Math.max(sh, 1 - smooth(0, Hv * .12, Math.abs(sc - s0)));
     if (shadow) {

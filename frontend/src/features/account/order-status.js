@@ -29,16 +29,20 @@ function orderStage(o){
   }
   const step = TRACK.find(s => s.key === o.deliveryStep);
   if (step?.key === 'delivered') return { label:'Delivered', tone:'done' };
-  return { label:step ? step.label : 'Order confirmed', tone:'ok' };
+  // cash on delivery: confirmed with nothing paid yet; the courier collects the total
+  const codNote = o.status === 'cod' ? `Cash on delivery: please keep ₹${Number(o.total || 0).toLocaleString('en-IN')} ready when it arrives.` : undefined;
+  return { label:step ? step.label : 'Order confirmed', tone:'ok', ...(codNote ? { note:codNote } : {}) };
 }
 
 // the tracking steps with done / current flags and the time of each step that has happened
 function trackSteps(o){
   // a failed delivery stops at Shipped (the parcel is on its way back)
   const key = o.deliveryStep === 'returned' ? 'shipped' : o.deliveryStep;
-  const reached = o.status === 'paid' ? Math.max(1, TRACK.findIndex(s => s.key === key)) : 0;
+  const reached = o.status === 'paid' || o.status === 'cod' ? Math.max(1, TRACK.findIndex(s => s.key === key)) : 0;
   const at = Object.fromEntries((o.timeline || []).map(t => [t.step, t.at]));
-  return TRACK.map((s, i) => ({ ...s, done:i <= reached, current:i === reached, at:at[s.key] || null }));
+  // a cash-on-delivery order's second step is its confirmation, not a payment
+  const label = s => s.key === 'paid' && o.cod ? 'Confirmed · cash on delivery' : s.label;
+  return TRACK.map((s, i) => ({ ...s, label:label(s), done:i <= reached, current:i === reached, at:at[s.key] || null }));
 }
 
 const day = iso => iso ? new Date(iso).toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' }) : '';

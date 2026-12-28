@@ -12,6 +12,7 @@ import { syncFirstOwner } from './modules/admin/admins.service.js';
 import { chooseCodeSender } from './modules/auth/otp.js';
 import { createCashfree } from './modules/payments/cashfree.client.js';
 import { createRazorpay } from './modules/payments/razorpay.client.js';
+import { createShiprocket } from './modules/shipping/shiprocket.client.js';
 import { addBuiltInProducts } from './modules/products/products.service.js';
 
 async function start() {
@@ -22,10 +23,11 @@ async function start() {
   await syncFirstOwner(db, { email: config.adminEmail, password: config.adminPassword });
   const razorpay = config.razorpay ? createRazorpay(config.razorpay) : null;
   const cashfree = config.cashfree ? createCashfree(config.cashfree) : null;
+  const shiprocket = config.shiprocket ? createShiprocket(config.shiprocket) : null;
   const codes = chooseCodeSender({ config, db, log: console });
   const mailer = createMailer({ smtp: config.smtp, log: console });
   const contactMailer = config.contactSmtp ? createMailer({ smtp: config.contactSmtp, log: console }) : null;
-  const app = createApp({ db, config, razorpay, cashfree, codes, mailer, contactMailer });
+  const app = createApp({ db, config, razorpay, cashfree, shiprocket, codes, mailer, contactMailer });
 
   const server = app.listen(config.port, () => printSummary({ config, db, razorpay, cashfree, codes, mailer, contactMailer }));
   server.on('error', async err => {
@@ -46,7 +48,18 @@ async function start() {
     finally { expiring = false; }
   }, 60e3);
   expireTimer.unref();
-  const stop = () => { clearInterval(expireTimer); server.close(async () => { mailer.close(); contactMailer?.close(); await db.close(); process.exit(0); }); };
+  // every 5 minutes, with SHIPROCKET_AUTO=true: paid orders that have not shipped yet are booked with Shiprocket (each is
+  // first tried the moment it is paid; this catches the ones that failed, retried every 30 minutes)
+  let booking = false;
+  const shipTimer = config.shiprocket?.auto ? setInterval(async () => {
+    if (booking) return;
+    booking = true;
+    try { await app.locals.jobs.autoBookShipments(); }
+    catch (err) { console.error('[shipping] automatic booking failed:', err.message); }
+    finally { booking = false; }
+  }, 5 * 60e3) : null;
+  shipTimer?.unref();
+  const stop = () => { clearInterval(expireTimer); if (shipTimer) clearInterval(shipTimer); server.close(async () => { mailer.close(); contactMailer?.close(); await db.close(); process.exit(0); }); };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }
@@ -70,6 +83,11 @@ function printSummary({ config, db, razorpay, cashfree, codes, mailer, contactMa
   if (cashfree) say(`Payments: Cashfree ${cashfree.mode === 'live' ? 'LIVE (real money)' : 'sandbox (no real money)'}${/^https:/.test(config.siteUrl) ? '' : '. Set SITE_URL (https) so Cashfree can send its webhooks'}`);
   else say('Payments: Cashfree off. Set CASHFREE_CLIENT_ID and CASHFREE_CLIENT_SECRET to use it as well.');
   if (config.gateways.length > 1) say(`Gateway order: ${config.gateways.join(', then ')} (when one cannot take a payment, the next does; customers never see which)`);
+  const livePay = razorpay?.mode === 'live' || cashfree?.mode === 'live';
+  const autoShip = !config.shiprocket?.auto ? 'the admin books each order (SHIPROCKET_AUTO=true books them by itself)'
+    : livePay ? 'books each order the moment it is paid' : 'automatic booking paused: payments are in test mode, so the admin books each order';
+  if (config.shiprocket) say(`Shipping: Shiprocket (${config.shiprocket.pickups ? `warehouses ${config.shiprocket.pickups.map(n => `"${n}"`).join(', ')}` : 'every pickup address'}, each order from the nearest; ${autoShip})${config.shiprocket.webhookToken ? '' : '. Set SHIPROCKET_WEBHOOK_TOKEN so tracking updates arrive'}`);
+  else say('Shipping: by hand (courier + tracking number). Set SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD to book couriers automatically.');
   if (mailer?.isReady) say(`Email (SMTP): ${mailer.from} via ${mailer.host}:${mailer.port}${mailer.notifyTo ? ` (team alerts -> ${mailer.notifyTo})` : ''}`);
   else say('Email: off. Set SMTP_HOST, SMTP_USER, SMTP_PASS (and SMTP_FROM) in backend/.env for order and shipping emails.');
   if (contactMailer?.isReady) say(`Contact form & email codes: ${contactMailer.from} via ${contactMailer.host}:${contactMailer.port}`);

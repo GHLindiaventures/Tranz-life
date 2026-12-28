@@ -18,7 +18,9 @@ const TRACKING = /^[A-Z0-9-]{4,40}$/;
 const NOT_SHIPPED = [null, 'packed'];
 const tidy = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 
-const STATUS_TEXT = { awaiting_payment:'Awaiting payment', verifying:'Verifying payment', paid:'Paid', rejected:'Payment rejected', cancelled:'Cancelled' };
+const STATUS_TEXT = { awaiting_payment:'Awaiting payment', verifying:'Verifying payment', paid:'Paid', cod:'Cash on delivery (to collect)', rejected:'Payment rejected', cancelled:'Cancelled' };
+// orders to send: paid, or cash on delivery (paid when it is delivered)
+const SENDABLE = ['paid', 'cod'];
 const STEP_TEXT = { packed:'Packed', shipped:'Shipped', out_for_delivery:'Out for delivery', delivered:'Delivered', returned:'Delivery failed' };
 
 // the list's filters from the address bar: ?status=to_pack&q=asha&from=2026-11-01&to=2026-11-30&page=2
@@ -31,7 +33,8 @@ function checkFilters(query = {}){
   return { view, q:tidy(query.q, 80), from, to, page };
 }
 
-function createOrderAdminService({ db, payments, mailer = null, log = console }){
+// courierBooking: Shiprocket is set up (the order page then offers "Book courier" and the label)
+function createOrderAdminService({ db, payments, mailer = null, courierBooking = false, log = console }){
   // emails the customer about what staff just did (SMTP, lib/mailer.js). Sent after the change is saved; a failed
   // email is logged and never undoes or fails the action.
   async function mail(ref, build){
@@ -70,7 +73,7 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
     if (order.status === 'awaiting_payment') await payments.check(order);
     const fresh = await find(ref);
     const account = fresh.customerId ? await repo.customerOrderStats(db, fresh.customerId) : null;
-    return { ...adminView(fresh), account };
+    return { ...adminView(fresh), account, courierBooking };
   }
 
   // the new-order alert: orders placed after `since` (an ISO time the panel got from `now` last time)
@@ -118,10 +121,11 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
   }
 
   // ---------- delivery ----------
-  // moves a paid order along its delivery steps (forward only; a step may be skipped)
+  // moves a paid (or cash-on-delivery) order along its delivery steps (forward only; a step may be skipped). A
+  // cash-on-delivery order marked delivered is paid: the courier collected the money.
   async function moveDelivery(ref, step, admin){
     const order = await find(ref);
-    if (order.status !== 'paid') throw conflict('state', 'Only paid orders can be packed and shipped.');
+    if (!SENDABLE.includes(order.status)) throw conflict('state', 'Only paid or cash-on-delivery orders can be packed and shipped.');
     if (!DELIVERY_STEPS.includes(step)) throw badRequest('Unknown delivery step.');
     if (order.deliveryStep === step) return adminView(order);
     if (order.deliveryStep === 'returned') throw conflict('state', 'This delivery failed. Ship it again with the new tracking number, or cancel and refund it.');
@@ -130,6 +134,7 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
     const view = await change(ref, async t => {
       await repo.saveDeliveryStep(t, ref, step);
       await repo.addEvent(t, ref, step, { by:admin.name }, admin.id);
+      if (step === 'delivered' && order.status === 'cod') await repo.collectCod(t, ref, admin.name, admin.id);
     });
     await mail(ref, o => orderDeliveryEmail({ order:o, step, siteUrl:mailer.siteUrl }));
     return view;
@@ -139,7 +144,7 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
   // again while it is "shipped" to correct a typing mistake.
   async function ship(ref, input, admin){
     const order = await find(ref);
-    if (order.status !== 'paid') throw conflict('state', 'Only paid orders can be shipped.');
+    if (!SENDABLE.includes(order.status)) throw conflict('state', 'Only paid or cash-on-delivery orders can be shipped.');
     // 'returned': shipping it again after a failed delivery
     if (![...NOT_SHIPPED, 'shipped', 'returned'].includes(order.deliveryStep)) throw conflict('state', 'This order is already out for delivery.');
     const courier = tidy(input.courier, 40);
@@ -161,7 +166,7 @@ function createOrderAdminService({ db, payments, mailer = null, log = console })
   // told we will contact them; the team then ships it again (ship) or cancels it, which refunds a paid order (cancel).
   async function deliveryFailed(ref, reasonInput, admin){
     const order = await find(ref);
-    if (order.status !== 'paid' || !['shipped', 'out_for_delivery'].includes(order.deliveryStep)){
+    if (!SENDABLE.includes(order.status) || !['shipped', 'out_for_delivery'].includes(order.deliveryStep)){
       throw conflict('state', 'Only an order that has shipped and is not delivered yet can be marked as a failed delivery.');
     }
     const reason = tidy(reasonInput, 200);

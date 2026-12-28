@@ -29,17 +29,17 @@ function getFooterColumns(isHome) {
     {
       title: 'Company',
       links: [
-        { href: sec('#insider'), label: 'Why TranzLife', quick: !isHome },
-        { href: sec('#process'), label: 'Pipeline', quick: !isHome },
-        { href: sec('#lab'), label: 'R&D', quick: !isHome },
-        { href: sec('#science'), label: 'Science', quick: !isHome },
+        { href: '/about', label: 'About TranzLife' },
+        { href: '/benefits', label: 'Benefits' },
+        { href: '/process', label: 'Our process' },
+        { href: '/science', label: 'Science' },
         { href: '/stories', label: 'Stories' }
       ]
     },
     {
       title: 'Help',
       links: [
-        { href: sec('#contact'), label: 'Contact', quick: !isHome },
+        { href: '/contact', label: 'Contact' },
         { href: sec('#contact'), label: 'Retail partners', quick: !isHome },
         { href: sec('#contact'), label: 'Corporate gifting', quick: !isHome }
       ]

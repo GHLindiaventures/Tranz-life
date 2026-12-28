@@ -57,6 +57,14 @@ function MethodCell({ p }) {
       </>
     );
   }
+  if (p.method === 'cod') {
+    return (
+      <>
+        Cash on delivery
+        <span className="sub">Collected by the courier</span>
+      </>
+    );
+  }
   if (p.method === 'card') {
     const card = [BRAND[p.brand] || p.brand, p.last4 ? `•••• ${p.last4}` : ''].filter(Boolean).join(' ');
     return (
@@ -78,6 +86,7 @@ function MethodCell({ p }) {
 function paymentSourceLabel(p) {
   if (p.via === 'test_card' || String(p.reference || '').startsWith('pay_TEST')) return 'Test payment';
   if (p.via === 'manual') return 'Confirmed';
+  if (p.via === 'cod') return 'Collected on delivery';
   return GATEWAY[p.via] ? `Captured · ${GATEWAY[p.via]}` : 'Captured';
 }
 

@@ -117,6 +117,7 @@ export default function ChatWidget() {
   const [teaserVisible, setTeaserVisible] = useState(false);
   const [teaserSwapping, setTeaserSwapping] = useState(false);
   const [teaserDismissed, setTeaserDismissed] = useState(false);
+  const [teaserRested, setTeaserRested] = useState(false);
   const [hintIdx, setHintIdx] = useState(0);
 
   const fabRef = useRef(null);
@@ -162,7 +163,7 @@ export default function ChatWidget() {
     const reduceMotion = typeof window !== 'undefined'
       && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    if (isOpen || teaserDismissed) {
+    if (isOpen || teaserDismissed || teaserRested) {
       setTeaserVisible(false);
       setTeaserSwapping(false);
       return;
@@ -204,7 +205,16 @@ export default function ChatWidget() {
       clearTimeout(hintTimerRef.current);
       clearTimeout(swapTimerRef.current);
     };
-  }, [isOpen, teaserDismissed, teaserVisible, hintIdx]);
+  }, [isOpen, teaserDismissed, teaserRested, teaserVisible, hintIdx]);
+
+  // On phones and tablets the bubble sits over the page's own buttons, so it says its piece for a while and then rests
+  // (the bot button stays). Not remembered: it shows again on the next page.
+  useEffect(() => {
+    if (!teaserVisible || teaserRested) return undefined;
+    if (!window.matchMedia?.('(max-width: 1100px), (pointer: coarse)').matches) return undefined;
+    const t = setTimeout(() => { if (mountedRef.current) setTeaserRested(true); }, 10000);
+    return () => clearTimeout(t);
+  }, [teaserVisible, teaserRested]);
 
   // Escape closes open drawer
   useEffect(() => {

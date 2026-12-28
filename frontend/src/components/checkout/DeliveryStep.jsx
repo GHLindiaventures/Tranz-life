@@ -7,9 +7,21 @@ const ADDRESS_FIELDS = ['name', 'phone', 'address', 'city', 'state', 'pincode'];
 const ALL_FIELDS = ['name', 'phone', 'email', 'address', 'city', 'pincode', 'state'];
 const EMPTY_VALUES = { name: '', phone: '', email: '', address: '', city: '', pincode: '', state: '' };
 const oneLine = (a) => `${a.address}${a.landmark ? `, near ${a.landmark}` : ''}`;
+const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
-// Step 1 of checkout: customer identity strip, saved addresses picker, and delivery form.
-export default function DeliveryStep({ hidden, sessionId, formError, onClearError, onSubmitCustomer }) {
+// the line under the PIN code: the delivery charge to it (CheckoutDialog asks the server as the PIN code is typed)
+function quoteText(q) {
+  if (!q || q.state === 'idle') return { text: '', bad: false };
+  if (q.state === 'loading') return { text: 'Checking delivery to this PIN code…', bad: false };
+  if (q.state === 'error') return { text: q.error, bad: true };
+  const d = q.data;
+  const when = d.days ? ` · arrives in about ${d.days} ${d.days === 1 ? 'day' : 'days'}` : '';
+  return { text: `${d.free ? 'Free delivery' : `Delivery ${inr(d.shipping)}`}${when}`, bad: false };
+}
+
+// Step 1 of checkout: customer identity strip, saved addresses picker, and delivery form. onPincode(pin) on every change
+// of the PIN code (typed or from a saved address); quote: what the delivery to it costs ({ state, data, error }).
+export default function DeliveryStep({ hidden, sessionId, formError, onClearError, onSubmitCustomer, onPincode, quote }) {
   const [values, setValues] = useState(EMPTY_VALUES);
   const [fieldErrors, setFieldErrors] = useState({});
   const [pickedAddr, setPickedAddr] = useState(null);
@@ -75,6 +87,10 @@ export default function DeliveryStep({ hidden, sessionId, formError, onClearErro
     setFieldErrors({});
   }, [sessionId]);
 
+  useEffect(() => {
+    onPincode?.(String(values.pincode || '').replace(/\s+/g, ''));
+  }, [values.pincode, onPincode]);
+
   const setField = (name, value) => {
     setValues((prev) => ({ ...prev, [name]: value }));
     setFieldErrors((prev) => (prev[name] ? { ...prev, [name]: '' } : prev));
@@ -130,6 +146,7 @@ export default function DeliveryStep({ hidden, sessionId, formError, onClearErro
     onSubmitCustomer({ customer: checked.customer });
   };
 
+  const pinNote = quoteText(quote);
   const renderField = (id, label, { type = 'text', auto = 'on', ph = '', full = false, mode = '' } = {}) => {
     const err = fieldErrors[id] || '';
     return (
@@ -150,6 +167,11 @@ export default function DeliveryStep({ hidden, sessionId, formError, onClearErro
         <small className="co-ferr" id={`co-${id}-err`}>
           {err}
         </small>
+        {id === 'pincode' && !err && pinNote.text && (
+          <small className={`co-pinq${pinNote.bad ? ' bad' : ''}`} role="status">
+            {pinNote.text}
+          </small>
+        )}
       </div>
     );
   };

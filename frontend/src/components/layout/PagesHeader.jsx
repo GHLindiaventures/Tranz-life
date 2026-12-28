@@ -4,10 +4,12 @@ import BagButton from '../cart/BagButton.jsx';
 
 const NAV_ITEMS = [
   { href: '/#home', label: 'Home', key: 'home', quick: true },
-  { href: '/#products', label: 'Products', key: 'products', quick: true },
-  { href: '/#benefits', label: 'Benefits', key: 'benefits', quick: true },
-  { href: '/#science', label: 'Science', key: 'science', quick: true },
-  { href: '/stories', label: 'Stories', key: 'stories', quick: false }
+  { href: '/products', label: 'Products', key: 'products', quick: false },
+  { href: '/benefits', label: 'Benefits', key: 'benefits', quick: false },
+  { href: '/process', label: 'Process', key: 'process', quick: false },
+  { href: '/science', label: 'Science', key: 'science', quick: false },
+  { href: '/stories', label: 'Stories', key: 'stories', quick: false },
+  { href: '/contact', label: 'Contact', key: 'contact', quick: false }
 ];
 
 // Shared top header for subpages (Policies, Sitemap, and Stories).

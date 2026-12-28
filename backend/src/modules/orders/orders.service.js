@@ -1,16 +1,20 @@
 // Orders, for customers: placing one, paying by UTR (TranzLife's own QR code), and My Orders. The admin panel's steps
 // are in orders.admin.service.js; online payments (Razorpay, Cashfree: whichever is working) are in payments.service.js.
 // Prices come from the products table (the admin panel sets them), never from the browser, and the stock is checked
-// before an order is saved. Only a logged-in customer can place an order: every order belongs to an account, so it
+// before an order is saved. The delivery charge comes from the customer's PIN code (shipping.rates.js: the parcel's box
+// and weight, and the cheapest courier's rate; free from ₹999), and the order keeps that parcel and courier for the
+// booking. Only a logged-in customer can place an order: every order belongs to an account, so it
 // shows in their My Orders and its delivery address is saved to their address book.
 //
 // Order status:   awaiting_payment -> paid                                     (a payment gateway: confirmed by itself)
 //                 awaiting_payment -> verifying (UTR sent) -> paid             (own QR code: confirmed by the admin)
 //                                                          -> rejected         (the customer sees why and can send a new UTR)
+//                 awaiting_payment -> cod -> paid when delivered               (cash on delivery: chooseCod; the courier
+//                                                                               collects the total)
 //                 any of these, before it ships -> cancelled                   (by the admin; a paid one is then refunded)
-// Delivery, once paid (the admin moves it along): packed -> shipped -> out_for_delivery -> delivered
+// Delivery, once paid or cod (the admin or Shiprocket moves it along): packed -> shipped -> out_for_delivery -> delivered
 import { randomBytes } from 'node:crypto';
-import { badRequest, conflict, notFound, unauthorized, unavailable } from '../../lib/errors.js';
+import { badRequest, conflict, HttpError, notFound, unauthorized, unavailable } from '../../lib/errors.js';
 import { HOLD_MINUTES } from '../products/products.repo.js';
 import { shortText, takeStockForOrder } from '../products/stock.repo.js';
 import { cardBrand, checkCustomer, isDefaultCard, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
@@ -20,7 +24,10 @@ import * as repo from './orders.repo.js';
 import { customerView, notificationView, publicStatus } from './orders.views.js';
 
 
-function createOrderService({ db, razorpay, payments, customers, products, merchant, mailer = null, log = console }){
+// cod: cash on delivery is offered (CASH_ON_DELIVERY; it also needs Shiprocket: rates.enabled). onConfirmed(ref): a
+// cash-on-delivery order was confirmed (app.js: the courier is booked next), as payments.service.js onPaid for a paid one.
+function createOrderService({ db, razorpay, payments, customers, products, rates = null, merchant, cod = false, onConfirmed = null, mailer = null, log = console }){
+  const codOn = !!(cod && rates?.enabled);
   // an order by its number, or a 404 (order numbers are long and random, so they cannot be guessed)
   async function find(ref){
     const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
@@ -36,17 +43,95 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     return priced;
   }
 
+  // the bag with the delivery charge to this PIN code (rates.quote throws when no courier serves it, or Shiprocket
+  // cannot be asked) -> priced with shipping and total, and the parcel the order keeps
+  async function withDelivery(priced, pincode){
+    // no rates given (some tests): the flat fee priceOrder already worked out
+    if (!rates) return { ...priced, free:priced.shipping === 0, parcel:null };
+    const { fee, free, parcel } = await rates.quote({ pincode, items:priced.items, subtotal:priced.subtotal });
+    return { ...priced, shipping:fee, total:priced.subtotal + fee, free, parcel };
+  }
+
+  // the delivery step's preview, as soon as a PIN code is typed: { items, pincode } -> { subtotal, shipping, total, free,
+  // courier, days, etd }. The order itself is priced again when it is placed.
+  async function deliveryQuote(body = {}){
+    const lines = Array.isArray(body.items) ? body.items : [];
+    const catalogue = await products.forPricing(db, lines.map(l => String(l?.id ?? '')));
+    let priced;
+    try { priced = priceOrder(lines, catalogue); }
+    catch(err){ throw badRequest(err.message); }
+    const q = await withDelivery(priced, body.pincode);
+    return { subtotal:q.subtotal, shipping:q.shipping, total:q.total, free:q.free,
+      courier:q.parcel?.courier || null, days:q.parcel?.days ?? null, etd:q.parcel?.etd || null };
+  }
+
+  // ---------- cash on delivery ----------
+  const COD_NO_ANSWER = "Cash on delivery can't be offered right now. Please pay online.";
+  // what cash on delivery would cost for this checkout ({ pincode, items, subtotal, shipping }) -> null when the shop does
+  // not offer it at all; { available:false, reason } when not for this order (over SHIPPING.codMax, no courier collects
+  // cash at that PIN code, Shiprocket not answering); else { available:true, shipping, total, extra } (extra: what it
+  // costs over paying online)
+  async function codOffer({ pincode, items, subtotal, shipping }){
+    if (!codOn) return null;
+    try {
+      const q = await rates.quote({ pincode, items, subtotal, cod:true });
+      return { available:true, shipping:q.fee, total:subtotal + q.fee, extra:Math.max(0, q.fee - shipping) };
+    } catch(err){
+      const why = err instanceof HttpError && err.status < 500 && err.code !== 'pincode' ? err.message : COD_NO_ANSWER;
+      return { available:false, reason:why };
+    }
+  }
+
+  // The customer chose cash on delivery for their checkout: it is priced again with the courier's COD rate, its stock is
+  // taken, and it is confirmed (status 'cod') with no payment; the gateways' open checkouts for it end. The customer
+  // gets the order confirmation and the team the new-order alert, and the courier is booked (onConfirmed). 409 'paid'
+  // when a payment had just arrived (then it is a paid order), 'expired' when the checkout ended, 'cod_off' /
+  // 'cod_limit' / 400 'cod_not_serviceable' when COD is not available for it, 'out_of_stock'.
+  async function chooseCod(customerId, ref){
+    const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
+    if (!order || String(order.customerId) !== String(customerId)) throw notFound('We could not find that order in your account.');
+    if (order.status === 'cod') return codAnswer(order);   // a second tap
+    if (order.status === 'paid') throw conflict('paid', 'This order is already paid.');
+    if (order.status !== 'awaiting_payment') throw conflict('expired', 'This checkout has ended. Close it and check out again from your bag. No payment was taken.');
+    if (!codOn) throw conflict('cod_off', 'Cash on delivery is not available right now. Please pay online.');
+    const q = await rates.quote({ pincode:order.customer.pincode, items:order.items, subtotal:order.subtotal, cod:true });
+    // a payment may already be on its way (a UPI app that was opened): ask the gateways once more first
+    await payments.check(order, 0);
+    const total = order.subtotal + q.fee;
+    const status = await db.tx(async t => {
+      const now = await repo.lockOrderStatus(t, ref);
+      if (now !== 'awaiting_payment') return now;
+      const taken = await takeStockForOrder(t, ref);
+      if (!taken.ok) throw conflict('out_of_stock', `Sorry, not enough stock left: ${shortText(taken.short)}. Please update your bag.`);
+      if (!await repo.confirmCod(t, ref, { shipping:q.fee, total, parcel:q.parcel })) return 'changed';
+      await repo.addEvent(t, ref, 'cod_confirmed', { shipping:q.fee, total, codCharge:q.parcel.codCharge, courier:q.parcel.courier });
+      return 'cod';
+    });
+    if (status === 'paid') throw conflict('paid', 'This order is already paid.');
+    if (status !== 'cod') throw conflict('expired', 'This checkout has ended. Close it and check out again from your bag. No payment was taken.');
+    log.info(`[orders] ${ref} confirmed for cash on delivery: ₹${total} to collect (delivery ₹${q.fee})`);
+    // nothing can be paid online for it any more: its QR codes close and its orders at the gateways end
+    await payments.endCheckout(order);
+    await payments.sendPaymentMail(ref, 'paid');
+    if (onConfirmed){
+      try { onConfirmed(ref); }
+      catch(err){ log.error(`[orders] ${ref}: after cash on delivery: ${err.message}`); }
+    }
+    return codAnswer(await find(ref));
+  }
+  const codAnswer = o => ({ ...publicStatus(o), subtotal:o.subtotal, shipping:o.shipping });
+
   // ---------- checkout ----------
   // { items:[{ id, qty }], customer:{ name, phone, … } } for the logged-in customer -> what the checkout needs to take
-  // the payment
+  // the payment, and cod: what cash on delivery would cost instead (codOffer)
   async function placeOrder(body, customerId){
     if (!customerId) throw unauthorized('Please log in to place your order.');
     const lines = Array.isArray(body.items) ? body.items : [];
     // the same checkout made a new order (quantity or address changed): its earlier unpaid one ends first
     if (body.replaces) await expire(String(body.replaces), 'Replaced by a newer checkout', { customerId });
-    const priced = await priceBag(db, lines);
     const { customer, errors } = checkCustomer(body.customer || {});
     if (errors) throw badRequest(Object.values(errors)[0]);
+    const priced = await withDelivery(await priceBag(db, lines), customer.pincode);
     const ref = orderRef(new Date(), randomBytes(8));
     const upiId = merchant.upiId || null;
 
@@ -55,7 +140,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
     await db.tx(async t => {
       await products.lockForCheckout(t, priced.items.map(i => i.id));
       const final = await priceBag(t, lines);
-      if (final.total !== priced.total) throw conflict('price_changed', 'Our prices just changed. Please check your bag and try again.');
+      if (final.subtotal !== priced.subtotal) throw conflict('price_changed', 'Our prices just changed. Please check your bag and try again.');
       await repo.insertOrder(t, { ref, customerId, customer, priced, upiId, razorpayOrderId:null });
       await repo.addEvent(t, ref, 'placed');
     });
@@ -69,9 +154,11 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
       await expire(ref, 'No way to pay was available').catch(() => {});
       throw err;
     }
+    const codQuote = await codOffer({ pincode:customer.pincode, items:priced.items, subtotal:priced.subtotal, shipping:priced.shipping });
     return {
       ref, items:priced.items, subtotal:priced.subtotal, shipping:priced.shipping, total:priced.total, currency:priced.currency,
       ...options,
+      ...(codQuote ? { cod:codQuote } : {}),
       ...(upiId ? { upi:{ id:upiId, name:merchant.name, uri:upiUri({ vpa:upiId, name:merchant.name, amount:priced.total, note:ref }) } } : {})
     };
   }
@@ -287,7 +374,7 @@ function createOrderService({ db, razorpay, payments, customers, products, merch
   }
 
   return {
-    placeOrder, status, checkNow, otherWay, qr, upiLinks, confirmRazorpay, payTestCard, leaveCheckout, expireUnpaid, myOrders, myOrder, cancelMyOrder,
+    placeOrder, deliveryQuote, chooseCod, status, checkNow, otherWay, qr, upiLinks, confirmRazorpay, payTestCard, leaveCheckout, expireUnpaid, myOrders, myOrder, cancelMyOrder,
     myNotifications, readNotifications, reviewMyOrderItem, reviewWholeOrder
   };
 }

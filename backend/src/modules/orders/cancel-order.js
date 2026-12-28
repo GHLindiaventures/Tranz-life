@@ -18,15 +18,16 @@ async function cancelOrder(db, { ref, customerId = null, reasonInput = '', defau
     const locked = await repo.lockOrderForCancel(t, ref);
     if (!locked || (customerId && String(locked.customerId) !== String(customerId))) return null;
     if (locked.status === 'cancelled') return { alreadyCancelled:true };
-    if (locked.status === 'paid' && !NOT_SHIPPED.has(locked.deliveryStep)){
+    if (['paid', 'cod'].includes(locked.status) && !NOT_SHIPPED.has(locked.deliveryStep)){
       throw conflict('state', 'This order has already shipped, so it cannot be cancelled.');
     }
     const actorName = typeof by === 'string' ? by : (by?.name || 'Admin');
     const adminId = typeof by === 'object' ? (by?.id || null) : null;
     const reason = tidy(reasonInput, 200) || defaultReason;
     const wasPaid = locked.status === 'paid';
+    // cash on delivery took its stock when it was confirmed, but nothing was paid: the units come back, no refund
     await repo.markCancelled(t, ref, reason);
-    if (wasPaid) await returnStockForOrder(t, ref, by);
+    if (wasPaid || locked.status === 'cod') await returnStockForOrder(t, ref, by);
     await repo.addEvent(t, ref, 'cancelled', { reason, refundDue:wasPaid, by:actorName }, adminId);
     return { alreadyCancelled:false, reason, wasPaid, total:locked.total, by:actorName };
   });

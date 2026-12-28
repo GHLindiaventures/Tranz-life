@@ -8,7 +8,7 @@ import { reduce } from '../../utils/media.js';
 function initInsiderZoom(){
   const sec = $('#insider'), h = $('.in-h', sec), copy = $('.in-copy', sec);
   if (!hasGsap || !sec || !h || reduce) return;
-  const phone = matchMedia('(max-width: 760px)').matches;
+  const phone = matchMedia('(max-width:640px)').matches;
   const from = phone ? .9 : .62;
   const scrub = (trigger, start, end) => ({ trigger, start, end, scrub:.6 });
   gsap.fromTo(

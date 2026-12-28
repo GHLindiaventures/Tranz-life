@@ -29,7 +29,8 @@
 .pc-price{font-family:var(--f-display);font-stretch:70%;font-weight:800;font-size:21px}
 .pc-price small{display:block;font-family:var(--f-body);font-stretch:88%;font-weight:500;font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px}
 .pc-foot{flex-direction:column;align-items:stretch}
-@media (max-width:1200px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* six cards only fit from 1281px: below that (small laptops, tablets) three across */
+@media (max-width:1280px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .pc .add.pill{justify-content:center;font-size:13px;padding:3px 12px 3px 3px;gap:6px;white-space:nowrap}
 .pc .add.pill i{width:28px;height:28px}
 .add.pill{gap:0}
