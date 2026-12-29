@@ -7,7 +7,8 @@ import { filterOrders, ORDER_FILTERS, periodOptions } from '../../features/accou
 import { dayDateTime } from '../../features/account/order-status.js';
 import { buyAgain } from '../../features/cart/reorder.js';
 import { inr } from '../../utils/format.js';
-import { OrderChip, ProductThumb, SEARCH_ICON } from './AccountIcons.jsx';
+import { COPY_SVG, OrderChip, ProductThumb, SEARCH_ICON } from './AccountIcons.jsx';
+import { toast } from '../ui/toast.js';
 import { useCardReview } from './ReviewDialogs.jsx';
 
 const RET_BADGE = {
@@ -107,6 +108,25 @@ function OrderListCard({ o, onOrderUpdated }) {
         <div className="ac-order-id-wrap">
           <span className="ac-order-k">Order ID</span>
           <b className="ac-order-id">{o.ref}</b>
+          {/* copy sits inside the card link, so stop the click from opening the order */}
+          <button
+            className="ac-copy ac-copy-icon"
+            type="button"
+            aria-label="Copy order ID"
+            title="Copy order ID"
+            onClick={async (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              try {
+                await navigator.clipboard.writeText(o.ref);
+                toast('Order ID copied');
+              } catch {
+                toast(o.ref);
+              }
+            }}
+          >
+            {COPY_SVG}
+          </button>
           <span className="ac-order-sep" aria-hidden="true">
             ·
           </span>

@@ -28,6 +28,7 @@ html:has(.ac-page){scrollbar-gutter:stable}
 .ac-btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 24px;border-radius:999px;background:var(--forest);color:#f4f8ef;font-weight:750;font-size:15px;text-decoration:none;transition:transform .2s,opacity .2s}
 .ac-btn:hover{transform:translateY(-1px)}
 .ac-btn:disabled{opacity:.6;cursor:wait}
+.ac-btn:disabled:not([aria-busy="true"]){cursor:not-allowed;transform:none}
 .ac-btn.ghost{background:#fff;color:var(--forest);box-shadow:inset 0 0 0 1.5px var(--line-strong)}
 .ac-btn.danger{background:#b23c0a;color:#fff}
 .ac-btn.danger-ghost{background:#fff;color:#b23c0a;box-shadow:inset 0 0 0 1.5px rgba(178,60,10,.35)}
@@ -82,7 +83,9 @@ html:has(.ac-page){scrollbar-gutter:stable}
 .ac-notif-top small{font-size:13px;color:var(--faint)}
 .ac-notif-new{padding:2px 8px;border-radius:999px;background:rgba(36,80,42,.12);color:var(--forest);font-size:11.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
 .ac-notif-msg{margin:0;color:var(--muted);font-size:15px;line-height:1.5}
-.ac-notif-ref{font-size:13.5px;font-weight:700;color:var(--forest)}
+.ac-notif-ref{justify-self:start;font-size:13.5px;font-weight:500;color:var(--forest)}
+.ac-notif-ref u{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.ac-notif:hover .ac-notif-ref u{text-decoration-thickness:1.5px}
 .ac-nav a:not(:has(svg)){padding-left:46px}
 .ac-nav button{margin-top:6px;border-top:1px solid var(--line);border-radius:0 0 14px 14px}
 
@@ -108,7 +111,7 @@ html:has(.ac-page){scrollbar-gutter:stable}
 .ac-search-clear{position:absolute;right:10px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:18px;line-height:1;color:var(--muted);background:var(--ground)}
 .ac-search-clear:hover{background:var(--ground-2);color:var(--ink)}
 .ac-search-clear[hidden]{display:none}
-.ac-period{min-height:46px;padding:0 14px;border:1.5px solid var(--line);border-radius:14px;background:#fff;font-size:14.5px;font-weight:650;color:var(--ink);outline:0;cursor:pointer}
+.ac-period{flex:0 0 auto;width:auto;min-width:160px;min-height:46px;padding:0 14px;border:1.5px solid var(--line);border-radius:14px;background:#fff;font-size:14.5px;font-weight:650;color:var(--ink);outline:0;cursor:pointer}
 .ac-period:focus{border-color:var(--forest)}
 .ac-tabs{display:flex;flex-wrap:wrap;gap:8px}
 .ac-tab{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:999px;background:#fff;border:1.5px solid var(--line);font-size:13.5px;font-weight:700;color:var(--muted);transition:background .15s,color .15s,border-color .15s}
@@ -145,6 +148,9 @@ html:has(.ac-page){scrollbar-gutter:stable}
 .ac-copy{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:0 11px;border-radius:8px;border:1px solid var(--line-strong);background:#fff;color:var(--forest);font-size:12.5px;font-weight:700;cursor:pointer}
 .ac-copy svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .ac-copy:hover{background:var(--ground)}
+.ac-copy.ac-copy-icon{justify-content:center;width:24px;min-height:24px;padding:0;margin-left:-4px;border:0;background:none;color:var(--muted)}
+.ac-copy.ac-copy-icon svg{width:15px;height:15px}
+.ac-copy.ac-copy-icon:hover{background:none;color:var(--forest)}
 .ac-order-head-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px}
 .ac-detail-layout{display:grid;grid-template-columns:minmax(0,1.48fr) minmax(300px,1fr);gap:16px;align-items:start}
 .ac-detail-main,.ac-detail-side{display:grid;gap:14px;min-width:0}
@@ -181,7 +187,7 @@ dialog.ac-dialog::backdrop{background:rgba(20,38,22,.46);backdrop-filter:blur(3p
 .ac-dialog-bar{display:flex;justify-content:flex-start}
 .ac-dialog-bar[hidden]{display:none}
 .ac-cancel-box{margin-bottom:14px;border:1.5px solid rgba(178,60,10,.22);background:#fff9f5}
-.ac-cancel-form{display:grid;gap:12px}
+.ac-cancel-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .ac-cancel-form p{margin:0;color:var(--muted);line-height:1.5}
 .ac-cancel-actions{display:flex;flex-wrap:wrap;gap:10px}
 .ac-order-badges{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
@@ -191,7 +197,7 @@ dialog.ac-dialog::backdrop{background:rgba(20,38,22,.46);backdrop-filter:blur(3p
 .ac-stars-sm .ac-star{width:28px;height:28px;border-radius:8px;font-size:15px}
 .ac-card-rev-box{padding:14px 22px 18px;border-top:1px solid var(--line);background:rgba(244,248,239,.45)}
 .ac-card-rev-box[hidden]{display:none}
-.ac-card-rev-form{display:grid;gap:12px}
+.ac-card-rev-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .ac-card-rev-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px}
 .ac-returns-card,.ac-reviews-card{margin-top:0}
 .ac-returns-card .ac-side-head,.ac-detail-side .ac-returns-card .ac-side-head{margin-bottom:8px}
@@ -257,7 +263,7 @@ button.ac-line-badge:hover{filter:brightness(.96)}
 .ac-rev-stars{color:#c98a1f;font-size:16px;letter-spacing:2px}
 .ac-rev-saved b{font-size:15px;color:var(--ink)}
 .ac-rev-saved p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.5}
-.ac-rev-form{display:grid;gap:12px;padding:14px;border-radius:16px;background:var(--ground)}
+.ac-rev-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px;border-radius:16px;background:var(--ground)}
 .ac-rev-form[hidden]{display:none}
 .ac-rev-rate-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;font-size:13.5px;font-weight:700;color:var(--muted)}
 .ac-stars{display:inline-flex;gap:4px}
@@ -340,6 +346,17 @@ button.ac-line-badge:hover{filter:brightness(.96)}
 .ac-track.steps-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .ac-track.steps-2,.ac-track.ac-ret-track.steps-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .ac-track.ac-ret-track b{min-height:1.4em;font-size:12.5px}
+/* live tracking: once on screen, the done line draws step by step, the current dot pulses, and the line stops halfway to the next step */
+.ac-track li.done::before{transform-origin:left center;animation:acTrackFill .45s cubic-bezier(.3,.7,.3,1) both;animation-delay:calc(var(--i,0) * .28s - .28s)}
+.ac-track li.done i{animation:acTrackPop .35s cubic-bezier(.3,1.5,.5,1) both;animation-delay:calc(var(--i,0) * .28s)}
+.ac-track li.current.done:not(:last-child) i{animation:acTrackPop .35s cubic-bezier(.3,1.5,.5,1) both,acTrackPulse 1.8s ease-out infinite;animation-delay:calc(var(--i,0) * .28s),calc(var(--i,0) * .28s + .4s)}
+.ac-track li.current.done + li:not(.done):not(.bad)::before{background:linear-gradient(var(--forest),var(--forest)) left center / 50% 100% no-repeat,var(--line);animation:acTrackHalf .6s cubic-bezier(.3,.7,.3,1) both;animation-delay:calc(var(--i,0) * .28s - .1s)}
+@keyframes acTrackFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes acTrackPop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes acTrackPulse{0%{box-shadow:0 0 0 0 rgba(36,80,42,.45)}70%,100%{box-shadow:0 0 0 10px rgba(36,80,42,0)}}
+@keyframes acTrackHalf{from{background-size:0% 100%,auto}to{background-size:50% 100%,auto}}
+.ac-track:not(.live) li::before,.ac-track:not(.live) li i{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.ac-track li::before,.ac-track li i{animation:none !important}}
 
 /* collapsible tracking & return progress inside top card (Flipkart-style) */
 .ac-track-list{display:grid;gap:14px}
@@ -373,7 +390,7 @@ button.ac-line-badge:hover{filter:brightness(.96)}
 .ac-pay-meta b{color:var(--ink);font-weight:700}
 
 /* ---------- forms (profile, addresses) ---------- */
-.ac-form{display:grid;gap:16px}
+.ac-form{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .ac-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
 .ac-field{display:grid;gap:6px;margin:0;padding:0;border:0;min-width:0}
 .ac-field.full{grid-column:1 / -1}
@@ -398,10 +415,21 @@ button.ac-line-badge:hover{filter:brightness(.96)}
 .ac-radio input{width:18px;height:18px;accent-color:var(--forest)}
 
 /* ---------- addresses ---------- */
-.ac-add{display:block;width:100%;margin-bottom:12px;text-align:left;font-size:15.5px;font-weight:750;color:var(--forest);border:1.5px dashed var(--line-strong);box-shadow:none}
-.ac-add:hover{background:#f7faf3}
 .ac-addr-form{margin-bottom:12px}
+dialog.ac-dialog.ac-confirm{width:min(420px,calc(100vw - 32px))}
+.ac-confirm-card{display:grid;gap:10px;padding:24px 24px 20px}
+.ac-confirm-addr{display:grid;gap:2px;margin:4px 0 0;padding:12px 14px;border-radius:14px;background:var(--ground);font-size:14px;line-height:1.45;color:var(--muted);word-break:break-word}
+.ac-confirm-addr b{color:var(--ink)}
+.ac-confirm-bar{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:8px}
 .ac-tags{display:flex;gap:8px;margin:0 0 10px}
+.ac-address{position:relative}
+.ac-address .ac-tags{padding-right:96px}
+.ac-addr-icons{position:absolute;top:16px;right:16px;display:flex;gap:8px}
+.ac-icon-btn{display:grid;place-items:center;width:38px;height:38px;border:0;border-radius:50%;background:var(--ground);color:var(--forest);cursor:pointer;transition:background .2s,color .2s}
+.ac-icon-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ac-icon-btn:hover{background:var(--ground-2)}
+.ac-icon-btn.bad{color:#b23c0a}
+.ac-icon-btn.bad:hover{background:#fbe9e1}
 .ac-tag{padding:3px 10px;border-radius:999px;background:var(--ground);font-size:11.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .ac-tag.def{background:rgba(140,184,106,.25);color:var(--forest)}
 
@@ -433,6 +461,10 @@ button.ac-line-badge:hover{filter:brightness(.96)}
   .ac-track,.ac-track[class*="steps-"]{grid-template-columns:minmax(0,1fr);gap:0}
   .ac-track li{grid-template-columns:21px minmax(0,1fr);justify-items:start;text-align:left;column-gap:14px;row-gap:0;padding:0 0 18px}
   .ac-track li::before{top:auto;bottom:calc(100% - 10px);right:auto;left:9px;width:3px;height:calc(100% + 0px)}
+  .ac-track li.done::before{transform-origin:center top;animation-name:acTrackFillY}
+  .ac-track li.current.done + li:not(.done):not(.bad)::before{background:linear-gradient(var(--forest),var(--forest)) center top / 100% 50% no-repeat,var(--line);animation-name:acTrackHalfY}
+  @keyframes acTrackFillY{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  @keyframes acTrackHalfY{from{background-size:100% 0%,auto}to{background-size:100% 50%,auto}}
   .ac-track i{grid-row:span 2}
   .ac-track b{min-height:0}
 }

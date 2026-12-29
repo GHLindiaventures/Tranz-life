@@ -92,7 +92,7 @@ export default function NotificationsView({ onBadge }) {
                 <small>{dayDateTime(n.at)}</small>
               </div>
               <p className="ac-notif-msg">{n.message}</p>
-              <span className="ac-notif-ref">Order {n.orderRef} ›</span>
+              <span className="ac-notif-ref">Order <u>{n.orderRef}</u></span>
             </Link>
           ))}
         </div>
