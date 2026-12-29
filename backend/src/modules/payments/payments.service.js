@@ -88,7 +88,8 @@ function createPaymentService({ db, gateways = [], mailer = null, onPaid = null,
       const fresh = await repo.getOrder(db, ref);
       if (!fresh) return;
       if (mail === 'paid'){
-        await mailer.notify(orderConfirmedEmail({ order:fresh, siteUrl:mailer.siteUrl }));
+        // from the no-reply address (SMTP_ORDER_FROM); the email says "reply to this email", so replies go to our inbox
+        await mailer.notify({ ...orderConfirmedEmail({ order:fresh, siteUrl:mailer.siteUrl }), from:mailer.orderFrom, replyTo:mailer.contactTo });
         if (mailer.notifyTo) await mailer.notify(orderAdminAlertEmail({ order:fresh, to:mailer.notifyTo }));
       } else {
         await mailer.notify(orderCancelledEmail({ order:fresh, reason:mail.reason, refundDue:true, siteUrl:mailer.siteUrl }));

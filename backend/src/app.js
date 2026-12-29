@@ -117,7 +117,7 @@ function createApp({ db, config, razorpay = null, cashfree = null, shiprocket = 
 
   app.get('/api/health', (req, res) => res.json({
     ok: true, database: db.kind, login: loginMode, smtp: !!mailer?.isReady, admin: !!config.adminPassword,
-    payments: !!(config.merchant.upiId || gateways.length), upiApps: gateways.length > 0, qr: !!config.merchant.upiId
+    payments: gateways.length > 0, upiApps: gateways.length > 0, qr: gateways.some(g => g.makeQr)
   }));
   app.use('/api', paymentsWebhookRoutes({ payments }), shippingWebhookRoutes({ shipping }));
   app.use('/api', productImageRoutes({ db, products }), storyImageRoutes({ db, stories }), certificateDocumentRoutes({ db, certificates }));

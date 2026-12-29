@@ -68,14 +68,7 @@ const PaymentStep = forwardRef(function PaymentStep(
   const qrTimerRef = useRef(0);
   const ccvvInputRef = useRef(null);
 
-  const upiView =
-    !order || !gw
-      ? 'qr'
-      : order.upiMode === 'company'
-        ? 'company'
-        : gw.device() === 'desktop'
-          ? 'qr'
-          : 'apps';
+  const upiView = !order || !gw ? 'qr' : gw.device() === 'desktop' ? 'qr' : 'apps';
 
   const endQr = () => {
     qrPayRef.current = null;
@@ -186,19 +179,6 @@ const PaymentStep = forwardRef(function PaymentStep(
         }
       }
     );
-  };
-
-  const revealCompanyQr = () => {
-    if (!order?.upi) return;
-    setQrState('live');
-    setQrData({
-      upi: order.upi.uri,
-      image: null,
-      framed: false,
-      whole: false,
-      label: `UPI QR code: pay ${inr(order.total)} to ${order.upi.name}`
-    });
-    startQrTimer(Date.now() + QR_MINUTES * 60000);
   };
 
   const payUpiApp = (app, btnEl) => {
@@ -335,7 +315,7 @@ const PaymentStep = forwardRef(function PaymentStep(
       const o = await gw.otherWay(was, why);
       if (orderRef.current !== was) return setBusy('');
       setBusy('');
-      onOrderUpdate({ ...was, ...o, hosted: null, upiMode: o.upiQr ? 'gateway' : 'company' });
+      onOrderUpdate({ ...was, ...o, hosted: null });
       if (why === 'unavailable') {
         onSetError("We couldn't open the payment window here, so you can pay with UPI or a card below instead.");
       }
@@ -404,7 +384,6 @@ const PaymentStep = forwardRef(function PaymentStep(
   };
 
   const amtText = order ? inr(order.total) : '';
-  const isCompany = upiView === 'company';
   const brandLabel = BRAND_NAMES[cardBrand(cnum)] || '';
   const qrBoxClass = [
     'co-qrbox',
@@ -575,7 +554,7 @@ const PaymentStep = forwardRef(function PaymentStep(
                       <button
                         className="co-qr-show"
                         type="button"
-                        onClick={() => (isCompany ? revealCompanyQr() : showQr())}
+                        onClick={showQr}
                       >
                         {qrState === 'expired' ? 'Show new QR code' : 'Show QR code'}
                       </button>
@@ -606,7 +585,7 @@ const PaymentStep = forwardRef(function PaymentStep(
                   <p className="co-qr-any">or any other UPI app</p>
                 </div>
 
-                {gw?.mode === 'demo' && !isCompany && (
+                {gw?.mode === 'demo' && (
                   <div className="co-note co-test-note co-qr-test" hidden={qrState !== 'live'}>
                     <b>Test mode</b>
                     <span>Play the customer&apos;s phone:</span>
@@ -630,7 +609,7 @@ const PaymentStep = forwardRef(function PaymentStep(
                   </div>
                 )}
 
-                {!isCompany && gw?.mode === 'live' && order?.testPayments && (
+                {gw?.mode === 'live' && order?.testPayments && (
                   <p className="co-note co-test-note">
                     <b>Test mode</b>
                     <span>
@@ -641,9 +620,7 @@ const PaymentStep = forwardRef(function PaymentStep(
                 )}
 
                 <p className="co-qr-guard">
-                  {isCompany
-                    ? 'Open any UPI app, scan this code and pay.'
-                    : 'Do not hit back or close this screen until the transaction is complete'}
+                  Do not hit back or close this screen until the transaction is complete
                 </p>
               </>
             )}

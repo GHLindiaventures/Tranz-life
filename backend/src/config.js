@@ -1,7 +1,7 @@
 // The backend's settings, read once from the environment (backend/.env on your computer) and checked.
 // Nothing else reads process.env: every part of the backend gets its settings from the object this returns.
 import { fileURLToPath } from 'node:url';
-import { validEmail, validUpiId } from './lib/shared.js';
+import { validEmail } from './lib/shared.js';
 
 const RAZORPAY_KEY = /^rzp_(test|live)_[A-Za-z0-9]+$/;
 const GATEWAYS = ['razorpay', 'cashfree'];
@@ -26,8 +26,7 @@ function loadConfig(env = process.env){
   const smtp = readSmtp(get, problems);
   // info@tranzlife.in: sends only the contact form emails and the email-verification codes (empty: the main sender does)
   const contactSmtp = readSmtp(get, problems, 'CONTACT_SMTP_');
-  const upiId = get('MERCHANT_UPI_ID');
-  if (upiId && !validUpiId(upiId)) problems.push(`MERCHANT_UPI_ID "${upiId}" does not look like a UPI ID (for example tranzlife@okhdfcbank).`);
+  const orderFrom = readFrom(get('SMTP_ORDER_FROM'), 'SMTP_ORDER_FROM', problems);
   const allowedOrigin = get('ALLOWED_ORIGIN').replace(/\/+$/, '');
   if (allowedOrigin && !/^https?:\/\/[^/]+$/.test(allowedOrigin)) problems.push('ALLOWED_ORIGIN should be just the website address, like https://tranzlife.in');
   const adminEmail = get('ADMIN_EMAIL').toLowerCase();
@@ -49,6 +48,8 @@ function loadConfig(env = process.env){
   // the team inbox for new order / support alerts: ADMIN_NOTIFY_EMAIL, else ADMIN_EMAIL (enquiries: CONTACT_EMAIL)
   if (smtp) smtp.notifyTo = adminNotifyEmail || adminEmail || '';
   if (smtp) smtp.contactTo = contactEmail;
+  // the customer's "order confirmed" email alone goes out from this address (empty: SMTP_FROM, like every other email)
+  if (smtp) smtp.orderFrom = orderFrom || smtp.from;
   // the website address used for links in emails ("Track your order"): SITE_URL, else ALLOWED_ORIGIN, else this server
   const linkUrl = siteUrl || `http://localhost:${Number(get('PORT')) || 8787}`;
   if (smtp) smtp.siteUrl = linkUrl;
@@ -62,7 +63,7 @@ function loadConfig(env = process.env){
     allowedOrigin,
     databaseUrl:get('DATABASE_URL'),
     localDbDir:get('LOCAL_DB_DIR') || fileURLToPath(new URL('../.data/db', import.meta.url)),
-    merchant:{ upiId, name:get('MERCHANT_NAME') || 'TranzLife Biosciences' },
+    merchant:{ name:get('MERCHANT_NAME') || 'TranzLife Biosciences' },
     siteUrl,
     seo,
     razorpay,
@@ -186,6 +187,14 @@ function readTwilio(get, problems){
 // SMTP for the shop's emails (order confirmed, shipped, cancelled, refunds, returns, support and enquiry replies, and
 // alerts to the team). All empty: email is off. Works with Gmail (App Password), Zoho, Brevo, AWS SES, Mailpit, …
 // prefix: SMTP_ (the main sender) or CONTACT_SMTP_ (info@tranzlife.in, for the contact form and email codes)
+// a sender: "Name <address>", or just the address (it then gets the company's name)
+function readFrom(raw, name, problems){
+  if (!raw) return '';
+  const addr = (raw.match(/<([^>]+)>/)?.[1] || raw).trim().toLowerCase();
+  if (!validEmail(addr)) problems.push(`${name} "${raw}" does not contain a valid email address.`);
+  return raw.includes('<') ? raw : `TranzLife Biosciences <${addr}>`;
+}
+
 function readSmtp(get, problems, prefix = 'SMTP_'){
   const host = get(`${prefix}HOST`), rawPort = get(`${prefix}PORT`), rawSecure = get(`${prefix}SECURE`);
   const user = get(`${prefix}USER`), pass = get(`${prefix}PASS`), rawFrom = get(`${prefix}FROM`);
@@ -196,14 +205,10 @@ function readSmtp(get, problems, prefix = 'SMTP_'){
   if (!Number.isInteger(port) || port < 1 || port > 65535) problems.push(`${prefix}PORT "${rawPort}" must be a port number between 1 and 65535.`);
   if (rawSecure && !['true', 'false'].includes(rawSecure.toLowerCase())) problems.push(`${prefix}SECURE must be true or false.`);
   const secure = rawSecure ? rawSecure.toLowerCase() === 'true' : port === 465;
-  let from = rawFrom;
-  if (from){
-    const addr = (from.match(/<([^>]+)>/)?.[1] || from).trim().toLowerCase();
-    if (!validEmail(addr)) problems.push(`${prefix}FROM "${from}" does not contain a valid email address.`);
-    if (!from.includes('<')) from = `TranzLife Biosciences <${addr}>`;
-  } else if (user && validEmail(user)){
+  let from = readFrom(rawFrom, `${prefix}FROM`, problems);
+  if (!from && user && validEmail(user)){
     from = `TranzLife Biosciences <${user.trim().toLowerCase()}>`;
-  } else {
+  } else if (!from){
     problems.push(`Set ${prefix}FROM (for example TranzLife Biosciences <info@tranzlife.in>).`);
   }
   return { host, port, secure, user, pass, from };

@@ -209,7 +209,7 @@ All in `backend/.env` (copy `.env.example`). Real environment variables win over
 | `OTP_TEST_MODE` | `true` shows the code on screen instead of texting it. Only for trying it out |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Razorpay → API Keys (`rzp_test_…` first, `rzp_live_…` after KYC) |
 | `RAZORPAY_WEBHOOK_SECRET` | The secret of the Razorpay webhook to `https://<site>/api/webhooks/razorpay` |
-| `MERCHANT_UPI_ID`, `MERCHANT_NAME` | Your own UPI ID for the fallback QR code, and the payee name |
+| `MERCHANT_NAME` | The payee name customers see at the gateway |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first owner of the admin panel (password 12+ characters). Used once, to create the owner at the first sign-in while there are no staff accounts; after that, passwords live in the database. `ADMIN_EMAIL` empty: the owner signs in with the password alone |
 | `ADMIN_LOGIN_OTP` | The 6-digit code emailed after the password (`modules/admin/admin-login-code.js`). `true`: always (if the email cannot be sent, sign-in fails: the code is never skipped). `false`: the password alone. Empty: on whenever SMTP is set up. The code only ever travels by email: no test mode, never shown on a page or in the console |
 | `PORT` | Default 8787 |

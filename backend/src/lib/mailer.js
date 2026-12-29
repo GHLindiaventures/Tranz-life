@@ -22,6 +22,7 @@ function createMailer({ smtp = null, transportFactory = defaultTransportFactory,
       host:'',
       port:0,
       from:'',
+      orderFrom:'',
       notifyTo:'',
       contactTo:'',
       siteUrl:'',
@@ -35,11 +36,12 @@ function createMailer({ smtp = null, transportFactory = defaultTransportFactory,
   let transport = null;
   const getTransport = () => (transport ||= transportFactory(smtp));
 
-  async function send({ to, subject, text, html, replyTo }){
+  // from: only when an email goes out from another address than the usual sender (the order confirmation: orderFrom)
+  async function send({ to, subject, text, html, replyTo, from }){
     if (!to) return false;
     try {
       await getTransport().sendMail({
-        from:smtp.from,
+        from:from || smtp.from,
         to,
         subject,
         text,
@@ -83,6 +85,7 @@ function createMailer({ smtp = null, transportFactory = defaultTransportFactory,
     host:smtp.host,
     port:smtp.port,
     from:smtp.from,
+    orderFrom:smtp.orderFrom || smtp.from,
     notifyTo:smtp.notifyTo || '',
     contactTo:smtp.contactTo || smtp.notifyTo || '',
     siteUrl:smtp.siteUrl || '',

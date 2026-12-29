@@ -7,6 +7,7 @@ import { connectDb } from '../../db/index.js';
 import { migrate } from '../../db/migrate.js';
 import { addBuiltInProducts } from '../products/products.service.js';
 import { createTestCodes } from '../auth/otp.test-mode.js';
+import { createMailer } from '../../lib/mailer.js';
 import { createCashfree } from './cashfree.client.js';
 
 const quiet = { info(){}, warn(){}, error(){}, log(){} };
@@ -48,10 +49,10 @@ let db, cookie, productId;
 const servers = [];
 
 // an app with these fake gateways (Cashfree first, as by default); every app shares the one database and the one login
-async function makeApp({ cashfree = fakeCashfree(), razorpay = fakeRazorpay(), gateways } = {}){
+async function makeApp({ cashfree = fakeCashfree(), razorpay = fakeRazorpay(), gateways, mailer = null } = {}){
   // loadConfig lists the gateways whose keys are set (none here), so the order is given as the default PAYMENT_GATEWAYS would
   const config = { ...loadConfig({}), staticDir:'', siteUrl:SITE, gateways:gateways || ['cashfree', 'razorpay'] };
-  const app = createApp({ db, config, cashfree, razorpay, codes:createTestCodes({ db }), log:quiet });
+  const app = createApp({ db, config, cashfree, razorpay, mailer, codes:createTestCodes({ db }), log:quiet });
   const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
   servers.push(server);
   const base = `http://127.0.0.1:${server.address().port}/api`;
@@ -121,6 +122,32 @@ describe('Cashfree first', () => {
     expect(qr.status).toBe(200);
     expect(t.razorpay.qrs).toHaveLength(1);
     expect(t.cashfree.orders).toHaveLength(1);   // only the checkout window's order
+  });
+});
+
+describe('the order confirmation email', () => {
+  const SMTP = { SMTP_HOST:'smtp.test', SMTP_USER:'info@tranzlife.in', SMTP_PASS:'x', SMTP_FROM:'TranzLife Biosciences <info@tranzlife.in>', ADMIN_NOTIFY_EMAIL:'team@tranzlife.in' };
+  async function mailsOfPaidOrder(env){
+    const sent = [];
+    const mailer = createMailer({ smtp:loadConfig(env).smtp, transportFactory:() => ({ sendMail:async m => { sent.push(m); } }), log:quiet });
+    const app = await makeApp({ mailer });
+    const { body:order } = await app.placeOrder();
+    app.cashfree.payments = [{ cf_payment_id:`mail_${order.ref}`, payment_status:'SUCCESS', payment_amount:order.total, payment_currency:'INR', payment_group:'upi' }];
+    await app.call('GET', `/orders/${order.ref}`);
+    return { customer:sent.find(m => m.to === CUSTOMER.email), team:sent.find(m => m.to === 'team@tranzlife.in') };
+  }
+
+  it('goes to the customer from the no-reply address, with replies to our inbox; the team alert keeps the usual sender', async () => {
+    const { customer, team } = await mailsOfPaidOrder({ ...SMTP, SMTP_ORDER_FROM:'noreply@tranzlife.in' });
+    expect(customer.subject).toContain('is confirmed');
+    expect(customer.from).toBe('TranzLife Biosciences <noreply@tranzlife.in>');
+    expect(customer.replyTo).toBe('info@tranzlife.in');
+    expect(team.from).toBe(SMTP.SMTP_FROM);
+  });
+
+  it('uses the usual sender while SMTP_ORDER_FROM is empty', async () => {
+    const { customer } = await mailsOfPaidOrder(SMTP);
+    expect(customer.from).toBe(SMTP.SMTP_FROM);
   });
 });
 

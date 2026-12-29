@@ -205,14 +205,14 @@ async function recentUnpaidOnlineOrders(db, days, limit){
 }
 
 // ---------- writing ----------
-async function insertOrder(db, { ref, customerId, customer:c, priced, upiId, razorpayOrderId }){
+async function insertOrder(db, { ref, customerId, customer:c, priced, razorpayOrderId }){
   const { id: orderId } = await db.one(
     `INSERT INTO orders (order_ref, customer_id, ship_name, ship_phone, ship_email, ship_address, ship_city, ship_state, ship_pincode,
-       subtotal, shipping, total, currency, upi_id, razorpay_order_id, parcel)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb)
+       subtotal, shipping, total, currency, razorpay_order_id, parcel)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb)
      RETURNING id`,
     [ref, customerId, c.name, c.phone, c.email, c.address, c.city, c.state, c.pincode,
-      priced.subtotal, priced.shipping, priced.total, priced.currency, upiId, razorpayOrderId,
+      priced.subtotal, priced.shipping, priced.total, priced.currency, razorpayOrderId,
       priced.parcel ? JSON.stringify(priced.parcel) : null]);
   for (const i of priced.items){
     await db.query(

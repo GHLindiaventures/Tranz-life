@@ -89,13 +89,13 @@ function printSummary({ config, db, razorpay, cashfree, codes, mailer, contactMa
   if (config.shiprocket) say(`Shipping: Shiprocket (${config.shiprocket.pickups ? `warehouses ${config.shiprocket.pickups.map(n => `"${n}"`).join(', ')}` : 'every pickup address'}, each order from the nearest; ${autoShip})${config.shiprocket.webhookToken ? '' : '. Set SHIPROCKET_WEBHOOK_TOKEN so tracking updates arrive'}`);
   else say('Shipping: by hand (courier + tracking number). Set SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD to book couriers automatically.');
   if (mailer?.isReady) say(`Email (SMTP): ${mailer.from} via ${mailer.host}:${mailer.port}${mailer.notifyTo ? ` (team alerts -> ${mailer.notifyTo})` : ''}`);
-  else say('Email: off. Set SMTP_HOST, SMTP_USER, SMTP_PASS (and SMTP_FROM) in backend/.env for order and shipping emails.');
+  if (mailer?.isReady && mailer.orderFrom !== mailer.from) say(`Order confirmation email: ${mailer.orderFrom}`);
+  if (!mailer?.isReady) say('Email: off. Set SMTP_HOST, SMTP_USER, SMTP_PASS (and SMTP_FROM) in backend/.env for order and shipping emails.');
   if (contactMailer?.isReady) say(`Contact form & email codes: ${contactMailer.from} via ${contactMailer.host}:${contactMailer.port}`);
   if (config.gemini?.mock) say(`Chat assistant: mock mode (${config.gemini.model})`);
   else if (config.gemini?.keys?.length) say(`Chat assistant: Gemini (${config.gemini.model}, ${config.gemini.keys.length} key${config.gemini.keys.length === 1 ? '' : 's'})`);
   else say('Chat assistant: off. Set GEMINI_API_KEY (or GEMINI_API_KEYS) in backend/.env.');
-  if (config.merchant.upiId) say(`Fallback QR code pays ${config.merchant.upiId}, but those payments do not confirm by themselves. Connect a payment gateway before going live.`);
-  if (!config.merchant.upiId && !razorpay && !cashfree) say('NOT TAKING ORDERS: set the Razorpay or Cashfree keys and/or MERCHANT_UPI_ID.');
+  if (!razorpay && !cashfree) say('NOT TAKING ORDERS: set the Razorpay or Cashfree keys.');
   const adminUrl = hasWeb
     ? `http://localhost:${config.port}/admin (origin: http://localhost:${config.port}/api/admin)`
     : config.webUrl

@@ -23,14 +23,13 @@
 //   quote({ lines, pincode })        -> { subtotal, shipping, total, free, courier, days, etd }  the delivery charge to a PIN
 //                                       code, shown as it is typed; rejects with code 'not_serviceable' (no courier goes
 //                                       there) or 'unavailable' (it could not be worked out right now)
-//   createOrder({ lines, customer }) -> order { ref, items, subtotal, shipping, total, customer, methods, upiMode, appPay,
+//   createOrder({ lines, customer }) -> order { ref, items, subtotal, shipping, total, customer, methods, appPay,
 //                                       testPayments, upi?, razorpay?, cod? }
 //                                       cod: cash on delivery instead: { available, shipping, total, extra } or
 //                                       { available:false, reason }; absent when the shop does not offer it
 //   chooseCod(order)                 -> { status:'cod', subtotal, shipping, total }  the order is confirmed for cash on
 //                                       delivery (no payment); rejects with code 'paid' (a payment had just arrived),
 //                                       'cod_limit', 'cod_not_serviceable', 'expired', 'out_of_stock'
-//                                       upiMode 'gateway': QR code / UPI apps; 'company': TranzLife's own QR + UTR
 //   prepare(order)                   -> gets ready ahead of the tap (a UPI app opens only from a tap): loads the payment
 //                                       script, or fetches the UPI app links
 //   showQr(order, { onQr })          -> { done, cancel, simulate? }  computer: QR code for this order. onQr({ upi | image,
@@ -244,8 +243,7 @@ function liveGateway(api){
     // replaces: this checkout's earlier unpaid order, which the server ends first
     async createOrder({ lines, customer, replaces = null }){
       const o = await call('/orders', { items:lines, customer, ...(replaces ? { replaces } : {}) });
-      // no payment gateway set up: the UPI tab shows TranzLife's own QR code
-      return { ...o, customer, methods:orderMethods(o), upiMode:o.upiQr ? 'gateway' : 'company' };
+      return { ...o, customer, methods:orderMethods(o) };
     },
     // cash on delivery: the server confirms the order with the COD delivery charge, and nothing is paid now
     chooseCod:order => call(`/orders/${order.ref}/cod`, {}),
@@ -301,7 +299,7 @@ function liveGateway(api){
     // for exactly the order's amount, and the page shows it for 10 minutes. The customer pays it from their phone, the
     // gateway tells our server, and `done` settles once the server has the order as paid.
     showQr(order, { onQr }){
-      if (order.upiMode !== 'gateway') return failedPay(qrUnavailable());
+      if (order.upiQr === false) return failedPay(qrUnavailable());
       const w = watchPaid(order);
       call(`/orders/${order.ref}/qr`, {}).then(
         q => { if (!w.isOver()) onQr({ upi:q.upi || null, image:q.image || null, framed:!!q.framed, expiresAt:q.expiresAt }); },
@@ -377,7 +375,7 @@ function demoGateway(){
       const cod = priced.subtotal > SHIPPING.codMax
         ? { available:false, reason:`Cash on delivery is available for orders up to ₹${SHIPPING.codMax.toLocaleString('en-IN')}. Please pay online.` }
         : { available:true, shipping:priced.shipping + 45, total:priced.total + 45, extra:45 };
-      const o = { ...priced, ref, customer, upiMode:'gateway', appPay:'sdk', testPayments:true, cod };
+      const o = { ...priced, ref, customer, upiQr:true, appPay:'sdk', testPayments:true, cod };
       return { ...o, methods:orderMethods(o) };
     },
     async chooseCod(order){

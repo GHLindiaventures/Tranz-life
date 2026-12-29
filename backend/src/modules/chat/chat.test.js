@@ -366,7 +366,7 @@ describe('efficiency, streaming, follow-up chips, escalation & owner analytics',
     const app = createApp({
       db,
       config: {
-        port: 0, trustProxy: false, allowedOrigin: '', merchant: { upiId: '', name: 'TranzLife' },
+        port: 0, trustProxy: false, allowedOrigin: '', merchant: { name: 'TranzLife' },
         adminEmail: 'owner@tranzlife.in', adminPassword: 'OwnerPassword!123',
         gemini: { keys: ['k1'], model: 'gemini-3.5-flash-lite', mock: false, dailyLimit: 2000, perVisitorLimit: 60 }
       },

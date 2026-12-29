@@ -21,7 +21,7 @@ The website is the home page (`index.html`) plus the customer account, policies,
 - a molecule "seed to shelf" pipeline
 - smooth scrolling (Lenis) with GSAP ScrollTrigger animations
 - a left dock menu
-- a bag and a checkout where customers pay with one **Pay** button (UPI, card or net banking in Cashfree's payment window), falling back to the page's own **UPI** (a QR code on a computer, their UPI app on a phone) and **card** tabs on Razorpay when Cashfree can't take the payment, confirmed by itself; a fallback QR code to TranzLife's own UPI ID with a UTR; and an admin page for orders (see [Payments](#payments))
+- a bag and a checkout where customers pay with one **Pay** button (UPI, card or net banking in Cashfree's payment window), falling back to the page's own **UPI** (a QR code on a computer, their UPI app on a phone) and **card** tabs on Razorpay when Cashfree can't take the payment, confirmed by itself; and an admin page for orders (see [Payments](#payments))
 - customer accounts: log in with your mobile number (or email) and a one-time code, then My Orders (with delivery tracking), profile and saved addresses (see [Customer accounts](#customer-accounts))
 - the policy pages (`policies.html`): Terms & Conditions, Privacy Policy, Shipping & Delivery, Cancellation & Refunds, Health Disclaimer, Contact & Grievance
 - a contact form: messages are emailed from info@tranzlife.in and listed on the admin panel's Enquiries page
@@ -115,9 +115,9 @@ The payment step has the methods on the left, the chosen one in the middle and t
 
 Razorpay charges a fee per payment (about 2% plus GST on its standard plan; check its pricing page).
 
-**Fallback, your own UPI QR code.** If Razorpay isn't set up, is down, or can't show a QR code, the UPI tab shows a QR code for TranzLife's own UPI ID (`MERCHANT_UPI_ID`) instead. It has no gateway and no fee, but nothing reports these payments, so the customer sends the payment's **UTR** (the 12-digit UPI reference number) and you check it in your bank app before confirming the order. The card tab needs Razorpay and is hidden without it.
+**No off-gateway fallback.** Every payment goes through Cashfree or Razorpay, so every payment confirms by itself. There is no company UPI QR code and no UTR step: if neither gateway can take a payment, the checkout says so and offers cash on delivery, rather than taking money nothing can confirm.
 
-Why there's no picture of a company QR code: a fixed QR image can't carry the amount or the order number, and nothing tells the site it was paid. The site makes a QR code for each order instead, through Razorpay (confirms by itself) or from your UPI ID (fallback, with UTR). To use your company's QR code, put the UPI ID printed on it in `MERCHANT_UPI_ID`.
+Why there's no picture of a company QR code: a fixed QR image can't carry the amount or the order number, and nothing tells the site it was paid. The site makes a QR code for each order through the gateway instead, which confirms it by itself.
 
 Why no "enter your UPI ID": NPCI stopped online shops sending UPI collect requests (the customer types their UPI ID and approves a request) on Android and computers from 28 February 2026. A QR code on computers and opening the app directly (UPI intent) on phones are what replace it.
 

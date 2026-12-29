@@ -187,7 +187,7 @@ describe('several warehouses', () => {
     await repo.insertOrder(db, {
       ref, customerId:null, customer:{ ...CUSTOMER, city:'Bengaluru', state:'Karnataka', pincode:'560001' },
       priced:{ items:[{ id:cheap, name:'Test product', price:300, qty:1 }], subtotal:300, shipping:priced.fee, total:300 + priced.fee, currency:'INR', parcel:priced.parcel },
-      upiId:null, razorpayOrderId:null
+      razorpayOrderId:null
     });
     await db.query("UPDATE orders SET status = 'paid', paid_at = now() WHERE order_ref = $1", [ref]);
     const shipping = createShippingService({ db, shiprocket:sr, rates, log:quiet });
@@ -229,7 +229,7 @@ describe('the checkout and the booking', () => {
 
   beforeAll(async () => {
     sr = fakeShiprocket();
-    const config = { ...loadConfig({ SHIPROCKET_EMAIL:'ship@test.dev', SHIPROCKET_PASSWORD:'secret-pass-123' }), staticDir:'', merchant:{ upiId:'tranzlife@okhdfcbank', name:'TranzLife' } };
+    const config = { ...loadConfig({ SHIPROCKET_EMAIL:'ship@test.dev', SHIPROCKET_PASSWORD:'secret-pass-123' }), staticDir:'', merchant:{ name:'TranzLife' } };
     const app = createApp({ db, config, shiprocket:sr, codes:createTestCodes({ db }), log:quiet });
     const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
     servers.push(server);

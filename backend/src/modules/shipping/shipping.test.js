@@ -35,7 +35,7 @@ async function paidOrder(){
     ref, customerId:null,
     customer:{ name:'Asha Kumar', phone:'9876543210', email:'asha@example.com', address:'12 Test Street', city:'Chennai', state:'Tamil Nadu', pincode:'600001' },
     priced:{ items:[{ id:'liver', name:'TranzLife Liver Booster', price:1599, qty:2 }], subtotal:3198, shipping:0, total:3198, currency:'INR' },
-    upiId:null, razorpayOrderId:null
+    razorpayOrderId:null
   });
   await db.query("UPDATE orders SET status = 'paid', paid_at = now() WHERE order_ref = $1", [ref]);
   return ref;

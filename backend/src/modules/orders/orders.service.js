@@ -1,4 +1,4 @@
-// Orders, for customers: placing one, paying by UTR (TranzLife's own QR code), and My Orders. The admin panel's steps
+// Orders, for customers: placing one, paying it, and My Orders. The admin panel's steps
 // are in orders.admin.service.js; online payments (Razorpay, Cashfree: whichever is working) are in payments.service.js.
 // Prices come from the products table (the admin panel sets them), never from the browser, and the stock is checked
 // before an order is saved. The delivery charge comes from the customer's PIN code (shipping.rates.js: the parcel's box
@@ -7,8 +7,7 @@
 // shows in their My Orders and its delivery address is saved to their address book.
 //
 // Order status:   awaiting_payment -> paid                                     (a payment gateway: confirmed by itself)
-//                 awaiting_payment -> verifying (UTR sent) -> paid             (own QR code: confirmed by the admin)
-//                                                          -> rejected         (the customer sees why and can send a new UTR)
+//                 verifying / rejected                                        (old orders only: the UTR fallback is gone)
 //                 awaiting_payment -> cod -> paid when delivered               (cash on delivery: chooseCod; the courier
 //                                                                               collects the total)
 //                 any of these, before it ships -> cancelled                   (by the admin; a paid one is then refunded)
@@ -17,7 +16,7 @@ import { randomBytes } from 'node:crypto';
 import { badRequest, conflict, HttpError, notFound, unauthorized, unavailable } from '../../lib/errors.js';
 import { HOLD_MINUTES } from '../products/products.repo.js';
 import { shortText, takeStockForOrder } from '../products/stock.repo.js';
-import { checkCustomer, orderRef, priceOrder, REF_PATTERN, toPaise, upiUri } from '../../lib/shared.js';
+import { checkCustomer, orderRef, priceOrder, REF_PATTERN, toPaise } from '../../lib/shared.js';
 import { cancelOrder } from './cancel-order.js';
 import { upsertOrderReview } from '../products/reviews.repo.js';
 import * as repo from './orders.repo.js';
@@ -133,7 +132,6 @@ function createOrderService({ db, razorpay, payments, customers, products, rates
     if (errors) throw badRequest(Object.values(errors)[0]);
     const priced = await withDelivery(await priceBag(db, lines), customer.pincode);
     const ref = orderRef(new Date(), randomBytes(8));
-    const upiId = merchant.upiId || null;
 
     // the products stay locked from the final stock check until the order is saved, so two customers cannot both
     // check out the last unit with a stale price or a stock that just ran out
@@ -141,7 +139,7 @@ function createOrderService({ db, razorpay, payments, customers, products, rates
       await products.lockForCheckout(t, priced.items.map(i => i.id));
       const final = await priceBag(t, lines);
       if (final.subtotal !== priced.subtotal) throw conflict('price_changed', 'Our prices just changed. Please check your bag and try again.');
-      await repo.insertOrder(t, { ref, customerId, customer, priced, upiId, razorpayOrderId:null });
+      await repo.insertOrder(t, { ref, customerId, customer, priced, razorpayOrderId:null });
       await repo.addEvent(t, ref, 'placed');
     });
     await customers.rememberAddress(customerId, customer);
@@ -158,8 +156,7 @@ function createOrderService({ db, razorpay, payments, customers, products, rates
     return {
       ref, items:priced.items, subtotal:priced.subtotal, shipping:priced.shipping, total:priced.total, currency:priced.currency,
       ...options,
-      ...(codQuote ? { cod:codQuote } : {}),
-      ...(upiId ? { upi:{ id:upiId, name:merchant.name, uri:upiUri({ vpa:upiId, name:merchant.name, amount:priced.total, note:ref }) } } : {})
+      ...(codQuote ? { cod:codQuote } : {})
     };
   }
 
@@ -172,8 +169,8 @@ function createOrderService({ db, razorpay, payments, customers, products, rates
     const order = await repo.getOrder(db, ref);
     const hosted = allowHosted ? await payments.hostedCheckout(order) : null;
     const razorpayOrderId = hosted ? null : await ensureRazorpayOrder(order);
-    // gateways are set up but none can take this payment, and there is no UPI ID of our own to fall back on
-    if (payments.gateways.length > 0 && !hosted && !razorpayOrderId && !merchant.upiId) throw unavailable('Payments are not available right now. Please try again in a few minutes.');
+    // gateways are set up but none can take this payment: there is no off-gateway fallback, so the checkout says so
+    if (payments.gateways.length > 0 && !hosted && !razorpayOrderId) throw unavailable('Payments are not available right now. Please try again in a few minutes.');
     return {
       ...payments.ownFormOptions({ razorpayOrderId }),
       ...(hosted ? { hosted } : {}),
