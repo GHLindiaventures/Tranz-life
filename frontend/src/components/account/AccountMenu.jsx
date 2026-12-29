@@ -47,6 +47,13 @@ const ICONS = {
       <circle cx="12" cy="10" r="2.3" />
     </svg>
   ),
+  help: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
+      <path d="M4 14h3v5H5.5A1.5 1.5 0 0 1 4 17.5zM20 14h-3v5h1.5a1.5 1.5 0 0 0 1.5-1.5z" />
+      <path d="M17 19c0 1.1-1.8 2-4 2" />
+    </svg>
+  ),
   out: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14" />
@@ -164,6 +171,9 @@ export default function AccountMenu() {
         </Link>
         <Link href={ROUTES.addresses} onClick={() => setMenuOpen(false)}>
           {ICONS.pin}Saved addresses
+        </Link>
+        <Link href={ROUTES.contact} onClick={() => setMenuOpen(false)}>
+          {ICONS.help}Contact us
         </Link>
         <button
           type="button"

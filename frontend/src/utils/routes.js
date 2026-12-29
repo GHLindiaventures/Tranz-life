@@ -15,11 +15,12 @@ export const ROUTES = {
   notifications: '/account/notifications',
   profile: '/account/profile',
   addresses: '/account/addresses',
+  contact: '/account/contact',
   admin: '/admin'
 };
 
 export const POLICY_KEYS = ['terms', 'shipping', 'refunds', 'disclaimer', 'grievance', 'privacy'];
-const ACCOUNT_VIEWS = new Set(['orders', 'notifications', 'profile', 'addresses']);
+const ACCOUNT_VIEWS = new Set(['orders', 'notifications', 'profile', 'addresses', 'contact']);
 
 // Links from before the pages had their own addresses (emails already sent, bookmarks, the chat):
 // /account#orders/<ref> -> /account/order?ref=<ref>, /account#profile -> /account/profile, ...

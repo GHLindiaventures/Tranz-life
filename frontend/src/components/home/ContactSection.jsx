@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { emailProblem, suggestEmail } from '../../utils/email-check.js';
+import { contactEndpoint } from '../../utils/contact-endpoint.js';
 
 const TOPICS = [
   'Product question',
@@ -22,14 +23,6 @@ const HASH_TOPICS = {
   corporate: 'Corporate wellness',
   press: 'Press'
 };
-
-function contactEndpoint() {
-  const custom = process.env.NEXT_PUBLIC_CONTACT_ENDPOINT;
-  if (custom) return custom;
-  const api = String(process.env.NEXT_PUBLIC_PAYMENT_API || '').trim().replace(/\/+$/, '');
-  if (!api) return '';
-  return `${/\/api$/.test(api) ? api : `${api}/api`}/enquiries`;
-}
 
 const notConnectedMsg = (name) =>
   `Thanks, ${name}. Your message is ready for the TranzLife team. Connect this form to your inbox or CRM at launch.`;

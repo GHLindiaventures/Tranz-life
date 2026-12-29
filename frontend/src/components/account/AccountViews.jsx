@@ -13,6 +13,7 @@ const NotificationsView = dynamic(() => import('./NotificationsView.jsx'), { loa
 const OrderDetailView = dynamic(() => import('./OrderDetailView.jsx'), { loading: VIEW_LOADING });
 const OrdersListView = dynamic(() => import('./OrdersListView.jsx'), { loading: VIEW_LOADING });
 const ProfileView = dynamic(() => import('./ProfileView.jsx'), { loading: VIEW_LOADING });
+const ContactView = dynamic(() => import('./ContactView.jsx'), { loading: VIEW_LOADING });
 
 // /account: opens My Orders, or the page an old /account#… link asked for
 export function AccountHome() {
@@ -52,6 +53,11 @@ export function ProfilePage() {
 export function AddressesPage() {
   const { user } = useAccount();
   return <AddressesView user={user} />;
+}
+
+export function ContactPage() {
+  const { user } = useAccount();
+  return <ContactView user={user} />;
 }
 
 export { VIEW_LOADING };

@@ -416,6 +416,21 @@ button.ac-line-badge:hover{filter:brightness(.96)}
 
 /* ---------- addresses ---------- */
 .ac-addr-form{margin-bottom:12px}
+
+/* ---------- contact us ---------- */
+.ac-ways{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.ac-way{display:flex;align-items:center;gap:14px;padding:18px;color:inherit;text-decoration:none;transition:transform .2s,box-shadow .2s}
+.ac-way:hover{transform:translateY(-2px);box-shadow:0 26px 50px -30px rgba(31,70,35,.45)}
+.ac-way-ic{display:grid;place-items:center;width:46px;height:46px;flex:none;border-radius:50%;background:var(--ground);color:var(--forest)}
+.ac-way-ic svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ac-way.whatsapp .ac-way-ic{background:#e3f4e6;color:#1f8a46}
+.ac-way-copy{display:grid;gap:2px;min-width:0}
+.ac-way-copy b{font-size:15.5px;color:var(--ink)}
+.ac-way-copy small{font-size:13.5px;color:var(--muted);overflow-wrap:anywhere}
+.ac-help-box{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:14px}
+.ac-help-box p{margin:4px 0 0;color:var(--muted);font-size:14.5px;line-height:1.5}
+.ac-contact-form .ac-card-title{margin:0}
+.ac-form-ok{margin:0;color:var(--forest);font-weight:650}
 dialog.ac-dialog.ac-confirm{width:min(420px,calc(100vw - 32px))}
 .ac-confirm-card{display:grid;gap:10px;padding:24px 24px 20px}
 .ac-confirm-addr{display:grid;gap:2px;margin:4px 0 0;padding:12px 14px;border-radius:14px;background:var(--ground);font-size:14px;line-height:1.45;color:var(--muted);word-break:break-word}
@@ -458,6 +473,7 @@ dialog.ac-dialog.ac-confirm{width:min(420px,calc(100vw - 32px))}
   .ac-order-amt{justify-items:start}
   .ac-order-btns{margin-left:auto}
   .ac-two,.ac-grid{grid-template-columns:minmax(0,1fr)}
+  .ac-ways{grid-template-columns:minmax(0,1fr)}
   .ac-track,.ac-track[class*="steps-"]{grid-template-columns:minmax(0,1fr);gap:0}
   .ac-track li{grid-template-columns:21px minmax(0,1fr);justify-items:start;text-align:left;column-gap:14px;row-gap:0;padding:0 0 18px}
   .ac-track li::before{top:auto;bottom:calc(100% - 10px);right:auto;left:9px;width:3px;height:calc(100% + 0px)}
