@@ -47,12 +47,38 @@ async function copyText(value, msg = 'Copied') {
 
 function StepsOl({ steps, ariaLabel = 'Order progress' }) {
   const cls = steps.length !== 6 ? ` steps-${steps.length}` : '';
+  // the line waits (paused at the first step) until the tracker is on screen, then draws from the start
+  const olRef = useRef(null);
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    const el = olRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setLive(true);
+      return undefined;
+    }
+    let timer;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          io.disconnect();
+          timer = setTimeout(() => setLive(true), 250);
+        }
+      },
+      { threshold: 0.6 }
+    );
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      clearTimeout(timer);
+    };
+  }, []);
   return (
-    <ol className={`ac-track${cls}`} aria-label={ariaLabel}>
+    <ol ref={olRef} className={`ac-track${cls}${live ? ' live' : ''}`} aria-label={ariaLabel}>
       {steps.map((s, idx) => (
         <li
           key={idx}
           className={`${s.done ? 'done' : s.bad ? 'bad' : ''}${s.current ? ' current' : ''}`}
+          style={{ '--i': idx }}
         >
           <i aria-hidden="true">{s.done ? CHECK_SVG : s.bad ? '×' : ''}</i>
           <b>{s.label}</b>
@@ -244,12 +270,11 @@ function TrackingCard({ order: o, onOrderUpdated }) {
           </div>
         ) : (
           <p className="ac-ret-meta" style={{ marginTop: 12 }}>
-            Orders are processed in 1–3 business days after payment · Indicative delivery: metro 3–7, urban 5–8, remote
-            7–12 business days (
+            We pack and ship orders within 1–3 business days. For delivery times, see our{' '}
             <Link href={ROUTES.policy('shipping')} target="_blank" rel="noopener">
               Shipping Policy
             </Link>
-            ).
+            .
           </p>
         )}
       </section>
@@ -632,13 +657,12 @@ export default function OrderDetailView({ orderRefCode, onChange }) {
                   <p>
                     {order.status === 'paid' ? (
                       <>
-                        Cancellations are allowed before dispatch. Since payment was received, we will return the items
-                        to stock and initiate your refund within 3–5 business days after approval to your original payment
-                        method (
+                        Cancellations are allowed before dispatch. We start your refund to your original payment method
+                        within 3–5 business days after approval. For more info, see our{' '}
                         <Link href={ROUTES.policy('refunds')} target="_blank" rel="noopener">
                           Refund Policy
                         </Link>
-                        ).
+                        .
                       </>
                     ) : (
                       'Cancellations are allowed before dispatch. This order will be cancelled immediately and no payment will be needed.'

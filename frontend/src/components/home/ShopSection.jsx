@@ -67,13 +67,13 @@ function ProductFinder() {
       return;
     }
     if (!hasGsap || !matchRef.current) return;
-    const tween = gsap.from(matchRef.current.children, {
-      opacity: 0,
-      x: -14,
-      stagger: 0.08,
-      duration: 0.5,
-      ease: 'power3.out'
-    });
+    // fromTo with a fixed end: if a quick second tap stops this fade halfway, the next fade still ends
+    // fully visible (gsap.from would fade up only to the half-faded value and leave the card washed out)
+    const tween = gsap.fromTo(
+      matchRef.current.children,
+      { opacity: 0, x: -14 },
+      { opacity: 1, x: 0, stagger: 0.08, duration: 0.5, ease: 'power3.out', clearProps: 'opacity,transform' }
+    );
     return () => tween.kill();
   }, [selected]);
 

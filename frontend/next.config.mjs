@@ -17,7 +17,8 @@ export default function config(phase) {
   const build = phase === PHASE_PRODUCTION_BUILD;
   return {
     reactStrictMode: true,
-    allowedDevOrigins: ['*.ngrok-free.app', '*.ngrok-free.dev', '*.ngrok.io'],
+    // ngrok links, plus this laptop's Wi-Fi address so a phone on the same Wi-Fi can open the dev site
+    allowedDevOrigins: ['*.ngrok-free.app', '*.ngrok-free.dev', '*.ngrok.io', '192.168.1.32'],
     // frontend/ is its own project (the repo root has another package-lock.json)
     outputFileTracingRoot: here,
     // Keep production build artifacts out of .next so running `npm run build` never disrupts a live `npm run dev` server.

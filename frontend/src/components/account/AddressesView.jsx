@@ -4,6 +4,22 @@ import { toast } from '../ui/toast.js';
 import { STATES } from '../../data/shipping.js';
 import { account, setUser } from '../../features/account/account-state.js';
 
+const PEN_SVG = (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 20h9" />
+    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+  </svg>
+);
+
+const BIN_SVG = (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M3 6h18" />
+    <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+    <path d="M10 11v6M14 11v6" />
+  </svg>
+);
+
 const EMPTY_FORM = {
   name: '',
   phone: '',
@@ -32,6 +48,12 @@ function AddressForm({ initial, editId, onCancel, onSaved }) {
   }, [initial, editId]);
 
   const setField = (k, v) => setValues((prev) => ({ ...prev, [k]: v }));
+
+  // Save stays off until something differs from the saved address, so no empty update calls
+  const start = { ...EMPTY_FORM, ...initial };
+  const changed = Object.keys(EMPTY_FORM).some(
+    (k) => String(values[k] ?? '').trim() !== String(start[k] ?? '').trim()
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -154,8 +176,8 @@ function AddressForm({ initial, editId, onCancel, onSaved }) {
       )}
 
       <div className="ac-actions">
-        <button className="ac-btn" type="submit" disabled={busy}>
-          Save
+        <button className="ac-btn" type="submit" disabled={busy || !changed} aria-busy={busy || undefined}>
+          {busy ? 'Saving…' : 'Save'}
         </button>
         <button className="ac-btn ghost" type="button" onClick={onCancel}>
           Cancel
@@ -165,9 +187,68 @@ function AddressForm({ initial, editId, onCancel, onSaved }) {
   );
 }
 
+// Our own delete confirmation pop-up (replaces the browser's confirm box)
+function DeleteAddressDialog({ address, onClose }) {
+  const dlgRef = useRef(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const dlg = dlgRef.current;
+    if (!dlg) return;
+    if (address && !dlg.open) {
+      setBusy(false);
+      dlg.showModal();
+    } else if (!address && dlg.open) dlg.close();
+  }, [address]);
+
+  const remove = async () => {
+    setBusy(true);
+    try {
+      setUser(await account.deleteAddress(address.id));
+      toast('Address deleted');
+      onClose();
+    } catch (err) {
+      toast(err.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <dialog
+      ref={dlgRef}
+      className="ac-dialog ac-confirm"
+      aria-labelledby="ac-del-title"
+      onClose={onClose}
+      onCancel={(e) => busy && e.preventDefault()}
+      onClick={(e) => e.target === dlgRef.current && !busy && onClose()}
+    >
+      {address && (
+        <div className="ac-confirm-card">
+          <h2 className="ac-card-title" id="ac-del-title">
+            Delete this address?
+          </h2>
+          <p className="ac-confirm-addr">
+            <b>{address.name}</b>
+            {[address.address, address.city].map((v) => String(v || '').trim().replace(/,+$/, '')).filter(Boolean).join(', ')}, {address.state} {address.pincode}
+          </p>
+          <div className="ac-confirm-bar">
+            <button className="ac-btn ghost" type="button" onClick={onClose} disabled={busy}>
+              Cancel
+            </button>
+            <button className="ac-btn danger" type="button" onClick={remove} disabled={busy} aria-busy={busy || undefined}>
+              {busy ? 'Deleting…' : 'Delete'}
+            </button>
+          </div>
+        </div>
+      )}
+    </dialog>
+  );
+}
+
 // Address book view: up to 10 saved addresses with add, edit, delete, and set-default actions.
 export default function AddressesView({ user }) {
   const [formFor, setFormFor] = useState(null); // null | 'new' | addressId
+  const [toDelete, setToDelete] = useState(null); // address waiting for delete confirmation
 
   const list = user?.addresses || [];
   const editingId = formFor && formFor !== 'new' ? formFor : null;
@@ -184,13 +265,17 @@ export default function AddressesView({ user }) {
 
   return (
     <>
-      <h1 className="ac-h">Manage addresses</h1>
-      {formFor === 'new' ? (
+      {/* heading and the add button share one line */}
+      <div className="ac-head-row">
+        <h1 className="ac-h">Manage addresses</h1>
+        {formFor !== 'new' && (
+          <button className="ac-btn sm" type="button" onClick={() => setFormFor('new')}>
+            + Add a new address
+          </button>
+        )}
+      </div>
+      {formFor === 'new' && (
         <AddressForm initial={EMPTY_FORM} editId="" onCancel={() => setFormFor(null)} onSaved={() => setFormFor(null)} />
-      ) : (
-        <button className="ac-card ac-add" type="button" onClick={() => setFormFor('new')}>
-          + Add a new address
-        </button>
       )}
 
       <div className="ac-list">
@@ -213,16 +298,38 @@ export default function AddressesView({ user }) {
                 <b>
                   {a.name} <span>+91 {a.phone}</span>
                 </b>
-                {a.address}
-                {a.landmark ? `, near ${a.landmark}` : ''}
-                <br />
-                {a.city}, {a.state} {a.pincode}
+                {/* full address on one line; long ones wrap */}
+                <span>
+                  {[a.address, a.landmark && `near ${a.landmark}`, a.city]
+                    .map((v) => String(v || '').trim().replace(/,+$/, ''))
+                    .filter(Boolean)
+                    .join(', ')}
+                  , {a.state} {a.pincode}
+                </span>
               </p>
-              <p className="ac-actions">
-                <button className="ac-link" type="button" onClick={() => setFormFor(a.id)}>
-                  Edit
+              {/* edit and delete as icons in the card's top-right corner */}
+              <div className="ac-addr-icons">
+                <button
+                  className="ac-icon-btn"
+                  type="button"
+                  aria-label="Edit address"
+                  title="Edit"
+                  onClick={() => setFormFor(a.id)}
+                >
+                  {PEN_SVG}
                 </button>
-                {!a.isDefault && (
+                <button
+                  className="ac-icon-btn bad"
+                  type="button"
+                  aria-label="Delete address"
+                  title="Delete"
+                  onClick={() => setToDelete(a)}
+                >
+                  {BIN_SVG}
+                </button>
+              </div>
+              {!a.isDefault && (
+                <p className="ac-actions">
                   <button
                     className="ac-link"
                     type="button"
@@ -230,19 +337,8 @@ export default function AddressesView({ user }) {
                   >
                     Make default
                   </button>
-                )}
-                <button
-                  className="ac-link bad"
-                  type="button"
-                  onClick={() => {
-                    if (confirm('Delete this address?')) {
-                      runChange(() => account.deleteAddress(a.id), 'Address deleted');
-                    }
-                  }}
-                >
-                  Delete
-                </button>
-              </p>
+                </p>
+              )}
             </article>
           )
         )}
@@ -251,6 +347,8 @@ export default function AddressesView({ user }) {
       {!list.length && formFor !== 'new' && (
         <p className="ac-quiet">No saved addresses yet. Addresses you deliver to while logged in are saved here too.</p>
       )}
+
+      <DeleteAddressDialog address={toDelete} onClose={() => setToDelete(null)} />
     </>
   );
 }

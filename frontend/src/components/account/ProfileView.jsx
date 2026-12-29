@@ -84,6 +84,11 @@ export default function ProfileView({ user }) {
   };
 
   const boxOpen = Boolean(verifyTarget && verifySent);
+  // Save stays off until something differs from the saved profile, so no empty update calls
+  const hasChanges =
+    name.trim() !== (user?.name || '').trim() ||
+    gender !== (user?.gender || '') ||
+    email.trim().toLowerCase() !== (user?.email || '').toLowerCase();
 
   return (
     <>
@@ -196,8 +201,14 @@ export default function ProfileView({ user }) {
           </p>
         )}
 
-        <button className="ac-btn" type="submit" hidden={boxOpen} disabled={busy}>
-          Save changes
+        <button
+          className="ac-btn"
+          type="submit"
+          hidden={boxOpen}
+          disabled={busy || !hasChanges}
+          aria-busy={busy || undefined}
+        >
+          {busy ? 'Saving…' : 'Save changes'}
         </button>
       </form>
     </>

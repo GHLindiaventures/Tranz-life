@@ -9,6 +9,13 @@ const TOPICS = [
   'Press'
 ];
 
+// the three boxes beside the form: tapping one picks its topic in the form
+const POINTS = [
+  { title: 'Retail & distribution', text: 'Stock TranzLife in your pharmacy or wellness store.', topic: 'Retail & distribution', icon: 'M3 10h18M5 10v10h14V10M4 10l2-6h12l2 6M10 20v-5h4v5' },
+  { title: 'Corporate wellness', text: 'Gift boxes and programmes for teams.', topic: 'Corporate wellness', icon: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-2-3-6-3-6 0M12 7c2-3 6-3 6 0' },
+  { title: 'Product questions', text: 'Ingredients, dosage and allergens.', topic: 'Product question', icon: 'M5 19c8 0 14-6 14-14C11 5 5 11 5 19zM5 19l7-7' }
+];
+
 const HASH_TOPICS = {
   product: 'Product question',
   retail: 'Retail & distribution',
@@ -184,7 +191,7 @@ export default function ContactSection() {
       <div className="band">
         <div className="wrap">
           <div className="contact-card">
-            <div>
+            <div className="c-intro">
               <p className="eyebrow">Contact</p>
               <h2 className="h2 rv-words" style={{ marginTop: 14 }}>
                 Let&apos;s talk <span className="lt">wellness.</span>
@@ -197,18 +204,32 @@ export default function ContactSection() {
                 Or write to us at <a href="mailto:info@tranzlife.in">info@tranzlife.in</a>
               </p>
               <div className="c-points">
-                <div>
-                  <strong>Retail &amp; distribution</strong>
-                  <span>Stock TranzLife in your pharmacy or wellness store.</span>
-                </div>
-                <div>
-                  <strong>Corporate wellness</strong>
-                  <span>Gift boxes and programmes for teams.</span>
-                </div>
-                <div>
-                  <strong>Product questions</strong>
-                  <span>Ingredients, dosage and allergens.</span>
-                </div>
+                {POINTS.map((p) => (
+                  <button
+                    key={p.topic}
+                    type="button"
+                    className={topic === p.topic ? 'on' : undefined}
+                    aria-pressed={topic === p.topic}
+                    aria-controls="f-topic"
+                    disabled={sending}
+                    onClick={() => setTopic(p.topic)}
+                  >
+                    <span className="c-ic" aria-hidden="true">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d={p.icon} />
+                      </svg>
+                    </span>
+                    <span className="c-txt">
+                      <strong>{p.title}</strong>
+                      <span>{p.text}</span>
+                    </span>
+                    <span className="c-tick" aria-hidden="true">
+                      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M2.5 6.2 5 8.5l4.5-5" />
+                      </svg>
+                    </span>
+                  </button>
+                ))}
               </div>
             </div>
 
