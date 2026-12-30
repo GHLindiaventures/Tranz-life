@@ -70,7 +70,23 @@ Open `frontend/out/` through a web server (`npm run preview` or your host), not 
 
 ## Deploy
 
-The live site is **https://tranzlife.in**: nginx in front of the unified Node server (`npm start` builds `frontend/` and serves `frontend/out` and `/api` together). Pushing to GitHub does **not** deploy it: update the server by pulling the code, building, and restarting the Node process.
+The live site is **https://tranzlife.in**: nginx in front of the unified Node server (`npm start` builds `frontend/` and serves `frontend/out` and `/api` together), on a Hostinger VPS.
+
+> **The live server is only ever deployed from `main`.** Never deploy, pull or check out `develop`, a personal branch (`*-dev`) or any other branch on the VPS. A release is: merge `develop` into `main`, push `main`, then deploy `main` on the server.
+
+```bash
+# 1. locally: release develop into main
+git checkout main && git pull origin main
+git merge develop && git push origin main
+
+# 2. on the VPS: deploy main
+ssh <user>@<vps>
+cd /var/www/tranzlife            # the project folder on the server
+git checkout main && git pull origin main
+npm --prefix frontend install && npm --prefix backend install
+npm run build && pm2 restart tranzlife --update-env
+```
+
 
 The repository can also run on Vercel (the website from `frontend/out`, `/api` as a Vercel Function, `api/index.js`). That deployment is separate from the live site, and automatic deploys are switched off in `vercel.json`, so deploy by hand from the repository root:
 
@@ -83,8 +99,9 @@ Details: [deployments/README.md](deployments/README.md) and [backend/README.md â
 
 ## Branches
 
-- `develop`: day-to-day work, and what the live site is deployed from.
-- `main`: the released copy, brought up to date by merging `develop`.
+- `develop`: day-to-day work. It is **not** deployed anywhere.
+- `main`: the released copy, brought up to date by merging `develop`. **The live site (tranzlife.in) is deployed from `main` only.**
+- `*-dev` (personal branches): merged into `develop`, never deployed.
 
 ## Test
 
