@@ -48,19 +48,20 @@ function pgPoolConfig(url){
     if (THIS_COMPUTER.has(parsed.hostname)) return { connectionString:url, max:5 };
     const sslMode = parsed.searchParams.get('sslmode');
     if (sslMode === 'disable' || sslMode === 'verify-full' || parsed.searchParams.has('sslrootcert')) {
-      return { connectionString:url, max:5 };
+      return { connectionString:url, max:5, idleTimeoutMillis:20000, keepAlive:true };
     }
     if (parsed.hostname.endsWith('.supabase.co') || parsed.hostname.endsWith('.supabase.com')) {
       parsed.searchParams.delete('sslmode');
-      return { connectionString:parsed.toString(), max:5, ssl:{ rejectUnauthorized:false } };
+      return { connectionString:parsed.toString(), max:5, idleTimeoutMillis:20000, keepAlive:true, ssl:{ rejectUnauthorized:false } };
     }
   } catch (_) {}
-  return { connectionString:url, max:5 };
+  return { connectionString:url, max:5, idleTimeoutMillis:20000, keepAlive:true };
 }
 
 async function connectPostgres(url, log){
   const { default:pg } = await import('pg');
   const pool = new pg.Pool(pgPoolConfig(url));
+  pool.on('error', err => (log?.warn || console.warn)('[db] idle postgres client error:', err.message));
   try { await pool.query('SELECT 1'); }
   catch(err){
     if (err.code !== '3D000' || !await createLocalDatabase(pg, url, log)) { await pool.end(); throw err; }

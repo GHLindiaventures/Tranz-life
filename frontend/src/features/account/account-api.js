@@ -1,5 +1,5 @@
 // The customer account from the website's side. Two providers behind one interface, like the checkout's gateway:
-//   live: the backend (backend/), used when VITE_PAYMENT_API is set. The login is an HttpOnly cookie the browser keeps.
+//   live: the backend (backend/), used when NEXT_PUBLIC_PAYMENT_API is set. The login is an HttpOnly cookie the browser keeps.
 //   demo: the same flow inside this browser and nothing sent anywhere. The code shows on screen, and the account and
 //         its test orders stay in this browser (localStorage). For trying the site out before the backend is live.
 //
@@ -380,7 +380,7 @@ function demoAccount(){
 }
 
 function createAccountApi(){
-  const api = (import.meta.env.VITE_PAYMENT_API || '').trim().replace(/\/+$/, '');
+  const api = (process.env.NEXT_PUBLIC_PAYMENT_API || '').trim().replace(/\/+$/, '');
   return api ? liveAccount(api) : demoAccount();
 }
 

@@ -58,6 +58,7 @@ const LEDGER = `
     o.order_ref,
     o.ship_name AS name,
     CASE
+      WHEN o.cod THEN 'cod'
       WHEN (SELECT e.detail->>'method' FROM order_events e WHERE e.order_id = o.id AND e.type IN ('paid', 'utr_confirmed') ORDER BY e.id DESC LIMIT 1) = 'card' THEN 'card'
       ELSE 'upi'
     END AS method,
@@ -66,7 +67,8 @@ const LEDGER = `
     (${ORDER_REFUNDED_TOTAL_SQL}) AS refunded_total,
     o.paid_at AS created_at,
     false AS duplicate,
-    'manual' AS via,
+    -- cash on delivery: the courier collected it (paid when delivered); otherwise marked paid by hand
+    CASE WHEN o.cod THEN 'cod' ELSE 'manual' END AS via,
     NULL::text AS brand,
     NULL::text AS last4
   FROM orders o

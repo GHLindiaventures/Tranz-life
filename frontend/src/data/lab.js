@@ -1,9 +1,9 @@
-// R&D pipeline focus groups and formulations.
+// R&D pipeline focus groups and formulations. short is the group's name on phones.
 const LAB_GROUPS = [
-  { id:'Adults', code:'a', title:'Adults-Focused Products', sub:'Longevity, immune & total wellness', accent:'#154c1c' },
-  { id:"Women's Health", code:'b', title:"Women-Focused Products", tag:"Women's Health", sub:'Radiance, balance & energy support', accent:'#9e0a4a' },
-  { id:'Men', code:'c', title:'Men-Focused Products', sub:'Performance, energy & prime support', accent:'#082b6c' },
-  { id:'Paediatric', code:'d', title:'Paediatric-Focused Products', sub:'Smart growth, focus & daily gummies', accent:'#0a6672' }
+  { id:'Adults', code:'a', title:'Adults-Focused Products', short:'Adults', sub:'Longevity, immune & total wellness', accent:'#154c1c' },
+  { id:"Women's Health", code:'b', title:"Women-Focused Products", short:'Women', tag:"Women's Health", sub:'Radiance, balance & energy support', accent:'#9e0a4a' },
+  { id:'Men', code:'c', title:'Men-Focused Products', short:'Men', sub:'Performance, energy & prime support', accent:'#082b6c' },
+  { id:'Paediatric', code:'d', title:'Paediatric-Focused Products', short:'Children', sub:'Smart growth, focus & daily gummies', accent:'#0a6672' }
 ];
 
 const LAB = [

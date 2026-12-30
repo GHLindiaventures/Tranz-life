@@ -7,9 +7,10 @@
 //   webhook   a gateway calls us (signed)
 //   check     we ask the gateways, when the customer's page or the admin page looks at an unpaid order
 //
-// Choosing the gateway: the checkout tries them in the order of PAYMENT_GATEWAYS. When one cannot make a QR code or a
-// UPI app link (it is down, or refuses), the next one does, and the one that failed goes to the back of the line for a
-// few minutes. A payment through any of them confirms the order.
+// Choosing the gateway: the first one in PAYMENT_GATEWAYS that works takes the checkout (Cashfree, then Razorpay). Cashfree
+// is hosted: one "Pay" button opens its own checkout window. Razorpay uses the page's own UPI and Card tabs. When the first
+// cannot start (it is down, or refuses, or its window cannot open in the customer's browser), the next one takes over, and
+// the one that failed goes to the back of the line for a few minutes. A payment through any of them confirms the order.
 import { orderAdminAlertEmail, orderCancelledEmail, orderConfirmedEmail } from '../../lib/email-templates.js';
 import { badRequest, conflict, HttpError } from '../../lib/errors.js';
 import { REF_PATTERN, toPaise } from '../../lib/shared.js';
@@ -27,7 +28,8 @@ const alreadyPaid = () => conflict('paid', 'This order is already paid.');
 const checkoutEnded = () => conflict('expired', 'This checkout has ended. Close it and check out again from your bag. No payment was taken.');
 const DEVICES = ['android', 'ios', 'desktop'];
 
-function createPaymentService({ db, gateways = [], mailer = null, log = console }){
+// onPaid(ref): told when a payment makes an order paid (app.js: the courier is booked next). Not waited for.
+function createPaymentService({ db, gateways = [], mailer = null, onPaid = null, log = console }){
   const byName = new Map(gateways.map(g => [g.name, g]));
   const lastCheck = new Map();
 
@@ -52,15 +54,26 @@ function createPaymentService({ db, gateways = [], mailer = null, log = console 
     return null;
   }
 
-  // what the checkout page needs to know about how this order can be paid (none of it names a gateway)
+  // The hosted checkout window for the order -> { sessionId, mode } | null. Only when the first gateway in line is a hosted
+  // one (Cashfree) and it works; if it fails it goes to the back of the line and null says "use the page's own tabs".
+  async function hostedCheckout(order){
+    for (const g of ranked()){
+      if (!g.hostedCheckout) return null;   // the first in line has its own form: that is the way to pay
+      const made = await firstWorking([g], 'its checkout window', order.ref, x => x.hostedCheckout(order));
+      if (made) return made.result;
+    }
+    return null;
+  }
+
+  // what the checkout page needs to know about paying through its own UPI and Card tabs (none of it names a gateway)
   //   upiQr       a QR code can be made for it (computer)
   //   appPay      how a phone opens a UPI app: 'sdk' (the checkout's payment script, with the order's Razorpay order),
   //               'link' (a link from our server), or null
   //   testPayments  every gateway is in test mode: no real money moves
-  function checkoutOptions({ razorpayOrderId }){
-    const app = ranked().find(g => g.appLinks || (g.name === 'razorpay' && razorpayOrderId));
+  function ownFormOptions({ razorpayOrderId }){
+    const app = ranked().find(g => !g.hostedCheckout && (g.appLinks || (g.name === 'razorpay' && razorpayOrderId)));
     return {
-      upiQr:gateways.length > 0,
+      upiQr:gateways.some(g => g.makeQr),
       appPay:!app ? null : app.appLinks ? 'link' : 'sdk',
       testPayments:gateways.length > 0 && gateways.every(g => g.mode === 'test')
     };
@@ -75,7 +88,8 @@ function createPaymentService({ db, gateways = [], mailer = null, log = console 
       const fresh = await repo.getOrder(db, ref);
       if (!fresh) return;
       if (mail === 'paid'){
-        await mailer.notify(orderConfirmedEmail({ order:fresh, siteUrl:mailer.siteUrl }));
+        // from the no-reply address (SMTP_ORDER_FROM); the email says "reply to this email", so replies go to our inbox
+        await mailer.notify({ ...orderConfirmedEmail({ order:fresh, siteUrl:mailer.siteUrl }), from:mailer.orderFrom, replyTo:mailer.contactTo });
         if (mailer.notifyTo) await mailer.notify(orderAdminAlertEmail({ order:fresh, to:mailer.notifyTo }));
       } else {
         await mailer.notify(orderCancelledEmail({ order:fresh, reason:mail.reason, refundDue:true, siteUrl:mailer.siteUrl }));
@@ -89,6 +103,15 @@ function createPaymentService({ db, gateways = [], mailer = null, log = console 
   async function applyPayment(order, p, source){
     if (!p?.id) return false;
     const tag = `[${p.gateway}]`, where = `${gatewayName(p.gateway)} dashboard`;
+    if (order.status === 'cod'){
+      // the customer chose cash on delivery, then paid online anyway (an app that was already open): the courier still
+      // collects on delivery, so this payment goes back
+      if (await repo.addPayment(db, order.ref, p, source)){
+        await repo.addEvent(db, order.ref, 'paid_after_cod', { paymentId:p.id, via:p.gateway, amount:p.amount / 100 });
+        log.warn(`${tag} ${order.ref} is cash on delivery, but payment ${p.id} paid ₹${p.amount / 100} online too. Refund it from the ${where}.`);
+      }
+      return true;
+    }
     if (p.amount !== toPaise(order.total) || p.currency !== 'INR'){
       log.error(`${tag} ${order.ref}: payment ${p.id} is for ${p.currency} ${p.amount / 100}, not ₹${order.total}. Not marked paid; check it in the ${where}.`);
       return false;
@@ -107,6 +130,11 @@ function createPaymentService({ db, gateways = [], mailer = null, log = console 
     const done = await db.tx(async t => {
       if (!await repo.addPayment(t, order.ref, p, source)) return true; // already recorded
       const status = await repo.lockOrderStatus(t, order.ref);
+      if (status === 'cod'){
+        await repo.addEvent(t, order.ref, 'paid_after_cod', { paymentId:p.id, via:p.gateway, amount:p.amount / 100 });
+        log.warn(`${tag} ${order.ref} is cash on delivery, but payment ${p.id} paid ₹${p.amount / 100} online too. Refund it from the ${where}.`);
+        return true;
+      }
       if (status === 'paid'){
         await repo.addEvent(t, order.ref, 'paid_twice', { paymentId:p.id, via:p.gateway });
         log.warn(`${tag} ${order.ref} was already paid, and payment ${p.id} paid ₹${order.total} again. Refund it from the ${where}.`);
@@ -158,6 +186,10 @@ function createPaymentService({ db, gateways = [], mailer = null, log = console 
     // paid: whatever else of this order could still be paid (its other QR codes, its order at the other gateway) ends now
     if (mail) await closeOpen(order, p);
     await sendPaymentMail(order.ref, mail);
+    if (mail === 'paid' && onPaid){
+      try { onPaid(order.ref); }
+      catch(err){ log.error(`[orders] ${order.ref}: after payment: ${err.message}`); }
+    }
     return done;
   }
 
@@ -182,7 +214,7 @@ function createPaymentService({ db, gateways = [], mailer = null, log = console 
   // The order's UPI QR code: the one on show, or a new one from the first gateway that can make it -> { upi | image,
   // framed, expiresAt (ms) }. upi: the upi://pay link the page draws as a QR code; image: a picture of the QR code.
   async function orderQr(order){
-    if (!gateways.length) throw new HttpError(409, 'qr_unavailable', QR_UNAVAILABLE);
+    if (!gateways.some(g => g.makeQr)) throw new HttpError(409, 'qr_unavailable', QR_UNAVAILABLE);
     if (order.status === 'paid') throw alreadyPaid();
     if (order.status !== 'awaiting_payment') throw checkoutEnded();
     const qrs = await repo.orderQrs(db, order.ref);
@@ -195,7 +227,7 @@ function createPaymentService({ db, gateways = [], mailer = null, log = console 
       if (fresh?.status === 'paid') throw alreadyPaid();
       if (fresh?.status !== 'awaiting_payment') throw checkoutEnded();
     }
-    const made = await firstWorking(ranked(), 'a QR code', order.ref, g => g.makeQr(order, { minutes:QR_MINUTES }));
+    const made = await firstWorking(ranked().filter(g => g.makeQr), 'a QR code', order.ref, g => g.makeQr(order, { minutes:QR_MINUTES }));
     if (!made) throw new HttpError(503, 'qr_unavailable', QR_UNAVAILABLE);
     return qrView(await repo.saveQr(db, order.ref, { gateway:made.gateway.name, ...made.result }));
   }
@@ -213,6 +245,27 @@ function createPaymentService({ db, gateways = [], mailer = null, log = console 
     const made = await firstWorking(ranked().filter(g => g.appLinks), 'UPI app links', order.ref, g => g.appLinks(order, where));
     if (!made) throw new HttpError(503, 'upi_unavailable', APPS_UNAVAILABLE);
     return { links:made.result };
+  }
+
+  // ---------- the hosted checkout window ----------
+  // The customer's page asks us to look again right now: the window has just closed, or has finished a payment. Never throws.
+  const checkNow = order => check(order, 0);
+
+  // The customer leaves the hosted checkout window for the page's own UPI and Card tabs, or the window could not open
+  // (broken: its script did not load, say). Its order at the hosted gateway ends, so it cannot be paid by mistake. A payment
+  // that arrived a moment ago still counts: that answers 409 'paid'. A broken window sends the next checkouts to the own
+  // tabs for a few minutes too.
+  async function leaveHosted(order, { broken = false } = {}){
+    if (order.status === 'paid') throw alreadyPaid();
+    if (order.status !== 'awaiting_payment') throw checkoutEnded();
+    await check(order, 0);
+    const fresh = await repo.getOrder(db, order.ref);
+    if (fresh?.status === 'paid') throw alreadyPaid();
+    for (const g of gateways.filter(g => g.hostedCheckout)){
+      if (broken) restingUntil.set(g.name, Date.now() + RESTING_MS);
+      try { await g.endOrder(fresh || order); }
+      catch(err){ log.warn(`[${g.name}] ${order.ref}: could not end its order there: ${err.message}`); }
+    }
   }
 
   // ---------- ending ----------
@@ -234,7 +287,7 @@ function createPaymentService({ db, gateways = [], mailer = null, log = console 
       catch(err){ log.warn(`[${g.name}] ${order.ref}: could not end its order there: ${err.message}`); }
     }
   }
-  // the checkout ended unpaid (expired, replaced, left by the customer), or it was paid by the default test card
+  // the checkout ended unpaid (expired, replaced, left by the customer)
   const endCheckout = order => closeOpen(order);
 
   // ---------- callbacks ----------
@@ -271,8 +324,9 @@ function createPaymentService({ db, gateways = [], mailer = null, log = console 
   }
 
   return {
-    check, orderQr, appLinks, endCheckout, confirmRazorpay, handleWebhook, sendPaymentMail, checkoutOptions,
-    // real money: at least one gateway has live keys (the default test card is refused then)
+    check, checkNow, orderQr, appLinks, endCheckout, confirmRazorpay, handleWebhook, sendPaymentMail,
+    hostedCheckout, ownFormOptions, leaveHosted,
+    // real money: at least one gateway has live keys (shipping books couriers by itself only when payments are real)
     live:gateways.some(g => g.mode === 'live'),
     gateways:gateways.map(g => ({ name:g.name, mode:g.mode }))
   };

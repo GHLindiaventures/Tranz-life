@@ -1,6 +1,6 @@
 // Checks a product form from the admin panel. Returns { product, errors } (errors: { field: message }, or null), like
 // the website's own form checks. The six built-in products keep their text and pictures (they belong to the website's
-// design), so for them only the price, visibility, low-stock level, barcode and position are taken.
+// design), so for them only the price, packed weight, visibility, low-stock level, barcode and position are taken.
 
 // the shop's filters on the website (index.html #filters), plus "other" for products that fit none
 const CATEGORIES = ['gummies', 'rollon', 'inhaler', 'liquid', 'other'];
@@ -48,6 +48,11 @@ function checkProduct(input = {}, { creating = false, builtIn = false } = {}){
   if (take('price')){
     product.price = whole(input.price);
     if (!Number.isInteger(product.price) || product.price < 1 || product.price > 100000) errors.price = 'Enter the price in whole rupees (1 to 1,00,000).';
+  }
+  // the packed weight of one unit (grams): the courier's rate depends on it (shipping.rates.js)
+  if (take('weightG')){
+    product.weightG = has(input, 'weightG') && input.weightG !== '' ? whole(input.weightG) : 250;
+    if (!Number.isInteger(product.weightG) || product.weightG < 1 || product.weightG > 50000) errors.weightG = 'Enter the packed weight in grams (1 to 50,000).';
   }
   if (take('status')){
     product.status = has(input, 'status') ? String(input.status) : 'active';

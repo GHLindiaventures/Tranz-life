@@ -1,15 +1,15 @@
 // The live catalogue: prices, stock and products added on the admin panel, from the backend (GET /api/products).
-// Without a backend (VITE_PAYMENT_API empty, test mode) the site sells the six built-in products at their built-in
+// Without a backend (NEXT_PUBLIC_PAYMENT_API empty, test mode) the site sells the six built-in products at their built-in
 // prices, exactly as before.
 //   built-in products (data/products.js): their price comes from the backend; a hidden one leaves the shop
 //   added products: shown with their photo (they have no 3D scene) in the shop grid, the bag and the checkout
 //   stock: how many more can be bought, at most the per-order limit; 0 shows "Sold out"
 // The backend checks prices and stock again when the order is placed, so this is for showing, not for trusting.
-import { thumbs } from '../../app/state.js';
+import { thumbs } from '../../site/state.js';
 import { PRODUCTS } from '../../data/products.js';
 import { SHIPPING } from '../../data/shipping.js';
 
-const API = (import.meta.env.VITE_PAYMENT_API || '').trim().replace(/\/+$/, '');
+const API = (process.env.NEXT_PUBLIC_PAYMENT_API || '').trim().replace(/\/+$/, '');
 const added = [];          // products added on the admin panel, in the shop's order
 const stock = new Map();   // id -> how many can still be bought (capped at SHIPPING.maxQty)
 const hidden = new Set();  // built-in products hidden on the admin panel

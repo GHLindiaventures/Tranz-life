@@ -1,21 +1,21 @@
 // The client's product imagery: a square product shot, a cut-out and the full design board for each product.
 import gummies from '../../assets/products/gummies.webp';
-import gummiesDesign from '../../assets/products/TranzLife PulmoClear Gummies Jar Label.png';
+import gummiesDesign from '../../assets/products/gummies-design.webp';
 import inhaler from '../../assets/products/inhaler.webp';
-import inhalerDesign from '../../assets/products/BreatheFree Aromatherapy Inhaler Label (1).png';
+import inhalerDesign from '../../assets/products/inhaler-design.webp';
 import rollon from '../../assets/products/rollon.webp';
-import rollonDesign from '../../assets/products/CycleRelief Roll-On Packaging Design.png';
+import rollonDesign from '../../assets/products/rollon-design.webp';
 import reviva from '../../assets/products/reviva.webp';
-import revivaDesign from '../../assets/products/TranzLife Reviva Wellness Roll-On Label.png';
+import revivaDesign from '../../assets/products/reviva-design.webp';
 import liver from '../../assets/products/liver.webp';
-import liverDesign from '../../assets/products/TranzLife Liver Booster Label Mockup.png';
+import liverDesign from '../../assets/products/liver-design.webp';
 import energy from '../../assets/products/energy.webp';
-import energyDesign from '../../assets/products/Energy Booster Herbal Wellness Label.png';
+import energyDesign from '../../assets/products/energy-design.webp';
 
 import gummiesCut from '../../assets/products/gummies-cut.webp';
 import inhalerCut from '../../assets/products/inhaler-cut.webp';
-import rollonCut from '../../assets/products/rollon-cut.png';
-import revivaCut from '../../assets/products/reviva-cut.png';
+import rollonCut from '../../assets/products/rollon-cut.webp';
+import revivaCut from '../../assets/products/reviva-cut.webp';
 import liverCut from '../../assets/products/liver-cut.webp';
 import energyCut from '../../assets/products/energy-cut.webp';   // scripts/make-energy-assets.py
 

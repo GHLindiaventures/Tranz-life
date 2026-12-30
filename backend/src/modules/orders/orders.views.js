@@ -3,6 +3,8 @@ import { computeReturnSummary } from '../../lib/shared.js';
 
 const firstPayment = o => o.payments[0] || null;
 const SHIPPED_STEPS = ['shipped', 'out_for_delivery', 'delivered'];
+// an order to send: paid, or cash on delivery (status 'cod' until it is delivered and paid)
+const SENDABLE = ['paid', 'cod'];
 
 // the courier and tracking number, once the order has shipped with them
 const shipment = o => o.trackingNo && SHIPPED_STEPS.includes(o.deliveryStep) ? { courier:o.courier, trackingNo:o.trackingNo } : null;
@@ -16,18 +18,22 @@ function publicStatus(o){
   };
 }
 
-// the timeline in My Orders: when it was placed, paid, packed, shipped, out for delivery and delivered
-const TIMELINE_EVENTS = ['placed', 'paid', 'utr_confirmed', 'packed', 'shipped', 'out_for_delivery', 'delivered'];
+// the timeline in My Orders: when it was placed, paid (cash on delivery: confirmed), packed, shipped, out for delivery
+// and delivered
+const TIMELINE_EVENTS = ['placed', 'paid', 'utr_confirmed', 'cod_confirmed', 'packed', 'shipped', 'out_for_delivery', 'delivered'];
 function timeline(o){
   const steps = [];
   for (const e of o.events.filter(e => TIMELINE_EVENTS.includes(e.type))){
-    const step = e.type === 'utr_confirmed' ? 'paid' : e.type;
+    const step = e.type === 'utr_confirmed' || e.type === 'cod_confirmed' ? 'paid' : e.type;
     if (!steps.some(s => s.step === step)) steps.push({ step, at:e.at });
   }
   return steps;
 }
 
 function customerPayment(o){
+  // cash on delivery: nothing is paid until the courier collects it on delivery
+  if (o.cod) return { method:'cod', via:'cod', utr:null, paymentId:null, reference:null, vpa:null, last4:null, brand:null,
+    cardType:null, bank:null, wallet:null, amount:o.paidAt ? o.total : null, paidAt:o.paidAt, due:o.status === 'cod' ? o.total : null };
   const p = firstPayment(o);
   const paidEv = [...(o.events || [])].reverse().find(e => e.type === 'paid' || e.type === 'utr_confirmed');
   const d = paidEv?.detail || {};
@@ -55,14 +61,14 @@ function customerPayment(o){
 
 // the customer, in My Orders: their own order in full
 function customerView(o){
-  const canCancel = o.status !== 'cancelled' && (o.status !== 'paid' || !SHIPPED_STEPS.includes(o.deliveryStep));
+  const canCancel = o.status !== 'cancelled' && (!SENDABLE.includes(o.status) || !SHIPPED_STEPS.includes(o.deliveryStep));
   const canReview = o.status === 'paid' && o.deliveryStep === 'delivered';
   const deliveredAt = o.deliveredAt || o.events.find(e => e.type === 'delivered')?.at || null;
   const ret = computeReturnSummary({
     status:o.status, deliveryStep:o.deliveryStep, deliveredAt, items:o.items, returns:o.returns || []
   });
   return {
-    ref:o.ref, createdAt:o.createdAt, status:o.status, deliveryStep:o.deliveryStep, canCancel, canReview,
+    ref:o.ref, createdAt:o.createdAt, status:o.status, cod:o.cod, deliveryStep:o.deliveryStep, canCancel, canReview,
     deliveredAt:ret.deliveredAt, canReturn:ret.canReturn, returnDeadline:ret.returnDeadline,
     returnWindowExpired:ret.returnWindowExpired, returnableItems:ret.returnableItems,
     items:o.items, subtotal:o.subtotal, shipping:o.shipping, total:o.total,
@@ -74,7 +80,7 @@ function customerView(o){
     refund:o.refundedAt ? { at:o.refundedAt, note:o.refundNote } : null,
     shipment:shipment(o),
     // the courier could not deliver and is returning the parcel: we will contact them (re-ship or refund)
-    deliveryFailed:o.status === 'paid' && o.deliveryStep === 'returned' ? { at:o.deliveryFailedAt, reason:o.deliveryFailedReason } : null,
+    deliveryFailed:SENDABLE.includes(o.status) && o.deliveryStep === 'returned' ? { at:o.deliveryFailedAt, reason:o.deliveryFailedReason } : null,
     timeline:timeline(o),
     reviews:o.reviews || [],
     returns:o.returns || [],
@@ -90,7 +96,9 @@ function adminView(o){
   const utrHistory = o.events.filter(e => e.type.startsWith('utr_')).map(e => ({
     utr:e.detail.utr, at:e.at, result:e.type.slice(4), ...(e.detail.reason ? { reason:e.detail.reason } : {})
   }));
-  const adminPayment = first ? {
+  const adminPayment = o.cod ? (o.paidAt ? {
+    id:null, method:'cod', rawMethod:'cod', vpa:null, rrn:null, at:o.paidAt, source:'cod', via:'cod', brand:null, last4:null, reference:null
+  } : null) : first ? {
     id:first.id,
     method:pay.method || 'upi',
     rawMethod:first.method,
@@ -116,13 +124,14 @@ function adminView(o){
     reference:pay.reference || o.utr || null
   } : null);
   return {
-    ref:o.ref, status:o.status, createdAt:o.createdAt, paidAt:o.paidAt, deliveredAt:o.deliveredAt || null, deliveryStep:o.deliveryStep,
+    ref:o.ref, status:o.status, cod:o.cod, codDue:o.status === 'cod' ? o.total : 0,
+    createdAt:o.createdAt, paidAt:o.paidAt, deliveredAt:o.deliveredAt || null, deliveryStep:o.deliveryStep,
     loggedIn:!!o.customerId, customerId:o.customerId,
     customer:o.customer, items:o.items, subtotal:o.subtotal, shipping:o.shipping, total:o.total,
     utr:o.utr, utrSubmittedAt:o.utrSubmittedAt, utrHistory, rejectedReason:o.rejectedReason,
     payment:adminPayment,
     extraPayments:extra.map(p => ({ id:p.id, gateway:p.gateway, at:p.at })),
-    courier:o.courier, trackingNo:o.trackingNo,
+    courier:o.courier, trackingNo:o.trackingNo, shipment:o.shipment, parcel:o.parcel || null,
     deliveryFailedAt:o.deliveryFailedAt, deliveryFailedReason:o.deliveryFailedReason,
     cancelledAt:o.cancelledAt, cancelReason:o.cancelReason,
     refund:o.refundedAt ? { at:o.refundedAt, note:o.refundNote } : null,
@@ -149,9 +158,16 @@ const NOTIFICATION_COPY = {
     title: 'Payment confirmed', tone: 'done',
     message: `Payment confirmed for order ${r.orderRef} (₹${r.total}).`
   }),
-  paid: r => ({
+  paid: r => r.detail.via === 'cod' ? {
+    title: 'Paid on delivery', tone: 'done',
+    message: `Cash on delivery of ₹${r.detail.amount || r.total} received for order ${r.orderRef}. Thank you!`
+  } : {
     title: 'Payment confirmed', tone: 'done',
     message: `Payment confirmed for order ${r.orderRef} (₹${r.total}).`
+  },
+  cod_confirmed: r => ({
+    title: 'Order confirmed', tone: 'ok',
+    message: `Order ${r.orderRef} is confirmed for cash on delivery. Please keep ₹${r.detail.total || r.total} ready when it arrives.`
   }),
   utr_rejected: r => ({
     title: 'Payment verification issue', tone: 'bad',

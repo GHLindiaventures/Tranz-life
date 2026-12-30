@@ -95,13 +95,6 @@ function validCvv(cvv, brand){
   return new RegExp(`^\\d{${len}}$`).test(String(cvv ?? ''));
 }
 
-// ---------- default card ----------
-// This card (any future expiry, CVV 123) always pays the order straight away, with or without a payment gateway. No
-// money moves. The server refuses it once any gateway has live keys (orders.service.js payTestCard); until then anyone
-// who knows it can place paid orders for free.
-const DEFAULT_CARD = { number:'4111111111111111', cvv:'123' };
-const isDefaultCard = ({ number, cvv }) => digits(number) === DEFAULT_CARD.number && String(cvv ?? '') === DEFAULT_CARD.cvv;
-
 // ---------- UPI ----------
 // UPI ID (VPA) such as tranzlife@okhdfcbank
 const validUpiId = s => /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,255}@[a-zA-Z][a-zA-Z0-9]{1,63}$/.test(String(s ?? '').trim());
@@ -120,4 +113,4 @@ function upiUri({ vpa, name, amount, note }){
   return `upi://pay?${parts.join('&')}`;
 }
 
-export { normalisePhone, validEmail, validPincode, checkCustomer, cardBrand, cardLength, luhn, formatCardNumber, formatExpiry, parseExpiry, validCvv, validUpiId, normaliseUtr, upiUri, DEFAULT_CARD, isDefaultCard };
+export { normalisePhone, validEmail, validPincode, checkCustomer, cardBrand, cardLength, luhn, formatCardNumber, formatExpiry, parseExpiry, validCvv, validUpiId, normaliseUtr, upiUri };

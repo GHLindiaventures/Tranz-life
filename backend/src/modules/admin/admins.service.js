@@ -35,8 +35,9 @@ function createAdminService({ db, firstOwner, log = console }){
     await syncFirstOwner(db, { email, password:firstOwner.password }, log);
   }
 
-  // { email, password } -> { token, expiresAt, admin }. An empty email means the first owner.
-  async function signIn(emailInput, passwordInput){
+  // { email, password } -> the staff member, when both are right and the account is on. An empty email means the first
+  // owner. This alone does not sign anyone in: see completeSignIn (after the emailed code, when it is asked for).
+  async function authenticate(emailInput, passwordInput){
     const email = tidy(emailInput, 200).toLowerCase() || firstOwner.email;
     const password = String(passwordInput ?? '');
     if (!firstOwner.password && await repo.countAdmins(db) === 0) throw unavailable('The admin panel is not set up: set ADMIN_PASSWORD on the server.');
@@ -48,10 +49,27 @@ function createAdminService({ db, firstOwner, log = console }){
       throw unauthorized('Wrong email or password.');
     }
     if (!found.admin.active) throw unauthorized('This account is switched off. Ask the shop owner.');
-    await repo.recordAdminLogin(db, found.admin.id);
-    const { token, maxAgeMs } = await startSession(db, 'admin', found.admin.id);
-    log.info(`[admin] ${found.admin.name} signed in`);
-    return { token, expiresAt:Date.now() + maxAgeMs, admin:found.admin };
+    return found.admin;
+  }
+
+  // an account by id, when it is still switched on (the emailed code is checked a moment after the password was)
+  async function activeAdmin(id){
+    const admin = RECORD_ID.test(id || '') ? await repo.findAdminById(db, id) : null;
+    if (!admin?.active) throw unauthorized('This account is switched off. Ask the shop owner.');
+    return admin;
+  }
+
+  // starts the session -> { token, expiresAt, admin }
+  async function completeSignIn(admin){
+    await repo.recordAdminLogin(db, admin.id);
+    const { token, maxAgeMs } = await startSession(db, 'admin', admin.id);
+    log.info(`[admin] ${admin.name} signed in`);
+    return { token, expiresAt:Date.now() + maxAgeMs, admin };
+  }
+
+  // { email, password } -> { token, expiresAt, admin }, without the emailed code (used when the code is switched off)
+  async function signIn(emailInput, passwordInput){
+    return completeSignIn(await authenticate(emailInput, passwordInput));
   }
 
   async function changeOwnPassword(admin, current, next, token){
@@ -107,7 +125,7 @@ function createAdminService({ db, firstOwner, log = console }){
     return updated;
   }
 
-  return { signIn, changeOwnPassword, team, addStaff, updateStaff };
+  return { signIn, authenticate, activeAdmin, completeSignIn, changeOwnPassword, team, addStaff, updateStaff };
 }
 
 export { createAdminService, syncFirstOwner };

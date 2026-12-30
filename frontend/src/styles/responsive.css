@@ -1,7 +1,11 @@
-/* Breakpoints: 1180px (tablets in landscape: the menu button moves into the top bar), 1100px (nav pills hide),
-   980px or a portrait tablet up to 1366px (the stacked tablet/phone layout), 620px (single column). Keep last. */
+/* Breakpoints: the whole site (CSS and the matchMedia calls in JS) uses only these widths. Do not add new ones.
+     Phone    up to 640px   single column; 420px fine-tunes small phones
+     Tablet   641-1180px    1180px: menu button in the top bar, nav pills hide;
+                            980px (or a portrait tablet up to 1366px): the stacked tablet/phone layout
+     Desktop  1181px and up 1280px fine-tunes small laptops (footer, shop grid)
+   Height and aspect-ratio rules (short landscape screens) are separate. Keep this file last. */
 /* ---------- responsive ---------- */
-/* the side dock is off here (features/navigation/navigation.js), so the pinned scenes use the room it kept free */
+/* the side dock is off here, so the pinned scenes use the room it kept free */
 @media (max-width:1180px){
   .sc-l{left:4vw}
 }
@@ -9,7 +13,7 @@
   .pipe{left:32px;width:170px}
   .slide-copy{left:226px;width:min(440px,38vw)}
 }
-@media (max-width:1100px){
+@media (max-width:1180px){
   .nav-pills{display:none}
   .nav{grid-template-columns:1fr auto}
 }
@@ -17,29 +21,44 @@
    features/hero/hero-jar.js uses the same test for the hero tub. */
 @media (max-width:980px), (orientation:portrait) and (max-width:1366px){
   .brand .logo-em{height:36px}.brand .logo-word{height:21px}
-  .stage{height:auto;min-height:100svh;max-height:none;padding:110px 0 0;display:flex;flex-direction:column}
+  .stage{height:auto;min-height:0;max-height:none;padding:calc(env(safe-area-inset-top,0px) + 96px) 0 0;display:flex;flex-direction:column}
   .st-copy{position:relative;right:auto;top:auto;transform:none;width:auto;padding-inline:20px;order:1}
-  .st-h{font-size:clamp(3.6rem,17vw,6rem)}
-  .st-lede{font-size:16px;margin-top:14px}
-  .st-tag{font-size:11px;letter-spacing:.16em;gap:8px}.st-tag::before,.st-tag::after{width:18px}
+  .st-h{font-size:clamp(3rem,15.5vw,5.4rem);line-height:.86}
+  .st-lede{font-size:15.5px;margin-top:12px}
+  .st-tag{font-size:11px;letter-spacing:.16em;gap:8px;margin-bottom:10px}.st-tag::before,.st-tag::after{width:18px}
   .f-brand .hand{margin-left:0;width:100%}.f-brand .logo-em{height:70px}.f-brand .logo-word{height:38px}
-  .st-buy{position:relative;left:auto;top:auto;margin-left:0;order:2;align-self:center;margin-top:18px}
-  .st-arc,.st-hill,.facts{left:50%}
-  .st-arc{top:auto;bottom:calc(-1*min(59vw,310px));width:min(118vw,620px);height:min(118vw,620px)}
+  .st-buy{position:relative;left:auto;top:auto;margin-left:0;order:2;align-self:center;margin-top:16px}
+  .st-arc,.st-hill{left:50%}
+  .st-arc{top:auto;bottom:calc(-1*min(32vw,235px));width:min(64vw,470px);height:min(64vw,470px)}
   .st-hill{width:min(96vw,560px);height:28vh;bottom:-13vh}
-  .facts{position:relative;left:auto;top:auto;width:auto;height:auto;order:4;display:flex;justify-content:center;gap:12px;margin:-30px 0 calc(16vw + 40px)}
-  .fact{position:relative;width:92px;margin:0;transform:none}
+  .facts{--fw:92px;position:absolute;inset:0;left:0;top:0;width:auto;height:auto;display:block;pointer-events:none;z-index:3}
+  .fact{position:absolute;top:auto;width:var(--fw);height:var(--fw);margin:0 0 calc(var(--fw)/-2) calc(var(--fw)/-2);transform:none}
+  .fact:nth-child(1){left:calc(50% - min(34vw,265px));bottom:calc(min(18vw,140px) + 16px)}
+  .fact:nth-child(2){left:calc(50% - min(32vw,250px));bottom:calc(min(37vw,285px) + 20px)}
+  .fact:nth-child(3){left:calc(50% + min(34vw,265px));bottom:calc(min(27vw,210px) + 18px)}
   .fact b{font-size:28px}
   .st-note{display:none}
-  .stage-space{order:3;height:62vh;min-height:420px}
+  .stage-space{order:3;height:clamp(360px,60vw,490px);min-height:0}
+  .curve-band svg{width:100%}
   .mq-track span{font-size:clamp(70px,18vw,120px)}
+  #insider{isolation:auto}
+  #insider > .band{padding-top:clamp(16px,3vw,32px);padding-bottom:clamp(16px,3vw,28px)}
+  .in-h{position:relative;z-index:1;font-size:clamp(2.15rem,8.8vw,3.6rem);line-height:.94}
   .in-grid,.sci,.finder-grid,.contact-card,.lab-head{grid-template-columns:minmax(0,1fr)}
-  .in-cards{height:clamp(320px,90vw,460px)}
-  .in-copy{padding:28px 22px}
-  .in-copy::after{background:linear-gradient(180deg,rgba(248,250,243,.84) 0%,rgba(248,250,243,.7) 60%,rgba(248,250,243,.25) 100%)}
-  .in-why{justify-content:center;padding-right:0}
-  .seq{height:870vh}
-  .sn{display:none}
+  .in-grid{margin-top:clamp(22px,4.5vw,44px);gap:clamp(20px,4.5vw,36px)}
+  .in-cards{z-index:1;height:clamp(270px,78vw,420px);width:100%;max-width:440px;margin-inline:auto}
+  .in-copy{z-index:45;padding:26px 20px;border-radius:24px;text-align:center}
+  .in-copy .in-tag{margin-inline:auto}
+  .in-copy .in-lead,.in-copy .in-body{max-width:none;margin-inline:auto}
+  .in-row{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px}
+  .in-copy .in-row span{max-width:none}
+  .in-copy::after{background:linear-gradient(180deg,rgba(248,250,243,.92) 0%,rgba(248,250,243,.84) 58%,rgba(248,250,243,.66) 100%)}
+  .in-why{position:relative;z-index:45;justify-content:center;padding-right:0}
+  .seq{height:780vh}   /* about .8 of a screen of scrolling per product, so one flick never skips past two */
+  .sn{top:20%;font-size:clamp(20px,3.2vw,26px);white-space:normal;max-width:min(24vw,190px);line-height:1.04}
+  .sn svg{width:clamp(54px,9vw,88px);height:auto}
+  .sn-r{left:4vw;right:auto;text-align:left}
+  .sn-l{right:4vw;left:auto;text-align:right}
   .seq-title{font-size:clamp(2.2rem,10vw,3.4rem);top:96px}
   .sl{font-size:17px}
   .ben{grid-template-columns:minmax(0,1fr)}
@@ -56,9 +75,10 @@
   .pc-no,.pc-tag,.pc-price small,.pc-ing li,.herb-facts small,.b-row.hd,.bs-cap span{font-size:12px}
   .bs-cap{font-size:12.5px;left:10px;bottom:10px}
   .sci-art{justify-self:center}
-  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .pc,.pc:nth-child(4),.pc:nth-child(5){grid-column:span 1}
-  .pc:nth-child(1){grid-column:1/-1}
+  .shop-head .h2{font-size:clamp(2.4rem,10vw,4.2rem)}
+  .filters{margin-top:20px}
+  .grid{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:28px}
+  .pc,.pc:nth-child(1),.pc:nth-child(4),.pc:nth-child(5){grid-column:span 1}
   .f-row{grid-template-columns:repeat(3,minmax(0,1fr))}
   .f-row>div:first-child{grid-column:1/-1}
   .pipe{left:max(16px,env(safe-area-inset-left,0px));top:94px;bottom:38px;width:18px}
@@ -73,7 +93,7 @@
 /* the product story's stacked layout (cards across the screen, each product above its card) follows
    features/product-story/product-story.js, which picks it for narrow or portrait screens, so phones on their
    side keep the side-by-side cards that leave room for the product */
-.seq.stacked .sc{left:16px;right:16px;width:auto;max-width:520px;margin-inline:auto;padding:40px 20px 22px;border-radius:20px}
+.seq.stacked .sc{left:16px;right:16px;width:auto;max-width:520px;margin-inline:auto;padding:36px 18px 20px;border-radius:20px}
 .seq.stacked .sc-st{width:60px;height:60px;margin:-30px 0 0 -30px}.seq.stacked .sc-st svg{width:28px;height:28px}
 .seq.stacked .sc-k{font-size:11.5px;letter-spacing:.1em}
 .seq.stacked .sc h3{font-size:clamp(2.1rem,9.5vw,3rem);margin-top:6px}
@@ -83,9 +103,97 @@
 .seq.stacked .sc-hl{margin-top:12px}
 .seq.stacked .sc-hl li{font-size:11.5px;padding:4px 9px}
 .seq.stacked .sc-foot{margin-top:12px;padding-top:10px;font-size:12.5px}
-@media (max-width:620px){
-  .grid{grid-template-columns:minmax(0,1fr)}
+/* tablets in portrait: the same stacked story, sized for the screen instead of a stretched phone
+   (product-story.js uses the same test for a bigger product) */
+@media (min-width:641px) and (min-height:700px){
+  .seq.stacked .sc{max-width:min(660px,80vw);padding:50px 40px 30px;border-radius:24px}
+  .seq.stacked .sc-st{width:72px;height:72px;margin:-36px 0 0 -36px}.seq.stacked .sc-st svg{width:34px;height:34px}
+  .seq.stacked .sc-k{font-size:13px;letter-spacing:.12em}
+  .seq.stacked .sc h3{font-size:clamp(3rem,7.2vw,4.6rem);margin-top:8px}
+  .seq.stacked .sc-flag{font-size:14px;padding:7px 16px}
+  .seq.stacked .sc-d{font-size:17px;max-width:40ch;margin-top:16px}.seq.stacked .sc-i{width:24px;height:24px}
+  .seq.stacked .sc-hl li{font-size:13px;padding:5px 11px}
+  .seq.stacked .sc-foot{font-size:14px;margin-top:16px;padding-top:12px}
+}
+/* split mode (product-story.js adds .split on phones and tablets held upright): the desktop's composition in two
+   columns. The coloured card (tilted, its icon on the top edge) glides up one side while the product stands in the
+   other, the sides swapping with every product; the handwritten note and its arrow sit above the product. */
+.seq.split .sc{top:50%;left:auto;right:auto;width:52vw;max-width:none;margin:0;padding:30px 14px 18px;border-radius:18px}
+.seq.split .sc-l{left:3vw}.seq.split .sc-r{right:3vw}
+.seq.split .sc-st{width:50px;height:50px;margin:-26px 0 0 -25px}.seq.split .sc-st svg{width:24px;height:24px}
+.seq.split .sc-k{font-size:10px;letter-spacing:.08em;line-height:1.3}
+.seq.split .sc h3{font-size:clamp(1.7rem,8vw,2.6rem);margin-top:6px}
+.seq.split .sc-flag{margin-top:8px;padding:5px 10px;font-size:11px;letter-spacing:.1em}
+.seq.split .sc-d{font-size:13px;line-height:1.32;margin-top:10px;gap:6px}.seq.split .sc-i{width:16px;height:16px;margin-top:1px}
+.seq.split .sn{top:19%;font-size:19px;max-width:none;white-space:normal;line-height:1.04}
+.seq.split .sn-r{left:50vw;right:3vw;text-align:center}
+.seq.split .sn-l{left:3vw;right:50vw;text-align:center}
+.seq.split .sn svg{width:52px;height:auto;margin:2px auto 0}
+@media (min-width:641px){
+  .seq.split .sc{width:min(48vw,440px);padding:46px 28px 28px;border-radius:22px}
+  .seq.split .sc-l{left:4vw}.seq.split .sc-r{right:4vw}
+  .seq.split .sc-st{width:70px;height:70px;margin:-36px 0 0 -35px}.seq.split .sc-st svg{width:32px;height:32px}
+  .seq.split .sc-k{font-size:12px;letter-spacing:.1em}
+  .seq.split .sc h3{font-size:clamp(2.8rem,6.4vw,4.4rem)}
+  .seq.split .sc-flag{font-size:13px;padding:7px 14px}
+  .seq.split .sc-d{font-size:16px;line-height:1.3}.seq.split .sc-i{width:22px;height:22px}
+  .seq.split .sn{top:15%;font-size:28px}
+  .seq.split .sn svg{width:80px}
+}
+/* the hero's line under the title on those tablets (the stacked hero, wider than a phone) */
+@media (min-width:641px) and (max-width:980px) and (min-height:700px), (orientation:portrait) and (min-width:641px) and (max-width:1366px){
+  .stage .st-lede{font-size:clamp(16px,2.2vw,19px);max-width:44ch;margin-inline:auto}
+}
+@media (max-width:640px){
+  .stage{padding-top:calc(env(safe-area-inset-top,0px) + 90px)}
+  .st-h{font-size:clamp(2.85rem,14.8vw,4.3rem)}
+  .st-lede{font-size:15px;margin-top:10px}
+  .st-buy{margin-top:14px}
+  .stage-space{height:clamp(295px,84vw,395px)}
+  .st-arc{bottom:calc(-1*min(44vw,250px));width:min(88vw,500px);height:min(88vw,500px)}
+  .facts{--fw:clamp(64px,18vw,78px)}
+  .fact:nth-child(1){left:calc(50% - min(38.5vw,215px));bottom:calc(min(22vw,125px) + 18px)}
+  .fact:nth-child(2){left:calc(50% - min(36vw,200px));bottom:calc(min(49vw,275px) + 22px)}
+  .fact:nth-child(3){left:calc(50% + min(38.5vw,215px));bottom:calc(min(36vw,205px) + 18px)}
+  .fact{padding:4px}
+  .fact b{font-size:clamp(20px,5.5vw,24px)}
+  .fact span{font-size:clamp(9.5px,2.45vw,11px);line-height:1.05;margin-top:2px;padding-inline:4px}
+  #insider > .band{padding-top:14px;padding-bottom:8px}
+  .in-h{font-size:clamp(1.9rem,8.2vw,2.5rem);line-height:.96}
+  .in-grid{margin-top:20px;gap:18px}
+  .in-cards{height:clamp(245px,72vw,310px);max-width:360px}
+  .in-copy{padding:22px 16px;border-radius:22px}
+  .in-copy .in-tag{margin-bottom:12px;font-size:13.5px;padding:6px 13px}
+  .in-lead{font-size:clamp(18px,4.8vw,23px);line-height:1.18}
+  .in-body{margin-top:12px;font-size:15.5px;line-height:1.48}
+  .in-row{margin-top:18px;gap:10px}
+  .in-why{margin-top:10px}
+  .in-why .hand{font-size:24px}
+  .in-why svg{height:38px}
+  .seq{height:760vh}
+  /* the handwritten notes stay on phones too, as on the web: a product cut-out is only 70-165px wide on a phone,
+     so a short note fits in the room beside it */
+  .sn{top:18%;font-size:19px;max-width:min(25vw,100px);line-height:1.02}
+  .sn svg{width:46px}
+  #shop > .band{padding-block:56px}
+  .shop-head .h2{font-size:clamp(2.05rem,9.2vw,2.75rem);line-height:.94}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:22px}
+  .pc{padding:6px;border-radius:18px}
   .pc:nth-child(1){grid-column:auto}
+  .pc-media{border-radius:13px}
+  .pc-media img{padding:10px}
+  .pc-tag{left:6px;top:6px;padding:3px 7px;font-size:9.5px;letter-spacing:.06em}
+  .pc-body{padding:10px 6px 4px;gap:5px}
+  .pc-no{font-size:10px}
+  .pc h3{font-size:clamp(14px,3.8vw,17px);line-height:1.06}
+  .pc-d{font-size:12px;line-height:1.3}
+  .pc-foot{padding-top:8px;gap:6px}
+  .pc-price{font-size:18px}
+  .pc-price small{font-size:10.5px;max-width:100%}
+  .pc .add.pill{width:100%;min-height:34px;padding:2px 10px 2px 2px;font-size:12px;gap:5px}
+  .pc .add.pill i{width:26px;height:26px;font-size:13px}
+  .cta{margin-top:44px;padding:40px 18px;border-radius:22px}
+  .cta h2{font-size:clamp(2.2rem,11vw,3.4rem)}
   .match{grid-template-columns:minmax(0,1fr)}
   form{grid-template-columns:minmax(0,1fr)}
   .herb-facts{grid-template-columns:minmax(0,1fr)}
@@ -100,13 +208,50 @@
   .filters{flex-wrap:wrap;gap:6px;padding-inline:4px}
   .filters button{white-space:nowrap;padding:9px 15px;font-size:14.5px}
   /* easier to tap */
-  .pc-view{padding:8px 12px}
+  .pc-view{right:6px;bottom:6px;padding:4px 8px;font-size:10.5px;gap:4px}
   .m-view{display:inline-block;padding:8px 0 3px}
+}
+/* the hero on phones and tablets held upright: the headline, its line and "Buy now" centred at the top, and below them
+   the desktop's white arch, whole and centred, both ends landing on the ribbon, with the tub standing in it and the
+   three facts on its line (one on the left, two on the right: the tub's cut-out leans right, so its top left and
+   bottom right leave the room). --pr is the arc's radius; its centre sits on the hero's bottom edge.
+   features/hero/hero-jar.js stands the tub in it and features/hero/curve-band.js hangs the ribbon from it. The hero
+   fills the first screen less the ribbon, so the ribbon shows at the bottom. */
+@media (orientation:portrait) and (max-width:1366px){
+  .stage{--pr:min(46vw,30svh);min-height:calc(100svh - 64px)}
+  .stage-space{margin-top:auto;height:calc(var(--pr)*1.72 + 32px)}
+  .st-arc{left:50%;top:auto;bottom:calc(-1*var(--pr));width:calc(var(--pr)*2);height:calc(var(--pr)*2)}
+  .facts{--fw:clamp(58px,16.5vw,104px)}
+  .fact:nth-child(1){left:calc(50% - var(--pr)*.775);bottom:calc(var(--pr)*.606)}
+  .fact:nth-child(2){left:calc(50% + var(--pr)*.869);bottom:calc(var(--pr)*.462)}
+  .fact:nth-child(3){left:calc(50% + var(--pr)*.633);bottom:calc(var(--pr)*.754)}
+  .fact span{font-size:clamp(9px,2.4vw,11px)}
+  .st-note{display:block;left:5vw;top:auto;bottom:calc(var(--pr)*.84 + 14px);font-size:clamp(19px,2.6vw,26px)}
+  .st-note svg{width:34px;height:31px;margin:2px 0 0 20px}
+}
+@media (orientation:portrait) and (min-width:641px) and (max-width:1366px){
+  .fact b{font-size:clamp(28px,3.6vw,40px)}
+  .fact span{font-size:clamp(11px,1.4vw,13px)}
+  .st-note svg{width:44px;height:40px}
 }
 @media (pointer:coarse){
   .pill i{width:36px;height:36px}
   .pill b{padding:8px 16px}
+  /* phones and tablets: every tap target at least 44px (the extra is invisible, the look stays the same) */
+  .pill{min-height:44px}
+  .pc .add.pill{min-height:42px}
+  .pc .add.pill i{width:32px;height:32px}
+  .m-view{display:inline-flex;align-items:center;min-height:44px;padding-block:0}
+  .pc-view::after{content:'';position:absolute;inset:-10px}
+  .bl-link{min-height:44px;display:inline-flex;align-items:center}
+  .tl-chat-root .tl-chat-teaser-x{width:40px;height:40px}
+  /* nothing smaller than 11px to read on a phone */
+  .pc-tag{font-size:10.5px}
+  .pc-view{font-size:11.5px}
+  .sci-lab-tag,.sci-specimen-badge{font-size:11px}
 }
+/* the narrowest phones: a smaller wordmark, so the bag stays on the bar */
+@media (max-width:350px){.brand .logo-em{height:30px}.brand .logo-word{height:16px}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }

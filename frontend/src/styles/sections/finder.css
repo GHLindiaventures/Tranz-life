@@ -16,7 +16,7 @@
   margin-top: 30px
 }
 
-.needs button {
+.need-pick {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -30,21 +30,21 @@
   transition: all .35s var(--ease)
 }
 
-.needs button small {
+.need-pick small {
   font-size: 12px;
   color: var(--faint)
 }
 
-.needs button:hover {
+.need-pick:hover {
   background: #fff
 }
 
-.needs button.on {
+.need-pick.on {
   background: var(--cream);
   color: var(--on-cream)
 }
 
-.needs button.on small {
+.need-pick.on small {
   color: var(--on-cream)
 }
 
@@ -120,4 +120,207 @@
   font-stretch: 70%;
   font-weight: 800;
   font-size: 26px
+}
+
+.need {
+  display: contents
+}
+
+.need-more {
+  display: none
+}
+
+/* ---- phones: the list is the finder. The picked line grows into its match, the product standing out of it; every match is
+   the same height, so the list keeps its place while one closes and the next opens ---- */
+@media (max-width: 640px) {
+  .finder > .band {
+    padding-block: 82px 36px
+  }
+
+  .finder .h2 {
+    margin-top: 12px
+  }
+
+  .finder .match {
+    display: none
+  }
+
+  .needs {
+    gap: 6px;
+    margin-top: 18px
+  }
+
+  .need {
+    display: block;
+    position: relative;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, .6);
+    transition: background-color .45s var(--ease), box-shadow .45s var(--ease)
+  }
+
+  .need.on {
+    z-index: 1;
+    background: var(--forest);
+    box-shadow: 0 24px 40px -26px rgba(31, 70, 35, .7)
+  }
+
+  .need-pick,
+  .need-pick:hover,
+  .need-pick.on {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 18px;
+    background: none;
+    font-size: 17px
+  }
+
+  .need-pick small {
+    font-size: 13px;
+    color: var(--muted)
+  }
+
+  .need-pick.on small {
+    opacity: 0            /* the product stands here */
+  }
+
+  .need-more {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    color: var(--on-cream);
+    transition: grid-template-rows .5s var(--ease), visibility 0s .5s
+  }
+
+  .need.on .need-more {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    transition: grid-template-rows .5s var(--ease)
+  }
+
+  .need-more > div {
+    min-height: 0;
+    overflow: hidden;
+    padding: 0 118px 0 18px
+  }
+
+  .need-more h3 {
+    font-size: 30px;
+    font-stretch: 66%;
+    line-height: .95;
+    text-transform: uppercase;
+    white-space: nowrap
+  }
+
+  .need-more p {
+    height: 4.2em;        /* three lines */
+    margin-top: 6px;
+    font-size: 15px;
+    line-height: 1.4;
+    color: rgba(244, 248, 239, .84)
+  }
+
+  .need-buy {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 7px 0 15px;
+    white-space: nowrap
+  }
+
+  .need-buy .price {
+    font-size: 24px
+  }
+
+  .need-buy .add.pill {
+    min-height: 44px;
+    padding-right: 14px;
+    background: #fff;
+    color: var(--forest);
+    font-size: 15px
+  }
+
+  .need-buy .add.pill i {
+    background: var(--forest);
+    color: var(--on-cream)
+  }
+
+  /* the product: taller than its card, leaning out of the top */
+  .need-img {
+    position: absolute;
+    right: -5px;
+    bottom: 0;
+    width: 118px;
+    height: calc(100% + 22px);
+    padding: 0 0 14px;
+    background: radial-gradient(closest-side, rgba(200, 226, 165, .5), transparent)
+  }
+
+  .need-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 14px 16px rgba(6, 22, 9, .45));
+    opacity: 0;
+    transform: translateY(40px) rotate(-14deg) scale(.7);
+    transition: opacity .2s, transform .3s
+  }
+
+  .need.on .need-img img {
+    opacity: 1;
+    transform: rotate(var(--lean, 7deg));
+    transition: opacity .3s .12s, transform .75s .12s cubic-bezier(.3, 1.45, .5, 1)
+  }
+
+  /* the chat button would sit on the last lines: it steps aside while this section is on the screen */
+  html[data-page="finder"]:not(.tl-chat-open) :is(.tl-chat-fab, .tl-chat-teaser) {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important
+  }
+}
+
+@media (max-width: 350px) {
+  .need-more > div {
+    padding: 0 90px 0 16px
+  }
+
+  .need-img {
+    width: 92px
+  }
+
+  .need-pick,
+  .need-pick:hover,
+  .need-pick.on {
+    padding-inline: 16px
+  }
+
+  .need-more h3 {
+    font-size: 25px
+  }
+
+  .need-more p {
+    height: 5.6em;
+    font-size: 14.5px
+  }
+
+  .need-buy {
+    gap: 8px
+  }
+
+  .need-buy .add.pill {
+    padding: 0 14px;
+    font-size: 14.5px
+  }
+
+  .need-buy .add.pill i {
+    display: none
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .need,
+  .need-more,
+  .need-img img {
+    transition: none !important
+  }
 }

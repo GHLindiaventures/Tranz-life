@@ -1,6 +1,10 @@
-// Payment logic for the checkout. The customer only ever sees "UPI" and "Card": the server takes each payment through
-// whichever payment gateway is working (Razorpay or Cashfree, backend/src/modules/payments) and never says which. Every
-// payment is tied to this order, so the gateway reports it and the order confirms by itself, with no UTR:
+// Payment logic for the checkout. Our pages never name a payment gateway: the server takes each payment through the first
+// one that works (Cashfree, then Razorpay: backend/src/modules/payments). Every payment is tied to this order, so the
+// gateway reports it and the order confirms by itself, with no UTR.
+//   Hosted (order.hosted, while Cashfree works): one "Pay" button opens the gateway's own checkout window on this page
+//                      (UPI, cards with the bank's OTP, net banking). If it can't open, or the customer prefers, otherWay()
+//                      switches the page to its own UPI and Card tabs below (they run on Razorpay).
+//   Own tabs:
 //   UPI on a computer: a UPI QR code made for this order (single use, exactly the order's amount) appears on the page;
 //                      the customer scans it with any UPI app on their phone. The server gets it from the first gateway
 //                      that can make one. The page draws it itself from its upi:// link (or shows the gateway's picture).
@@ -11,28 +15,40 @@
 // Without any gateway, the UPI tab falls back to a QR code for TranzLife's own UPI ID ("company" QR).
 //
 // Two providers behind one interface:
-//   live: the TranzLife backend (backend/). Used when VITE_PAYMENT_API is set. Sends the login cookie, so a logged-in
+//   live: the TranzLife backend (backend/). Used when NEXT_PUBLIC_PAYMENT_API is set. Sends the login cookie, so a logged-in
 //         customer's order goes to their account (My Orders).
 //   demo: the same flow inside the browser, with no server and no money.
 //
-//   methods                          -> payment tabs: ['upi', 'card']
-//   createOrder({ lines, customer }) -> order { ref, items, subtotal, shipping, total, customer, methods, upiMode, appPay,
-//                                       testPayments, upi?, razorpay? }
-//                                       upiMode 'gateway': QR code / UPI apps; 'company': TranzLife's own QR + UTR
+//   methods                          -> payment tabs: ['upi', 'card', 'cod'] (an order lists the ones it can use)
+//   quote({ lines, pincode })        -> { subtotal, shipping, total, free, courier, days, etd }  the delivery charge to a PIN
+//                                       code, shown as it is typed; rejects with code 'not_serviceable' (no courier goes
+//                                       there) or 'unavailable' (it could not be worked out right now)
+//   createOrder({ lines, customer }) -> order { ref, items, subtotal, shipping, total, customer, methods, appPay,
+//                                       testPayments, upi?, razorpay?, cod? }
+//                                       cod: cash on delivery instead: { available, shipping, total, extra } or
+//                                       { available:false, reason }; absent when the shop does not offer it
+//   chooseCod(order)                 -> { status:'cod', subtotal, shipping, total }  the order is confirmed for cash on
+//                                       delivery (no payment); rejects with code 'paid' (a payment had just arrived),
+//                                       'cod_limit', 'cod_not_serviceable', 'expired', 'out_of_stock'
 //   prepare(order)                   -> gets ready ahead of the tap (a UPI app opens only from a tap): loads the payment
 //                                       script, or fetches the UPI app links
 //   showQr(order, { onQr })          -> { done, cancel, simulate? }  computer: QR code for this order. onQr({ upi | image,
 //                                       framed, expiresAt }) when it is ready (upi: a link to draw as a QR code; image: a
 //                                       picture of one; demo: onQr({ uri, expiresAt })). The page counts down to expiresAt
 //                                       and then cancels. Rejects with code 'qr_unavailable' when no QR code can be made.
+//   payHosted(order, { onWaiting }) -> { done, cancel }  opens the checkout window (order.hosted). onWaiting() when the window
+//                                       has closed after a payment that the bank has not confirmed yet. Rejects with code
+//                                       'unavailable' when the window can't open: the page then calls otherWay()
+//   otherWay(order, why)             -> { upiQr, appPay, testPayments, razorpay? }  the tabs' details; rejects with code 'paid'
+//                                       when the payment had just arrived. why: 'unavailable' | 'choice'
 //   payUpi(order, { app, ask })      -> { done, cancel }  phone: opens the UPI app
 //   payCard(order, { card, ask })    -> { done, cancel }  card { number, name, month, year, cvv }: the card details go
 //                                       straight from the browser to the payment gateway (never to our server); the bank's
 //                                       OTP / 3-D Secure page opens in a window
-//   status(order)                    -> { status:'awaiting_payment'|'verifying'|'paid'|'rejected', utr, reason, paymentId }
+//   status(order)                    -> { status:'awaiting_payment'|'verifying'|'paid'|'cod'|'rejected', utr, reason, paymentId }
 // Failures reject with a PaymentError (code: invalid | cancelled | failed | network | unavailable | loading | qr_unavailable | ...).
 import { orderRef, priceOrder } from '../../utils/order.js';
-import { isDefaultCard } from '../../utils/payment.js';
+import { SHIPPING } from '../../data/shipping.js';
 
 class PaymentError extends Error {
   constructor(code, message){ super(message); this.name = 'PaymentError'; this.code = code; }
@@ -79,6 +95,21 @@ function loadRazorpay(){
   return scriptLoad;
 }
 
+// The hosted checkout window's script (cashfree.js). It has to come from the gateway's own address, not our bundle.
+const HOSTED_SCRIPT = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+let hostedLoad = null, hostedFailed = false;
+function loadHosted(){
+  if (!hostedLoad) hostedLoad = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = HOSTED_SCRIPT; s.async = true;
+    s.onload = () => window.Cashfree ? resolve(window.Cashfree) : (hostedFailed = true, reject(new PaymentError('unavailable', 'The payment window did not load.')));
+    s.onerror = () => { hostedLoad = null; hostedFailed = true; s.remove(); reject(new PaymentError('unavailable', 'The payment window could not load.')); };
+    document.head.appendChild(s);
+  });
+  return hostedLoad;
+}
+const HOSTED_FAILED = 'The payment did not go through. If any money left your account it is returned automatically. Try again, or pay another way.';
+
 // The payment script's error (payment.error) as a message for the customer. Its descriptions sometimes lack the full stop.
 const rzError = err => err?.error || err || {};
 const sentence = (s, fallback) => { const t = String(s || fallback).trim(); return /[.!?]$/.test(t) ? t : `${t}.`; };
@@ -95,6 +126,9 @@ function cardFailure(err){
   if (e.field && /card/.test(e.field)) return new PaymentError('invalid', e.description || 'Please check your card details.');
   return new PaymentError('failed', `${sentence(e.description, 'Your card payment did not go through.')} No money was taken; if any was, it is returned automatically. Try again, or pay with UPI.`);
 }
+// the tabs an order can use: cash on delivery only when the server offered it (available or not: the tab says why not)
+const orderMethods = o => ['upi', 'card', ...(o.cod ? ['cod'] : [])];
+
 // the payment arrived, but an item sold out first: the shop cancelled the order and refunds it in full
 const soldOut = () => new PaymentError('out_of_stock',
   'Sorry, an item in your order sold out just before your payment arrived. Your order was cancelled and the full amount will be refunded. You can see it in My Orders.');
@@ -130,6 +164,7 @@ function liveGateway(api){
     document.addEventListener('visibilitychange', onBack);
     return {
       done, check,
+      succeed:s => finish(resolve, s),
       fail:err => finish(reject, err),
       isOver:() => over,
       cancel:() => finish(reject, new PaymentError('cancelled', 'Payment cancelled.'))
@@ -196,28 +231,75 @@ function liveGateway(api){
   }
 
   return {
-    mode:'live', methods:['upi', 'card'], device, upiApps:() => upiApps(),
+    mode:'live', methods:['upi', 'card', 'cod'], device, upiApps:() => upiApps(),
     // the customer left the payment page: the server ends this unpaid checkout. keepalive, so it is still sent when the
     // page is being closed. Never throws.
     leave(ref){
       try { fetch(`${api}/orders/${encodeURIComponent(ref)}/leave`, { method:'POST', credentials:'include', keepalive:true, headers:{ 'Content-Type':'application/json' }, body:'{}' }).catch(() => {}); } catch(_){}
     },
+    quote({ lines, pincode }){
+      return call('/orders/quote', { items:lines, pincode });
+    },
     // replaces: this checkout's earlier unpaid order, which the server ends first
     async createOrder({ lines, customer, replaces = null }){
       const o = await call('/orders', { items:lines, customer, ...(replaces ? { replaces } : {}) });
-      // no payment gateway set up: the UPI tab shows TranzLife's own QR code
-      return { ...o, customer, methods:['upi', 'card'], upiMode:o.upiQr ? 'gateway' : 'company' };
+      return { ...o, customer, methods:orderMethods(o) };
     },
+    // cash on delivery: the server confirms the order with the COD delivery charge, and nothing is paid now
+    chooseCod:order => call(`/orders/${order.ref}/cod`, {}),
     prepare(order){
+      if (order?.hosted) loadHosted().catch(() => {});
       if (order?.razorpay) loadRazorpay().catch(() => {});
       if (order?.appPay === 'link' && device() !== 'desktop' && !readyLinks(order)) fetchLinks(order);
     },
+
+    // The hosted checkout window for this order (order.hosted): the gateway's own window opens over this page, with UPI,
+    // cards (the bank's OTP step is inside it) and net banking. When it closes we ask our server right away whether the
+    // payment arrived; the watch keeps asking too (the webhook may be first, a UPI app may return late). Closing the window
+    // without paying is "cancelled". A window that cannot open (script blocked, session refused, or it closes at once with
+    // an error) rejects with 'unavailable', so the page can move to its own tabs.
+    payHosted(order, { onWaiting } = {}){
+      const h = order.hosted;
+      if (!h) return failedPay(new PaymentError('unavailable', 'The payment window is not available right now.'));
+      if (!window.Cashfree){
+        if (hostedFailed) return failedPay(new PaymentError('unavailable', 'The payment window could not load.'));
+        loadHosted().catch(() => {});
+        return failedPay(new PaymentError('loading', 'The payment window is still loading. Please tap again in a moment.'));
+      }
+      const w = watchPaid(order), openedAt = Date.now();
+      // asks our server now; true once this payment has ended (paid, or sold out meanwhile)
+      const settle = async () => {
+        let s = null;
+        try { s = await call(`/orders/${order.ref}/check`, {}); } catch(err){}
+        if (w.isOver()) return true;
+        if (s?.status === 'paid'){ w.succeed(s); return true; }
+        if (s?.status === 'cancelled' && s.paymentId){ w.fail(soldOut()); return true; }
+        return false;
+      };
+      let checkout;
+      try { checkout = window.Cashfree({ mode:h.mode }).checkout({ paymentSessionId:h.sessionId, redirectTarget:'_modal' }); }
+      catch(err){ w.fail(new PaymentError('unavailable', 'The payment window could not open.')); return { done:w.done, cancel:w.cancel }; }
+      Promise.resolve(checkout).then(async result => {
+        if (w.isOver() || await settle()) return;
+        if (result?.paymentDetails){
+          // a payment was made but is not confirmed yet: give the bank a moment, then look once more
+          onWaiting?.();
+          setTimeout(async () => { if (!w.isOver() && !await settle()) w.fail(new PaymentError('failed', HOSTED_FAILED)); }, 15000);
+        } else if (Date.now() - openedAt < 2500) w.fail(new PaymentError('unavailable', 'The payment window could not open.'));
+        else w.cancel();
+      }, () => w.fail(new PaymentError('unavailable', 'The payment window could not open.')));
+      return { done:w.done, cancel:w.cancel };
+    },
+
+    // The customer left the checkout window for the page's own UPI and Card tabs (why 'choice'), or it could not open
+    // ('unavailable'). Our server ends the window's order so it cannot be paid by mistake, and sends the tabs' details.
+    otherWay:(order, why = 'choice') => call(`/orders/${order.ref}/other-way`, { why }),
 
     // QR code on this page, for this order: our server has the first payment gateway that can make one make a UPI QR code
     // for exactly the order's amount, and the page shows it for 10 minutes. The customer pays it from their phone, the
     // gateway tells our server, and `done` settles once the server has the order as paid.
     showQr(order, { onQr }){
-      if (order.upiMode !== 'gateway') return failedPay(qrUnavailable());
+      if (order.upiQr === false) return failedPay(qrUnavailable());
       const w = watchPaid(order);
       call(`/orders/${order.ref}/qr`, {}).then(
         q => { if (!w.isOver()) onQr({ upi:q.upi || null, image:q.image || null, framed:!!q.framed, expiresAt:q.expiresAt }); },
@@ -252,12 +334,7 @@ function liveGateway(api){
     },
 
     // card: the payment script opens the bank's OTP / 3-D Secure page in its own window (so this must run straight from the tap)
-    // the default card (utils/payment.js) pays straight away, with or without a gateway
-    payCard:(order, { card }) => isDefaultCard(card) ? {
-      done:call(`/orders/${order.ref}/test-card`, { number:card.number, cvv:card.cvv })
-        .then(s => ({ status:s.status, paymentId:s.paymentId || null })),
-      cancel(){}
-    } : track(order, ({ Razorpay, rz, base, succeeded, fail }) => {
+    payCard:(order, { card }) => track(order, ({ Razorpay, rz, base, succeeded, fail }) => {
       const rzp = new Razorpay({ key:rz.keyId });
       rzp.on('payment.success', succeeded);
       rzp.on('payment.error', err => fail(cardFailure(err)));
@@ -283,13 +360,29 @@ function demoGateway(){
     return { done, resolve:y, reject:n, cancel(){ n(new PaymentError('cancelled', 'Payment cancelled.')); } };
   }
   return {
-    mode:'demo', methods:['upi', 'card'], device, upiApps:() => upiApps(),
+    mode:'demo', methods:['upi', 'card', 'cod'], device, upiApps:() => upiApps(),
     leave(ref){ const s = orders.get(ref); if (s?.status === 'awaiting_payment') orders.delete(ref); },
+    async quote({ lines }){
+      await wait(250);
+      const p = priceOrder(lines);
+      return { subtotal:p.subtotal, shipping:p.shipping, total:p.total, free:p.shipping === 0, courier:null, days:null, etd:null };
+    },
     async createOrder({ lines, customer }){
       await wait(400);
       const priced = priceOrder(lines), ref = orderRef(new Date(), crypto.getRandomValues(new Uint8Array(8)));
       orders.set(ref, { status:'awaiting_payment', utr:null, reason:null, paymentId:null });
-      return { ...priced, ref, customer, methods:['upi', 'card'], upiMode:'gateway', appPay:'sdk', testPayments:true };
+      // a stand-in COD charge of ₹45 on top of the online delivery charge (the server asks the courier)
+      const cod = priced.subtotal > SHIPPING.codMax
+        ? { available:false, reason:`Cash on delivery is available for orders up to ₹${SHIPPING.codMax.toLocaleString('en-IN')}. Please pay online.` }
+        : { available:true, shipping:priced.shipping + 45, total:priced.total + 45, extra:45 };
+      const o = { ...priced, ref, customer, upiQr:true, appPay:'sdk', testPayments:true, cod };
+      return { ...o, methods:orderMethods(o) };
+    },
+    async chooseCod(order){
+      await wait(600);
+      if (!order.cod?.available) throw new PaymentError('cod_limit', order.cod?.reason || 'Cash on delivery is not available for this order.');
+      Object.assign(orders.get(order.ref), { status:'cod' });
+      return { ref:order.ref, status:'cod', subtotal:order.subtotal, shipping:order.cod.shipping, total:order.cod.total };
     },
     prepare(){},
 
@@ -323,10 +416,6 @@ function demoGateway(){
 
     // A test panel stands in for the bank's OTP page. The tester picks the outcome: 'paid' | 'declined' | null.
     payCard(order, { card, ask }){
-      if (isDefaultCard(card)){
-        const done = wait(900).then(() => { const s = paid(order.ref); return { status:'paid', paymentId:s.paymentId, utr:null }; });
-        return { done, cancel(){} };
-      }
       const done = (async () => {
         const outcome = await ask({ kind:'card', last4:card.number.slice(-4), amount:order.total });
         if (outcome === null) throw new PaymentError('cancelled', 'Payment cancelled.');
@@ -343,7 +432,7 @@ function demoGateway(){
 }
 
 function createGateway(){
-  const api = (import.meta.env.VITE_PAYMENT_API || '').trim().replace(/\/+$/, '');
+  const api = (process.env.NEXT_PUBLIC_PAYMENT_API || '').trim().replace(/\/+$/, '');
   return api ? liveGateway(api) : demoGateway();
 }
 

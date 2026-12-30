@@ -1,7 +1,8 @@
 // Cashfree Payments' API (Payment Gateway, "PG"), with plain fetch (no SDK). Like Razorpay, Cashfree reports each payment
 // itself, so the customer never types a UTR:
-//   - a Cashfree order for the exact amount gives a payment session; each payment attempt (a UPI QR code, a UPI app
-//     link) is started from that session with "Order Pay" (POST /orders/sessions, S2S payments switched on by Cashfree)
+//   - a Cashfree order for the exact amount gives a payment session (payment_session_id); the checkout page opens
+//     Cashfree's own checkout window with it (cashfree.js: UPI, cards with the bank's OTP, net banking), so the card
+//     and UPI details never touch our server. (The server-to-server "Order Pay" API needs Cashfree's approval and is not used.)
 //   - webhooks are signed: base64(HMAC-SHA256(client secret, x-webhook-timestamp + raw body)), header x-webhook-signature
 //   - and we can always ask Cashfree for an order's payments
 // Amounts are in rupees (Razorpay's are in paise).
@@ -19,13 +20,12 @@ function createCashfree({ clientId, clientSecret, env = 'sandbox', fetchImpl = g
   const api = BASE[env] || BASE.sandbox;
   const keys = { 'x-client-id':clientId, 'x-client-secret':clientSecret };
 
-  // withKeys: Order Pay is authorised by the payment session alone, so the keys are not sent with it
-  async function call(method, path, body, { withKeys = true, headers = {} } = {}){
+  async function call(method, path, body){
     let res;
     try {
       res = await fetchImpl(api + path, {
         method,
-        headers:{ 'x-api-version':API_VERSION, Accept:'application/json', ...(withKeys ? keys : {}), ...(body ? { 'Content-Type':'application/json' } : {}), ...headers },
+        headers:{ 'x-api-version':API_VERSION, Accept:'application/json', ...keys, ...(body ? { 'Content-Type':'application/json' } : {}) },
         body:body ? JSON.stringify(body) : undefined, signal:AbortSignal.timeout(15000)
       });
     } catch(err){ throw new Error(`Cashfree could not be reached (${err.message})`); }
@@ -38,8 +38,10 @@ function createCashfree({ clientId, clientSecret, env = 'sandbox', fetchImpl = g
   return {
     mode:env === 'production' ? 'live' : 'test',
     // order_id: ours (3-45 letters, digits, - and _). amount in rupees. customer: { id, phone (10 digits), email?, name? }.
+    // notifyUrl: where Cashfree posts its webhook for this order; returnUrl: where Cashfree sends the customer back to when
+    // its window has to leave our page (a phone's in-app browser). Both must be https in production.
     // Returns { cf_order_id, order_id, order_status:'ACTIVE', payment_session_id, … }
-    createOrder:async ({ orderId, amount, customer, expiresAt, notifyUrl }) => {
+    createOrder:async ({ orderId, amount, customer, expiresAt, notifyUrl, returnUrl }) => {
       if (!(amount >= 1)) throw new Error(`Cashfree needs an amount of at least ₹1; got ${amount}`);
       return call('POST', '/orders', {
         order_id:orderId, order_amount:amount, order_currency:'INR',
@@ -51,15 +53,9 @@ function createCashfree({ clientId, clientSecret, env = 'sandbox', fetchImpl = g
         order_expiry_time:expiresAt.toISOString(),
         order_note:`Order ${orderId}`,
         order_tags:{ ref:orderId },
-        ...(notifyUrl ? { order_meta:{ notify_url:notifyUrl } } : {})
+        ...(notifyUrl || returnUrl ? { order_meta:{ ...(notifyUrl ? { notify_url:notifyUrl } : {}), ...(returnUrl ? { return_url:returnUrl } : {}) } } : {})
       });
     },
-    // one UPI payment attempt on the order. channel 'qrcode': data.payload.qrcode is the QR code as a PNG data: URI.
-    // channel 'link': data.payload holds upi:// links for the UPI apps (default, gpay, phonepe, paytm, bhim).
-    // Returns { cf_payment_id, channel, data:{ payload } }
-    payUpi:({ sessionId, channel, device = 'desktop' }) => call('POST', '/orders/sessions', {
-      payment_session_id:sessionId, payment_method:{ upi:{ channel } }
-    }, { withKeys:false, headers:{ 'x-client-device':device === 'desktop' ? 'desktop' : 'mobile', ...(device === 'desktop' ? {} : { 'x-client-rendering-type':'mweb' }) } }),
     // every payment attempt on the order (failed and dropped ones too)
     orderPayments:async orderId => {
       const list = await call('GET', `/orders/${encodeURIComponent(orderId)}/payments`);

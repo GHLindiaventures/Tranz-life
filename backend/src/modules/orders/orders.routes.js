@@ -1,14 +1,24 @@
 // Orders.
 // Checkout (logged in: every order belongs to the customer's account)
-//   POST /api/orders                  { items:[{ id, qty }], customer } -> 201 order number, totals, Razorpay and/or UPI details
-//                                     (401 when nobody is logged in)
+//   POST /api/orders                  { items:[{ id, qty }], customer } -> 201 order number, totals and how it is paid: `hosted`
+//                                     ({ sessionId, mode }: the checkout window) or the UPI / card tabs' details, and `cod`
+//                                     (what cash on delivery would cost: { available, shipping, total, extra } or
+//                                     { available:false, reason }; absent when the shop does not offer it). 401 when nobody
+//                                     is logged in
+//   POST /api/orders/:ref/cod         -> { ref, status:'cod', subtotal, shipping, total }   the customer chose cash on
+//                                     delivery: confirmed with the COD delivery charge, no payment (409 paid / expired /
+//                                     cod_off / cod_limit / out_of_stock, 400 cod_not_serviceable)
+//   POST /api/orders/quote            { items:[{ id, qty }], pincode } -> { subtotal, shipping, total, free, courier, days, etd }
+//                                     the delivery charge to that PIN code, shown as soon as it is typed (400 not_serviceable:
+//                                     no courier goes there; 503: Shiprocket could not be asked)
 //   GET  /api/orders/:ref             -> { ref, status, total, utr, reason, paymentId }
+//   POST /api/orders/:ref/check       -> the same, asking the payment gateway right now (the checkout window just closed)
+//   POST /api/orders/:ref/other-way   { why? } -> the UPI / card tabs' details (the customer left the checkout window)
 //   POST /api/orders/:ref/qr          -> { upi | image, framed, expiresAt }   the order's UPI QR code (computer checkout),
 //                                     from whichever payment gateway is working
 //   POST /api/orders/:ref/upi-links   { device } -> { links:{ gpay, phonepe, paytm, bhim, any } }   links that open a UPI
 //                                     app with the payment filled in (phone checkout)
 //   POST /api/orders/:ref/razorpay    { paymentId, signature } -> status (checks the payment with Razorpay)
-//   POST /api/orders/:ref/test-card   { number, cvv } -> status "paid"   (the default card only)
 // My Orders (logged in)
 //   GET  /api/me/orders               -> { orders }   newest first
 //   GET  /api/me/orders/:ref          -> { order }    with the delivery address and the tracking timeline
@@ -21,7 +31,12 @@ import { requireCustomer } from '../auth/auth.middleware.js';
 
 function ordersRoutes({ orders, returns, support }){
   const r = Router();
-  const limitOrders = rateLimit(30, 60e3), limitPay = rateLimit(30, 60e3), limitCancel = rateLimit(10, 60e3);
+  const limitOrders = rateLimit(30, 60e3), limitPay = rateLimit(30, 60e3), limitCancel = rateLimit(10, 60e3), limitQuote = rateLimit(40, 60e3);
+
+  r.post('/orders/quote', async (req, res) => {
+    limitQuote(req.ip);
+    res.json(await orders.deliveryQuote(req.body));
+  });
 
   r.post('/orders', async (req, res) => {
     limitOrders(req.ip);
@@ -30,6 +45,19 @@ function ordersRoutes({ orders, returns, support }){
 
   r.get('/orders/:ref', async (req, res) => {
     res.json(await orders.status(req.params.ref));
+  });
+
+  // the checkout window closed or finished: ask the payment gateway now -> the same as GET /orders/:ref
+  r.post('/orders/:ref/check', async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.checkNow(req.params.ref));
+  });
+
+  // the customer chose the page's own UPI and Card tabs instead of the checkout window (or it could not open:
+  // { why:'unavailable' }) -> the options for those tabs. 409 'paid' when the payment had just arrived.
+  r.post('/orders/:ref/other-way', async (req, res) => {
+    limitPay(req.ip);
+    res.json(await orders.otherWay(req.params.ref, req.body));
   });
 
   r.post('/orders/:ref/qr', async (req, res) => {
@@ -53,10 +81,10 @@ function ordersRoutes({ orders, returns, support }){
     res.json(await orders.leaveCheckout(req.customer.id, req.params.ref));
   });
 
-  // { number, cvv } of the default card -> status "paid"
-  r.post('/orders/:ref/test-card', async (req, res) => {
+  // the customer chose cash on delivery for their checkout
+  r.post('/orders/:ref/cod', requireCustomer, async (req, res) => {
     limitPay(req.ip);
-    res.json(await orders.payTestCard(req.params.ref, req.body));
+    res.json(await orders.chooseCod(req.customer.id, req.params.ref));
   });
 
   r.get('/me/orders', requireCustomer, async (req, res) => {

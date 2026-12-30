@@ -11,31 +11,59 @@ import { createAccountApi } from './account-api.js';
 
 const account = createAccountApi();
 const listeners = new Set();
-let user = null, mode = null, byEmail = false;
+let user = null;
+let mode = null;
+let byEmail = false;
 
-function setUser(next){
+function setUser(next) {
   user = next || null;
-  listeners.forEach(fn => fn(user));
+  if (user) pendingLogout.set(false);   // signed in again: drop any unfinished sign-out so it can't end this new login
+  listeners.forEach((fn) => fn(user));
   return user;
 }
 
-const ready = account.me()
-  .then(r => { mode = r.login ?? null; byEmail = !!r.emailLogin; return setUser(r.user); })
-  .catch(() => null); // backend unreachable: the page works as logged out
+// a sign-out the server never got (it was unreachable): finish it before asking who is logged in, so a reload never
+// signs the customer back in. Until the server confirms it, the page treats them as logged out.
+const PENDING = 'tl_logout_pending';
+const pendingLogout = {
+  get: () => { try { return localStorage.getItem(PENDING) === '1'; } catch { return false; } },
+  set: (on) => { try { on ? localStorage.setItem(PENDING, '1') : localStorage.removeItem(PENDING); } catch { /* storage off */ } }
+};
+const finishLogout = () => account.logout().then(() => { pendingLogout.set(false); return true; }, () => false);
+
+const ready =
+  typeof window !== 'undefined'
+    ? (pendingLogout.get() ? finishLogout() : Promise.resolve(true))
+        .then((loggedOut) => account.me().then((r) => {
+          mode = r.login ?? null;
+          byEmail = !!r.emailLogin;
+          return setUser(loggedOut ? r.user : null);
+        }))
+        .catch(() => null)
+    : Promise.resolve(null);
 
 const currentUser = () => user;
 const loginMode = () => mode;
 const emailLogin = () => byEmail;
-const loginLabel = u => u?.phone ? `+91 ${u.phone.slice(0, 5)} ${u.phone.slice(5)}` : u?.loginEmail || '';
+const loginLabel = (u) => (u?.phone ? `+91 ${u.phone.slice(0, 5)} ${u.phone.slice(5)}` : u?.loginEmail || '');
 
-function onUser(fn){
+function onUser(fn) {
   listeners.add(fn);
   fn(user);
   return () => listeners.delete(fn);
 }
 
-async function logout(){
-  try { await account.logout(); } finally { setUser(null); }
+// Signing out never throws: if the server call fails (e.g. the server is restarting), try once more; if that fails
+// too, sign out on this screen anyway and finish it with the server on the next page load (see ready above).
+async function logout() {
+  try {
+    await account.logout();
+  } catch {
+    await new Promise((r) => setTimeout(r, 800));
+    if (!(await finishLogout())) pendingLogout.set(true);   // still failing: finished on the next page load
+  } finally {
+    setUser(null);
+  }
 }
 
 export { account, ready, currentUser, loginMode, emailLogin, loginLabel, onUser, setUser, logout };

@@ -105,10 +105,11 @@ const withCover = s => {
 // what the website needs of a story; the list leaves out the article text
 const shopView = (s, withBody) => ({
   id:s.id, title:s.title, category:s.category, excerpt:s.excerpt, minutes:s.minutes, date:s.date, productId:s.productId,
-  imageVersion:s.imageVersion, coverUrl:s.coverUrl, coverAlt:s.coverAlt, ...(withBody ? { body:s.body } : {})
+  imageVersion:s.imageVersion, coverUrl:s.coverUrl, coverAlt:s.coverAlt, updatedAt:s.updatedAt, ...(withBody ? { body:s.body } : {})
 });
 
-function createStoryService({ db, log = console }){
+// changed: called with a story's id after it is added, changed or deleted (the search tools are told: modules/seo)
+function createStoryService({ db, log = console, changed = async () => {} }){
   async function find(id){
     const s = ID.test(id || '') ? await repo.getStory(db, id) : null;
     if (!s) throw notFound('That story was not found.');
@@ -160,6 +161,7 @@ function createStoryService({ db, log = console }){
     const id = await freeId(story.title);
     await repo.insertStory(db, { ...story, id });
     log.info(`[stories] ${id} added by ${admin.name}: ${story.title}`);
+    await changed(id);
     return adminStory(id);
   }
 
@@ -169,6 +171,7 @@ function createStoryService({ db, log = console }){
     if (errors) throw invalid(errors);
     await repo.updateStory(db, id, story);
     if (story.status && story.status !== current.status) log.info(`[stories] ${id} ${story.status === 'hidden' ? 'hidden from' : 'shown on'} the website (${admin.name})`);
+    await changed(id);
     return adminStory(id);
   }
 
@@ -176,6 +179,7 @@ function createStoryService({ db, log = console }){
     await find(id);
     await repo.deleteStory(db, id);
     log.info(`[stories] ${id} deleted by ${admin.name}`);
+    await changed(id);
     return { ok:true };
   }
 

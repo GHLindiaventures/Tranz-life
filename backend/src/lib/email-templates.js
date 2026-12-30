@@ -102,8 +102,37 @@ It expires in ${expiresMinutes} minutes. If you did not ask for it, you can igno
   return { to, subject, text, html };
 }
 
+// ---------- 1c. Admin panel sign-in code (second step after the password) ----------
+function adminLoginCodeEmail({ to, code, name = '', ip = '', expiresMinutes = 10 }){
+  const subject = `Your TranzLife admin sign-in code: ${code}`;
+  const hi = name ? `Hi ${name.split(' ')[0]},` : 'Hi,';
+  const from = ip ? `\nRequested from: ${ip}` : '';
+  const text = `${hi}
+
+Your TranzLife admin panel sign-in code is ${code}.${from}
+
+It expires in ${expiresMinutes} minutes. If this was not you, someone knows your password: change it under My account on the admin panel (or ask the shop owner to reset it) and do not share this code.
+
+— TranzLife Biosciences`;
+  const html = layout({
+    preheader:`Your admin sign-in code is ${code}`,
+    title:'Admin sign-in',
+    subtitle:'One-time sign-in code',
+    bodyHtml:`
+      <p style="margin:0 0 12px;">${esc(hi)}</p>
+      <p style="margin:0 0 14px;">Enter this 6-digit code on the TranzLife admin panel to finish signing in:</p>
+      <div style="margin:18px 0;padding:16px 20px;background:#e6eddf;border:1px solid #cfdcc4;border-radius:12px;text-align:center;font-size:32px;font-weight:800;letter-spacing:0.24em;color:#24502a;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;">
+        ${esc(code)}
+      </div>
+      <p style="margin:14px 0 0;font-size:13px;color:#5d695e;">This code is valid for <b>${expiresMinutes} minutes</b>. Never share it with anyone.${ip ? ` Requested from <b>${esc(ip)}</b>.` : ''}</p>
+      <p style="margin:12px 0 0;font-size:13px;color:#5d695e;">If this was not you, someone knows your password. Change it under <b>My account</b> on the admin panel, or ask the shop owner to reset it.</p>
+    `
+  });
+  return { to, subject, text, html };
+}
+
 // "Track your order": this order in My Orders (the customer signs in first, if they are not already)
-const trackOrderUrl = (siteUrl, ref) => (siteUrl ? `${String(siteUrl).replace(/\/+$/, '')}/account.html#orders/${encodeURIComponent(ref)}` : '');
+const trackOrderUrl = (siteUrl, ref) => (siteUrl ? `${String(siteUrl).replace(/\/+$/, '')}/account/order?ref=${encodeURIComponent(ref)}` : '');
 const trackButtonHtml = url => (url
   ? `<div style="margin-top:22px;text-align:center;"><a href="${esc(url)}" style="display:inline-block;background:#24502a;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 28px;border-radius:999px;">Track your order</a></div>`
   : '');
@@ -119,7 +148,14 @@ function orderConfirmedEmail({ order, siteUrl = '' }){
   const trackUrl = trackOrderUrl(siteUrl, order.ref);
   const name = order.customer?.name || 'Customer';
   const placedOn = orderDate(order.paidAt || order.createdAt);
-  const method = PAY_LABEL[String(order.payments?.[0]?.method || '').toLowerCase()] || 'Online payment';
+  // cash on delivery: nothing is paid yet, the courier collects the total
+  const cod = !!order.cod && order.status !== 'paid';
+  const method = cod ? 'Cash on delivery' : PAY_LABEL[String(order.payments?.[0]?.method || '').toLowerCase()] || 'Online payment';
+  const totalLabel = cod ? 'To pay on delivery' : 'Total paid';
+  const lead = cod
+    ? 'Thank you for choosing TranzLife Biosciences. Your cash-on-delivery order is confirmed and is now being prepared for dispatch.'
+    : 'Thank you for choosing TranzLife Biosciences. We have received your payment and your order is now being prepared for dispatch.';
+  const codNote = `Please keep ${inr(order.total)} ready when your order arrives. You can pay the delivery partner in cash or by UPI.`;
   const lbl = 'font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#4c6648;font-weight:700;';
 
   const itemRows = (order.items || []).map(i => `
@@ -138,22 +174,23 @@ function orderConfirmedEmail({ order, siteUrl = '' }){
     </table>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:10px;">
       <tr><td style="color:#4c6648;padding:3px 0;">Subtotal</td><td align="right">${esc(inr(order.subtotal))}</td></tr>
-      <tr><td style="color:#4c6648;padding:3px 0;">Shipping</td><td align="right">${order.shipping ? esc(inr(order.shipping)) : 'Free'}</td></tr>
-      <tr><td style="padding:10px 0 0;font-weight:700;font-size:16px;border-top:1px solid #cfdcc4;">Total paid</td><td align="right" style="padding:10px 0 0;font-weight:700;font-size:16px;border-top:1px solid #cfdcc4;color:#24502a;">${esc(inr(order.total))}</td></tr>
+      <tr><td style="color:#4c6648;padding:3px 0;">${cod ? 'Delivery (cash on delivery)' : 'Shipping'}</td><td align="right">${order.shipping ? esc(inr(order.shipping)) : 'Free'}</td></tr>
+      <tr><td style="padding:10px 0 0;font-weight:700;font-size:16px;border-top:1px solid #cfdcc4;">${totalLabel}</td><td align="right" style="padding:10px 0 0;font-weight:700;font-size:16px;border-top:1px solid #cfdcc4;color:#24502a;">${esc(inr(order.total))}</td></tr>
     </table>`;
   const summaryHtml = `
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;background:#f4f8ef;border:1px solid #d9e4d0;border-radius:10px;">
       <tr>
         <td style="padding:12px 16px;"><div style="${lbl}">Order number</div><div style="font-weight:700;margin-top:2px;">#${esc(order.ref)}</div></td>
         <td style="padding:12px 16px;"><div style="${lbl}">Order date</div><div style="font-weight:700;margin-top:2px;">${esc(placedOn)}</div></td>
-        <td style="padding:12px 16px;"><div style="${lbl}">Payment</div><div style="font-weight:700;margin-top:2px;">${esc(method)} · Paid</div></td>
+        <td style="padding:12px 16px;"><div style="${lbl}">Payment</div><div style="font-weight:700;margin-top:2px;">${esc(method)}${cod ? '' : ' · Paid'}</div></td>
       </tr>
     </table>`;
   const bodyHtml = `
     <p style="margin:0 0 10px;">Dear ${esc(name)},</p>
-    <p style="margin:0 0 18px;">Thank you for choosing TranzLife Biosciences. We have received your payment and your order is now being prepared for dispatch. Your order details are below.</p>
+    <p style="margin:0 0 18px;">${esc(lead)} Your order details are below.</p>
     ${summaryHtml}
     ${itemsHtml}
+    ${cod ? noticeBoxHtml('Cash on delivery', esc(codNote)) : ''}
     <div style="margin-top:20px;padding:14px 16px;background:#f4f8ef;border-radius:10px;border:1px solid #d9e4d0;">
       <div style="${lbl}margin-bottom:6px;">Delivery address</div>
       <div style="font-size:14px;line-height:1.55;">${addrLines.map(esc).join('<br>')}</div>
@@ -164,10 +201,11 @@ function orderConfirmedEmail({ order, siteUrl = '' }){
     <p style="margin:18px 0 0;">Warm regards,<br><b>TranzLife Biosciences</b></p>`;
   const text = [
     `Dear ${name},`, '',
-    'Thank you for choosing TranzLife Biosciences. We have received your payment and your order is now being prepared for dispatch.', '',
-    `Order number: #${order.ref}`, `Order date: ${placedOn}`, `Payment: ${method} (paid)`, '',
+    lead, '',
+    `Order number: #${order.ref}`, `Order date: ${placedOn}`, `Payment: ${method}${cod ? '' : ' (paid)'}`, '',
     'Items:', itemsText(order.items), '',
-    `Subtotal: ${inr(order.subtotal)}`, `Shipping: ${order.shipping ? inr(order.shipping) : 'Free'}`, `Total paid: ${inr(order.total)}`, '',
+    `Subtotal: ${inr(order.subtotal)}`, `${cod ? 'Delivery (cash on delivery)' : 'Shipping'}: ${order.shipping ? inr(order.shipping) : 'Free'}`, `${totalLabel}: ${inr(order.total)}`, '',
+    ...(cod ? [codNote, ''] : []),
     'Delivery address:', addrLines.join('\n'), '',
     'What happens next: orders are processed within 1–3 business days after payment confirmation (indicative delivery: 3–7 business days metro, 5–8 urban, 7–12 remote). We will email your courier and tracking number once shipped; you can cancel before dispatch in My Orders.', '',
     `Track your order: ${trackUrl || 'open My Orders on our website'}`, '',
@@ -183,10 +221,11 @@ function orderConfirmedEmail({ order, siteUrl = '' }){
 
 // ---------- 2b. New order alert for the TranzLife team ----------
 function orderAdminAlertEmail({ order, to }){
-  const subject = `[New order] #${order.ref} · ${inr(order.total)} · ${order.customer?.name || 'Customer'}`;
+  const cod = !!order.cod && order.status !== 'paid';
+  const subject = `[New ${cod ? 'COD ' : ''}order] #${order.ref} · ${inr(order.total)}${cod ? ' to collect' : ''} · ${order.customer?.name || 'Customer'}`;
   const addrLines = addressBlock(order.customer);
   const contact = [order.customer?.email, order.customer?.phone].filter(Boolean).join(' · ');
-  const text = `New paid order #${order.ref}\n\nCustomer: ${order.customer?.name || ''}${contact ? ` (${contact})` : ''}\n\nItems:\n${itemsText(order.items)}\n\nTotal: ${inr(order.total)}\n\nShip to:\n${addrLines.join('\n')}`;
+  const text = `New ${cod ? 'cash-on-delivery' : 'paid'} order #${order.ref}\n\nCustomer: ${order.customer?.name || ''}${contact ? ` (${contact})` : ''}\n\nItems:\n${itemsText(order.items)}\n\nTotal: ${inr(order.total)}\n\nShip to:\n${addrLines.join('\n')}`;
   const html = layout({
     preheader:`New order #${order.ref} (${inr(order.total)})`,
     title:'New Order Received',
@@ -195,13 +234,72 @@ function orderAdminAlertEmail({ order, to }){
       <p style="margin:0 0 4px;"><b>Customer:</b> ${esc(order.customer?.name || '')}</p>
       ${contact ? `<p style="margin:0 0 14px;color:#4c6648;">${esc(contact)}</p>` : ''}
       ${itemsTableHtml(order.items)}
-      <p style="margin:12px 0 0;font-weight:700;font-size:16px;">Total: ${esc(inr(order.total))}</p>
+      <p style="margin:12px 0 0;font-weight:700;font-size:16px;">Total: ${esc(inr(order.total))}${cod ? ' · cash on delivery (the courier collects it)' : ''}</p>
       <div style="margin-top:16px;padding:12px 16px;background:#f4f8ef;border-radius:10px;border:1px solid #d9e4d0;">
         <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#4c6648;font-weight:700;margin-bottom:4px;">Ship to</div>
         <div style="font-size:14px;line-height:1.5;">${addrLines.map(esc).join('<br>')}</div>
       </div>`
   });
   return { to, subject, text, html, ...(order.customer?.email ? { replyTo:order.customer.email } : {}) };
+}
+
+// ---------- team alerts from the automatic courier booking (shipping.service.js) ----------
+const shipmentsUrl = siteUrl => siteUrl ? `${siteUrl.replace(/\/+$/, '')}/admin/shipments` : '';
+
+// the courier is booked: print the label, pack, and hand the parcel to the courier at pickup
+// warehouse: the pickup address it ships from (with several warehouses, the team there packs it)
+function shipmentBookedTeamEmail({ order, courier, awb, labelUrl = '', warehouse = '', to, siteUrl = '' }){
+  const subject = `[Pack now${warehouse ? ` · ${warehouse}` : ''}] #${order.ref} · ${courier} · AWB ${awb}`;
+  const addrLines = addressBlock(order.customer);
+  const page = shipmentsUrl(siteUrl);
+  const p = order.parcel || {};
+  const parcel = p.box ? `${p.box} box (${p.length} × ${p.breadth} × ${p.height} cm), about ${p.weightG} g` : '';
+  const text = [
+    `Order #${order.ref} is booked with ${courier}. AWB: ${awb}`,
+    warehouse ? `Ships from: ${warehouse} (the courier picks it up there)` : '', '',
+    labelUrl ? `Print the label: ${labelUrl}` : 'The label could not be made yet: open the Shipments page and press "Label".',
+    parcel ? `Parcel: ${parcel}` : '',
+    order.status === 'cod' ? `Cash on delivery: the courier collects ${inr(order.total)}.` : '', '',
+    'Items:', itemsText(order.items), '',
+    'Ship to:', ...addrLines, '',
+    'Pack it, stick the label on it, and give it to the courier at pickup.',
+    page ? `Shipments page: ${page}` : ''
+  ].filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
+  const html = layout({
+    preheader:`Courier booked for #${order.ref}: print the label and pack`,
+    title:'Courier Booked: Pack This Order',
+    subtitle:`Order #${order.ref} · ${courier} · AWB ${awb}`,
+    bodyHtml:`
+      <p style="margin:0 0 14px;">The courier is booked and a pickup is requested. Print the label, pack the order, stick the label on the parcel, and hand it over at pickup.</p>
+      ${labelUrl ? `<p style="margin:0 0 16px;"><a href="${esc(labelUrl)}" style="display:inline-block;background:#24502a;color:#ffffff;text-decoration:none;font-weight:700;padding:11px 20px;border-radius:999px;">Print the label (PDF)</a></p>`
+        : '<p style="margin:0 0 16px;color:#7a2216;">The label could not be made yet: open the Shipments page and press “Label”.</p>'}
+      ${warehouse ? `<p style="margin:0 0 4px;"><b>Ships from:</b> ${esc(warehouse)} (the courier picks it up there)</p>` : ''}
+      ${parcel ? `<p style="margin:0 0 4px;"><b>Parcel:</b> ${esc(parcel)}</p>` : ''}
+      ${order.status === 'cod' ? `<p style="margin:0 0 4px;"><b>Cash on delivery:</b> the courier collects ${esc(inr(order.total))}.</p>` : ''}
+      ${itemsTableHtml(order.items)}
+      ${noticeBoxHtml('Ship to', addrLines.map(esc).join('<br>'))}
+      ${page ? `<p style="margin:18px 0 0;font-size:13px;"><a href="${esc(page)}" style="color:#24502a;">Open the Shipments page</a></p>` : ''}`
+  });
+  return { to, subject, text, html };
+}
+
+// the automatic booking failed: what went wrong, and that it tries again by itself
+function shipmentFailedTeamEmail({ order, reason, to, siteUrl = '' }){
+  const subject = `[Courier not booked] #${order.ref}: action needed`;
+  const page = shipmentsUrl(siteUrl);
+  const hint = 'Usual causes: the Shiprocket wallet is low, a pickup address (warehouse) is missing or its phone not verified, or no courier serves the PIN code. Fix it in Shiprocket, then press “Book again” on the Shipments page. It is also tried again by itself every 30 minutes.';
+  const text = [`The courier could not be booked for paid order #${order.ref} (${inr(order.total)}).`, '', `Reason: ${reason}`, '', hint.replace(/[“”]/g, '"'), page ? `\nShipments page: ${page}` : ''].join('\n');
+  const html = layout({
+    preheader:`Courier not booked for #${order.ref}`,
+    title:'Courier Not Booked',
+    subtitle:`Order #${order.ref} · ${inr(order.total)}`,
+    bodyHtml:`
+      <p style="margin:0 0 14px;">The courier could not be booked for this paid order.</p>
+      ${noticeBoxHtml('Reason', esc(reason), 'warn')}
+      <p style="margin:16px 0 0;font-size:14px;">${esc(hint)}</p>
+      ${page ? `<p style="margin:18px 0 0;font-size:13px;"><a href="${esc(page)}" style="color:#24502a;">Open the Shipments page</a></p>` : ''}`
+  });
+  return { to, subject, text, html };
 }
 
 // ---------- shared builder for order / return status emails ----------
@@ -448,8 +546,11 @@ function testSmtpEmail({ to, from, host }){
 export {
   otpCodeEmail,
   emailVerifyCodeEmail,
+  adminLoginCodeEmail,
   orderConfirmedEmail,
   orderAdminAlertEmail,
+  shipmentBookedTeamEmail,
+  shipmentFailedTeamEmail,
   orderUtrRejectedEmail,
   orderDeliveryEmail,
   orderCancelledEmail,

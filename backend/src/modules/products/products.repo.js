@@ -25,6 +25,7 @@ function toProduct(r){
   if (!r) return null;
   return {
     id:r.slug, dbId:String(r.id), name:r.name, shortName:r.short_name, category:r.category, tag:r.tag, price:r.price, size:r.size,
+    weightG:r.weight_g ?? 250,
     description:r.description, ingredients:r.ingredients || [], directions:r.directions, barcode:r.barcode,
     status:r.status, builtIn:r.built_in, sortOrder:r.sort_order,
     trackStock:r.track_stock, stock:r.stock, held:Number(r.held), lowStockAt:r.low_stock_at,
@@ -37,7 +38,8 @@ function toProduct(r){
 // the form's names -> the table's columns (what updateProduct may change)
 const COLUMNS = {
   name:'name', shortName:'short_name', category:'category', tag:'tag', price:'price', size:'size', description:'description',
-  ingredients:'ingredients', directions:'directions', barcode:'barcode', status:'status', sortOrder:'sort_order', lowStockAt:'low_stock_at'
+  ingredients:'ingredients', directions:'directions', barcode:'barcode', status:'status', sortOrder:'sort_order', lowStockAt:'low_stock_at',
+  weightG:'weight_g'
 };
 
 // ---------- reading ----------
@@ -70,12 +72,12 @@ async function timesOrdered(db, slug){
 async function insertProduct(db, p){
   await db.query(
     `INSERT INTO products (slug, name, short_name, category, tag, price, size, description, ingredients, directions, barcode,
-       status, built_in, sort_order, track_stock, stock, low_stock_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+       status, built_in, sort_order, track_stock, stock, low_stock_at, weight_g)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
      ON CONFLICT (slug) DO NOTHING`,
     [p.id, p.name, p.shortName ?? '', p.category, p.tag ?? '', p.price, p.size ?? '', p.description ?? '',
       JSON.stringify(p.ingredients ?? []), p.directions ?? '', p.barcode ?? '', p.status ?? 'active', !!p.builtIn,
-      p.sortOrder ?? 100, p.trackStock ?? true, p.stock ?? 0, p.lowStockAt ?? 20]);
+      p.sortOrder ?? 100, p.trackStock ?? true, p.stock ?? 0, p.lowStockAt ?? 20, p.weightG ?? 250]);
 }
 
 // changes only the fields given (names as in COLUMNS)

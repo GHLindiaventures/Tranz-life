@@ -18,10 +18,12 @@ p{margin:0}
 .eyebrow{font-family:var(--f-body);font-stretch:90%;font-size:13px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--sage);display:flex;align-items:center;gap:14px}
 .eyebrow::after{content:"";width:64px;height:2px;border-radius:2px;background:currentColor;opacity:.5}
 .h2{font-size:clamp(2.8rem,6.2vw,5.6rem);line-height:.92}
+/* bars, dots and arrows drawn with <i>: upright, so the browser does not download the italic font for them */
+i:empty,.pc-view i{font-style:normal}
 .h2 em,.h2 .lt{font-style:normal;color:var(--leafy)}
 .sub{color:var(--muted);max-width:52ch;font-size:1.1rem}
 .hand{font-family:var(--f-hand);font-weight:600;font-stretch:normal;color:var(--forest);line-height:1}
-.wl{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.06em;margin-bottom:-.06em}
+.wl{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.17em;margin-bottom:-.17em}   /* room for the tails of g, y and p */
 .wl>span{display:inline-block}
 /* pills: dot + label, like stickers */
 .pill{display:inline-flex;align-items:center;gap:2px;font-weight:700;font-stretch:80%;font-size:16px;color:var(--on-cream);transition:transform .35s var(--ease)}
@@ -30,7 +32,7 @@ p{margin:0}
 .pill:hover i{transform:rotate(45deg)}
 .pill:hover{transform:translateY(-1px)}
 .pill.light{color:var(--forest)}.pill.light i,.pill.light b{background:#fff}
-/* keep content clear of the left dock, where it shows: wide screens with a mouse (features/navigation/navigation.js
-   moves the menu button into the top bar everywhere else). The dock takes about 112px from the screen's left edge;
+/* keep content clear of the left dock, where it shows on wide screens with a mouse;
+   the menu button moves into the top bar everywhere else. The dock takes about 112px from the screen's left edge;
    the margin beside a centred .wrap already covers part of that on screens wider than 1320px. */
 @media (min-width:1181px) and (hover:hover) and (pointer:fine){.wrap{padding-left:max(24px,calc(112px - max(0px,(100vw - 1320px)/2)))}}

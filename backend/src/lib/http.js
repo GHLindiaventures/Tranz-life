@@ -37,7 +37,10 @@ function errorHandler(log){
 function readCookie(req, name){
   for (const part of String(req.get('cookie') || '').split(';')){
     const [k, ...v] = part.trim().split('=');
-    if (k === name) return decodeURIComponent(v.join('='));
+    if (k === name) {
+      const raw = v.join('=');
+      try { return decodeURIComponent(raw); } catch (_) { return raw; }
+    }
   }
   return null;
 }
