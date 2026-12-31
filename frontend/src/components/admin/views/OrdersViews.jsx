@@ -34,6 +34,7 @@ import { SupportActions, SupportStatusBadge } from './SupportView.jsx';
 
 const TABS = [
   ['all', 'All'],
+  ['active', 'Active'],
   ['to_pack', 'To pack'],
   ['to_ship', 'To ship'],
   ['shipped', 'Shipped'],
@@ -803,7 +804,7 @@ export function OrderDetailView({ refCode, admin, refreshCounts, onChange }) {
         <AdminLink className="back" href="#/orders">
           ← Orders
         </AdminLink>
-        <Loading text="Loading the order…" />
+        <Loading kind="detail" text="Loading the order…" />
       </div>
     );
   }

@@ -1,6 +1,6 @@
 // The admin panel's Orders pages (mounted by admin.routes.js behind the sign-in; req.admin is the staff member).
 //   GET  /api/admin/orders?status=&q=&from=&to=&page=   -> { orders, counts, page, pages, total }
-//        status: all | awaiting_payment | verifying | paid | to_pack | to_ship | shipped | delivered | rejected |
+//        status: all | active | awaiting_payment | verifying | paid | to_pack | to_ship | shipped | delivered | rejected |
 //                cancelled | refund_due; q: order number, name, phone or email; from / to: 2026-11-30 (days in India)
 //   GET  /api/admin/orders/pulse?since=ISO              -> { now, orders, counts }   orders placed since (the new-order alert)
 //   GET  /api/admin/orders/export?(same filters)        a CSV file                    (owner)

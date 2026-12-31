@@ -101,7 +101,7 @@ export default function InventoryView({ admin, params }) {
     return (
       <div className="page">
         <PageHead title="Inventory" />
-        <Loading />
+        <Loading kind="stats" />
       </div>
     );
   }

@@ -113,7 +113,7 @@ export default function DashboardView({ admin, alerts, reloadSignal = 0 }) {
         {error ? (
           <Problem err={error} />
         ) : !data ? (
-          <Loading />
+          <Loading kind="dashboard" />
         ) : (
           <>
             {items.length ? (

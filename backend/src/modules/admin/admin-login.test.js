@@ -68,6 +68,7 @@ beforeEach(async () => {
   await db.query('DELETE FROM otp_requests');
   await db.query('DELETE FROM admin_sessions');
   await db.query('DELETE FROM activity_log');
+  await db.query('DELETE FROM admin_settings');
   await db.query('UPDATE admins SET active = true');
 });
 
@@ -246,6 +247,63 @@ describe('the emailed code', () => {
   });
 });
 
+describe('the switch on My account', () => {
+  const signIn = async (t, who) => {
+    const { body:step } = await t.login(who);
+    return step.token || (await t.verify(step.challenge, codeOf(t.mailer))).body.token;
+  };
+
+  it('starts off; on: the code is asked for; off again: the password alone signs that person in', async () => {
+    const t = await makeApp({ mode:'' });
+    const token = await signIn(t, OWNER);
+    expect(t.mailer.sent).toHaveLength(0);
+    expect((await t.call('GET', '/me/login-code', null, token)).body).toEqual({ on:false, canChange:true, canEmail:true });
+    expect((await t.call('POST', '/me/login-code', { on:true }, token)).body.on).toBe(true);
+    expect((await t.login(OWNER)).body.step).toBe('code');
+    expect((await t.call('POST', '/me/login-code', { on:false }, token)).body.on).toBe(false);
+    const sent = t.mailer.sent.length;
+    expect((await t.login(OWNER)).body.token).toMatch(/^[a-f0-9]{64}$/);
+    expect((await t.login({ ...OWNER, password:'wrong-password-123' })).status).toBe(401);
+    expect(t.mailer.sent).toHaveLength(sent);
+    expect((await t.call('POST', '/me/login-code', { on:true }, token)).body.on).toBe(true);
+    await db.query('DELETE FROM otp_requests');
+    expect((await t.login(OWNER)).body.step).toBe('code');
+    expect(await db.one("SELECT count(*) AS n FROM activity_log WHERE action = 'staff.login_code'").then(x => Number(x.n))).toBe(3);
+  });
+
+  it('changes only the account that switched it', async () => {
+    const t = await makeApp({ mode:'' });
+    const owner = await signIn(t, OWNER);
+    await t.call('POST', '/me/login-code', { on:true }, owner);
+    const staff = await signIn(t, STAFF);
+    expect((await t.call('GET', '/me/login-code', null, staff)).body.on).toBe(false);
+    expect((await t.login(STAFF)).body.token).toBeTruthy();
+    expect((await t.login(OWNER)).body.step).toBe('code');
+    // staff can choose for themselves too, and the owner's own choice stays
+    expect((await t.call('POST', '/me/login-code', { on:true }, staff)).body.on).toBe(true);
+    await t.call('POST', '/me/login-code', { on:false }, owner);
+    expect((await t.login(STAFF)).body.step).toBe('code');
+    expect((await t.login(OWNER)).body.token).toBeTruthy();
+  });
+
+  it('needs a signed-in person, and takes only true or false', async () => {
+    const t = await makeApp({ mode:'' });
+    const token = await signIn(t, STAFF);
+    expect((await t.call('POST', '/me/login-code', { on:false })).status).toBe(401);
+    expect((await t.call('POST', '/me/login-code', { on:'true' }, token)).status).toBe(400);
+    expect((await t.call('GET', '/me/login-code', null, token)).body.on).toBe(false);
+  });
+
+  it('is locked when ADMIN_LOGIN_OTP is true or false, which wins over it', async () => {
+    const t = await makeApp({ mode:'true' });
+    const token = await signIn(t, OWNER);
+    await db.query("INSERT INTO admin_settings (key, value) VALUES ($1, 'off')", [`login_code:${staffId}`]);
+    expect((await t.call('GET', '/me/login-code', null, token)).body).toMatchObject({ on:true, canChange:false });
+    expect((await t.call('POST', '/me/login-code', { on:false }, token)).status).toBe(409);
+    expect((await t.login(STAFF)).body.step).toBe('code');
+  });
+});
+
 describe('ADMIN_LOGIN_OTP', () => {
   it('false: the password alone signs in, nothing is emailed', async () => {
     const t = await makeApp({ mode:'false' });
@@ -255,8 +313,10 @@ describe('ADMIN_LOGIN_OTP', () => {
     expect(t.mailer.sent).toHaveLength(0);
   });
 
-  it('empty (auto): asked for when email is set up, skipped when it is not', async () => {
+  it('empty (auto): asked for only when the person turned it on and email is set up', async () => {
     const withMail = await makeApp({ mode:'' });
+    expect((await withMail.login(OWNER)).body.token).toBeTruthy();
+    await db.query("INSERT INTO admin_settings (key, value) VALUES ($1, 'on')", [`login_code:${ownerId}`]);
     expect((await withMail.login(OWNER)).body.step).toBe('code');
     const noMail = await makeApp({ mode:'', mailer:fakeMailer({ ready:false }) });
     expect((await noMail.login(OWNER)).body.token).toBeTruthy();

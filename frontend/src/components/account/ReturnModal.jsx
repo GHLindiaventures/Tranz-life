@@ -211,7 +211,7 @@ export function ReturnDetailBody({ orderRefCode, req: r, onCopy, onOrderUpdated 
             <div className="ac-ret-cancel-confirm">
               <span>Cancel this {reqKind} request?</span>
               <div className="ac-cancel-actions">
-                <button className="ac-btn danger sm" type="button" disabled={cancelling} onClick={doCancelReturn}>
+                <button className="ac-btn danger sm" type="button" disabled={cancelling} aria-busy={cancelling || undefined} onClick={doCancelReturn}>
                   {cancelling ? 'Cancelling…' : 'Yes, cancel'}
                 </button>
                 <button
@@ -491,7 +491,7 @@ const ReturnModal = forwardRef(function ReturnModal({ order, onOrderUpdated }, r
                 </p>
 
                 <div className="ac-cancel-actions">
-                  <button className="ac-btn sm" type="submit" disabled={busy}>
+                  <button className="ac-btn sm" type="submit" disabled={busy} aria-busy={busy || undefined}>
                     {busy ? 'Submitting…' : 'Submit request'}
                   </button>
                   <button

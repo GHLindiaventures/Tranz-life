@@ -30,6 +30,9 @@ export default function config(phase) {
       NEXT_PUBLIC_CONTACT_ENDPOINT: process.env.NEXT_PUBLIC_CONTACT_ENDPOINT ?? ''
     },
     ...(build ? {} : {
+      // `npm run dev` compiles each page the first time it is opened. By default it drops a page again after a minute, or when
+      // more than 5 are open, so going round the admin panel compiled the same pages over and over; keep them for 2 hours
+      onDemandEntries: { maxInactiveAge: 2 * 60 * 60 * 1000, pagesBufferLength: 60 },
       async rewrites() {
         return [
           { source: '/api/:path*', destination: `${backend}/api/:path*` },

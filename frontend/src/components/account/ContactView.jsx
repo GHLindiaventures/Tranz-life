@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { AcHead } from './AccountExtras.jsx';
 import { ROUTES } from '../../utils/routes.js';
 import { contactEndpoint } from '../../utils/contact-endpoint.js';
 import { emailProblem } from '../../utils/email-check.js';
@@ -114,7 +115,7 @@ export default function ContactView({ user }) {
 
   return (
     <>
-      <h1 className="ac-h">Contact us</h1>
+      <AcHead icon="contact" title="Contact us" sub="We are here to help with orders and products." />
 
       <div className="ac-ways">
         {WAYS.map((w) => (

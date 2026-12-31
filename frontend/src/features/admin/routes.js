@@ -8,7 +8,7 @@
 export const ADMIN_SECTIONS = [
   'dashboard', 'orders', 'order', 'shipments', 'returns', 'support', 'payments', 'customers', 'customer', 'products', 'product',
   'stories', 'story', 'inventory', 'compliance', 'analytics', 'reviews', 'enquiries', 'team', 'system', 'activity',
-  'account'
+  'account', 'notifications'
 ];
 
 // a detail page: the list it belongs to, the single page's name and the query field that carries the id

@@ -257,7 +257,7 @@ export default function SupportView({ params, alerts, onChange }) {
         {error ? (
           <Problem err={error} />
         ) : !data ? (
-          <Loading text="Loading support tickets…" />
+          <Loading kind="cards" text="Loading support tickets…" />
         ) : (
           <>
             {data.tickets.length ? (

@@ -162,7 +162,7 @@ export default function AnalyticsView({ admin }) {
         {error ? (
           <Problem err={error} />
         ) : !a ? (
-          <Loading />
+          <Loading kind="dashboard" />
         ) : (
           <>
             <div className="kpis six">

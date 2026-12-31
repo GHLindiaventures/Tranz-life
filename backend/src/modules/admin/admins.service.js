@@ -1,5 +1,5 @@
 // Staff accounts for the admin panel: signing in, the first owner, and the Team page (owners add staff, change
-// roles, switch accounts off and reset passwords). The SQL is in admins.repo.js.
+// roles, switch accounts off, reset passwords and delete accounts). The SQL is in admins.repo.js.
 //
 // The first owner: while there are no accounts at all, signing in with ADMIN_EMAIL (or nothing, when it is not set)
 // and ADMIN_PASSWORD creates the owner account. After that the passwords live in the database only.
@@ -125,7 +125,18 @@ function createAdminService({ db, firstOwner, log = console }){
     return updated;
   }
 
-  return { signIn, authenticate, activeAdmin, completeSignIn, changeOwnPassword, team, addStaff, updateStaff };
+  // deletes an account for good and signs it out everywhere. Never your own, and never the last active owner.
+  async function removeStaff(actor, id){
+    const current = RECORD_ID.test(id || '') ? await repo.findAdminById(db, id) : null;
+    if (!current) throw notFound('That account was not found.');
+    if (current.id === actor.id) throw conflict('self', 'You cannot delete your own account.');
+    if (current.role === 'owner' && current.active && await repo.countActiveOwners(db) <= 1) throw conflict('last_owner', 'The shop needs at least one active owner.');
+    await repo.deleteAdmin(db, current.id);
+    log.info(`[admin] ${current.name} (${current.role}) deleted by ${actor.name}`);
+    return current;
+  }
+
+  return { signIn, authenticate, activeAdmin, completeSignIn, changeOwnPassword, team, addStaff, updateStaff, removeStaff };
 }
 
 export { createAdminService, syncFirstOwner };

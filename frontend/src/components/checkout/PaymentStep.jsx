@@ -52,6 +52,7 @@ const PaymentStep = forwardRef(function PaymentStep(
   },
   ref
 ) {
+  const [folded, setFolded] = useState(false); // phones: the chosen option was tapped again, so its section is closed
   const [qrState, setQrState] = useState('idle');
   const [qrData, setQrData] = useState(null); // { upi, image, framed, whole, label }
   const [qrLeftSec, setQrLeftSec] = useState(0);
@@ -110,6 +111,8 @@ const PaymentStep = forwardRef(function PaymentStep(
       clearCard();
     }
   }));
+
+  useEffect(() => setFolded(false), [method, payError]);
 
   useEffect(() => () => {
     clearInterval(qrTimerRef.current);
@@ -412,12 +415,7 @@ const PaymentStep = forwardRef(function PaymentStep(
         </button>
       </div>
 
-      <p className="co-reorder" role="status">
-        <span className="co-spin" aria-hidden="true" />
-        <span>Updating your order for the new amount…</span>
-      </p>
-
-      <div className="co-paybox">
+      <div className={`co-paybox${folded ? ' is-folded' : ''}`}>
         <div
           className="co-methods"
           role="tablist"
@@ -439,9 +437,17 @@ const PaymentStep = forwardRef(function PaymentStep(
                 aria-selected={selected}
                 tabIndex={selected ? 0 : -1}
                 hidden={!visible}
-                onClick={() => {
+                onClick={(e) => {
+                  const tab = e.currentTarget;
+                  // on a phone the section opens inside its option: tapping the open one again closes it
+                  if (selected && window.matchMedia('(max-width:640px)').matches) {
+                    setFolded((f) => !f);
+                    return;
+                  }
                   if (m !== 'upi') stopQr('idle');
                   onSelectMethod(m);
+                  // on a phone the section above closes and everything moves up: keep the tapped option in view
+                  setTimeout(() => tab.scrollIntoView({ block: 'nearest' }), 60);
                 }}
               >
                 <span className="co-method-ic">{ICONS[m]}</span>
@@ -455,6 +461,18 @@ const PaymentStep = forwardRef(function PaymentStep(
         </div>
 
         <div className="co-panes">
+          {/* stands in for the chosen option's section while the order is made again for a new amount */}
+          <div className="co-pane co-reorder" data-for={method}>
+            <p role="status">
+              <span className="co-spin" aria-hidden="true" />
+              <span>Updating your total…</span>
+            </p>
+            <i className="w60" />
+            <i className="w85" />
+            <i className="box" />
+            <i className="btn" />
+          </div>
+
           <p className="co-err" role="alert" hidden={!payError}>
             {payError}
           </p>
@@ -506,8 +524,8 @@ const PaymentStep = forwardRef(function PaymentStep(
                 <p className="co-note">
                   {ICONS.lock}
                   <span>
-                    Your UPI app opens with the amount filled in. Enter your UPI PIN there, then come back here: your
-                    order confirms by itself. We never ask for your UPI PIN on this website.
+                    Pay in your UPI app, then come back here: your order confirms by itself. We never ask for your UPI
+                    PIN.
                   </span>
                 </p>
                 {gw?.mode === 'demo' && (

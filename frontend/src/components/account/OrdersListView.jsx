@@ -1,15 +1,17 @@
 'use client';
 import Link from 'next/link';
 import { ROUTES } from '../../utils/routes.js';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { account } from '../../features/account/account-state.js';
+import { useEffect, useRef, useState } from 'react';
+import { putOrder, refresh, useAccountData } from '../../features/account/account-cache.js';
 import { filterOrders, ORDER_FILTERS, periodOptions } from '../../features/account/order-filters.js';
 import { dayDateTime } from '../../features/account/order-status.js';
 import { buyAgain } from '../../features/cart/reorder.js';
 import { inr } from '../../utils/format.js';
 import { COPY_SVG, OrderChip, ProductThumb, SEARCH_ICON } from './AccountIcons.jsx';
 import { toast } from '../ui/toast.js';
+import { ShowMore, useShown } from './ShowMore.jsx';
 import { useCardReview } from './ReviewDialogs.jsx';
+import { AcHead, AcSkeleton, EmptyArt } from './AccountExtras.jsx';
 
 const RET_BADGE = {
   requested: 'Return / replace requested',
@@ -173,7 +175,7 @@ function OrderListCard({ o, onOrderUpdated }) {
             <Link className="ac-btn ghost sm" href={ROUTES.order(o.ref)}>
               Details
             </Link>
-            <button className="ac-btn sm" type="button" disabled={reordering} onClick={handleBuyAgain}>
+            <button className="ac-btn sm" type="button" disabled={reordering} aria-busy={reordering || undefined} onClick={handleBuyAgain}>
               {reordering ? 'Opening…' : 'Buy again'}
             </button>
           </div>
@@ -186,37 +188,31 @@ function OrderListCard({ o, onOrderUpdated }) {
 }
 
 // Searchable, filterable order history list.
-export default function OrdersListView({ reloadKey }) {
-  const [orders, setOrders] = useState(null);
-  const [error, setError] = useState('');
-  const [filters, setFilters] = useState({ q: '', status: 'all', period: 'all' });
+export default function OrdersListView() {
+  const { data: orders, error } = useAccountData('orders');
+  const [filters, applyFilters] = useState({ q: '', status: 'all', period: 'all' });
+  const { shown, more, reset } = useShown('orders');
+  // another search or filter starts again from the first ten
+  const setFilters = (next) => {
+    reset();
+    applyFilters(next);
+  };
 
   const searchRef = useRef(null);
 
-  const load = useCallback(async () => {
-    setError('');
-    setOrders(null);
-    try {
-      const list = await account.orders();
-      setOrders(list);
-    } catch (err) {
-      setError(err.message);
-    }
-  }, []);
-
   useEffect(() => {
-    load();
-  }, [load, reloadKey]);
+    refresh('orders', 10e3);
+  }, []);
 
   const resetFilters = () => setFilters({ q: '', status: 'all', period: 'all' });
 
   if (error) {
     return (
       <>
-        <h1 className="ac-h">My Orders</h1>
+        <AcHead icon="orders" title="My Orders" sub="Track deliveries, return items or buy again." />
         <div className="ac-card ac-empty">
           <p>{error}</p>
-          <button className="ac-btn ghost" type="button" onClick={load}>
+          <button className="ac-btn ghost" type="button" onClick={() => refresh('orders')}>
             Try again
           </button>
         </div>
@@ -227,8 +223,8 @@ export default function OrdersListView({ reloadKey }) {
   if (!orders) {
     return (
       <>
-        <h1 className="ac-h">My Orders</h1>
-        <p className="ac-loading" role="status">Loading your orders…</p>
+        <AcHead icon="orders" title="My Orders" sub="Track deliveries, return items or buy again." />
+        <AcSkeleton kind="orders" rows={3} label="Loading your orders…" />
       </>
     );
   }
@@ -236,8 +232,9 @@ export default function OrdersListView({ reloadKey }) {
   if (!orders.length) {
     return (
       <>
-        <h1 className="ac-h">My Orders</h1>
+        <AcHead icon="orders" title="My Orders" sub="Track deliveries, return items or buy again." />
         <div className="ac-card ac-empty">
+          <EmptyArt />
           <h2>No orders yet</h2>
           <p>When you order while logged in, it shows up here with its delivery steps.</p>
           <Link className="ac-btn" href="/#shop">
@@ -258,14 +255,9 @@ export default function OrdersListView({ reloadKey }) {
   });
   const isFiltered = Boolean(filters.q.trim() || safeStatus !== 'all' || safePeriod !== 'all');
 
-  const updateOrderInList = (updated) => {
-    if (!updated) return;
-    setOrders((prev) => prev.map((x) => (x.ref === updated.ref ? updated : x)));
-  };
-
   return (
     <>
-      <h1 className="ac-h">My Orders</h1>
+      <AcHead icon="orders" title="My Orders" sub="Track deliveries, return items or buy again." />
 
       <div className="ac-toolbar">
         <div className="ac-search-row">
@@ -295,6 +287,20 @@ export default function OrdersListView({ reloadKey }) {
             </button>
           </div>
 
+          {/* phones only: the status buttons below as a dropdown, so both filters fit in one row */}
+          <select
+            className="ac-period ac-status-pick"
+            aria-label="Order status"
+            value={safeStatus}
+            onChange={(e) => setFilters((prev) => ({ ...prev, status: e.target.value }))}
+          >
+            {ORDER_FILTERS.map((f) => (
+              <option key={f.key} value={f.key}>
+                {f.label} ({counts[f.key] || 0})
+              </option>
+            ))}
+          </select>
+
           <select
             className="ac-period"
             aria-label="Order time"
@@ -309,7 +315,7 @@ export default function OrdersListView({ reloadKey }) {
           </select>
         </div>
 
-        <div className="ac-tabs" role="group" aria-label="Order status">
+        <div className="ac-tabs ac-status-tabs" role="group" aria-label="Order status">
           {ORDER_FILTERS.map((f) => {
             const count = counts[f.key] || 0;
             const active = safeStatus === f.key;
@@ -330,7 +336,7 @@ export default function OrdersListView({ reloadKey }) {
 
       <div className="ac-filter-meta" hidden={!isFiltered}>
         <span>
-          Showing {filtered.length} of {total} order{total === 1 ? '' : 's'}
+          Found {filtered.length} of {total} order{total === 1 ? '' : 's'}
         </span>
         <button className="ac-link" type="button" onClick={resetFilters}>
           Reset filters
@@ -339,7 +345,7 @@ export default function OrdersListView({ reloadKey }) {
 
       <div className="ac-list">
         {filtered.length ? (
-          filtered.map((o) => <OrderListCard key={o.ref} o={o} onOrderUpdated={updateOrderInList} />)
+          filtered.slice(0, shown).map((o) => <OrderListCard key={o.ref} o={o} onOrderUpdated={putOrder} />)
         ) : (
           <div className="ac-card ac-empty">
             <h2>No matching orders</h2>
@@ -350,6 +356,7 @@ export default function OrdersListView({ reloadKey }) {
           </div>
         )}
       </div>
+      <ShowMore shown={shown} total={filtered.length} onMore={more} what="orders" />
     </>
   );
 }

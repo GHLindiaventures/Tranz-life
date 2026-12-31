@@ -123,7 +123,7 @@ export function StoriesListView({ admin, go }) {
       {error ? (
         <Problem err={error} />
       ) : !stories ? (
-        <Loading />
+        <Loading kind="thumbs" />
       ) : rows.length ? (
         <DataTable
           rows={rows}
@@ -246,7 +246,7 @@ export function StoryFormView({ id, admin, go }) {
         <AdminLink className="back" href="#/stories">
           ← Stories
         </AdminLink>
-        <Loading />
+        <Loading kind="form" />
       </div>
     );
   }

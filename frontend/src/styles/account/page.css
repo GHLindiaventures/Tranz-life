@@ -3,12 +3,9 @@
 body{background:var(--ground);min-height:100vh}
 /* keep the scrollbar's space even while a short page (the "Loading…" line) is showing, so moving between the account
    pages never changes the page width and the centred layout does not jump left and right */
-html:has(.ac-page){scrollbar-gutter:stable}
+html:has(.ac-page){scrollbar-gutter:stable;background:var(--ground)}
 .ac-page{padding:calc(env(safe-area-inset-top,0px) + 118px) 0 80px}
-.ac-page .wrap{max-width:1200px;padding-left:max(24px,env(safe-area-inset-left,0px))}
-.ac-layout{display:grid;grid-template-columns:255px minmax(0,1fr);gap:22px;align-items:start}
-.ac-layout:has(.ac-side[hidden]){grid-template-columns:minmax(0,1fr);max-width:620px;margin-inline:auto}
-.ac-side[hidden]{display:none}
+.ac-page .wrap{max-width:1280px;padding-left:max(24px,env(safe-area-inset-left,0px))}
 .ac-main{min-width:0;outline:none;overflow-anchor:none}
 .ac-help-bar,.ac-detail-slot{display:contents}
 .ac-order[hidden]{display:none}
@@ -19,6 +16,10 @@ html:has(.ac-page){scrollbar-gutter:stable}
 .ac-sub{margin:0 0 12px;font-size:13px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
 .ac-sub:not(:first-child){margin-top:20px}
 .ac-list{display:grid;gap:12px}
+.ac-showmore{display:grid;justify-items:center;gap:10px;margin-top:18px;font-size:13.5px;color:var(--muted)}
+.ac-notif-groups .ac-showmore{margin-top:0}
+/* phones: room below, so the button can scroll clear of the chat bubble in the corner */
+@media (max-width:640px){.ac-showmore{margin-bottom:84px}}
 .ac-quiet{color:var(--muted);font-size:15px}
 /* loading: a card with a spinner where the content will appear, so it is clearly seen (every "Loading…" in My Account) */
 .ac-loading{display:flex;align-items:center;justify-content:center;gap:12px;min-height:200px;margin:0;padding:24px;background:#fff;border-radius:22px;border:1px solid rgba(31,70,35,.06);box-shadow:0 22px 44px -34px rgba(31,70,35,.4);color:var(--forest);font-size:16px;font-weight:700;text-align:center}
@@ -59,23 +60,105 @@ html:has(.ac-page){scrollbar-gutter:stable}
 .ac-sup-reply p{margin:0;font-size:14.5px;line-height:1.5;color:var(--ink);white-space:pre-wrap}
 
 /* ---------- sidebar ---------- */
-.ac-side{position:sticky;top:108px;display:grid;gap:14px}
-.ac-me{display:flex;align-items:center;gap:14px;padding:16px 18px}
 .ac-avatar{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--forest);color:#f4f8ef;font-size:22px;font-weight:850}
-.ac-me p{margin:0;min-width:0;display:grid}
-.ac-me small{color:var(--faint);font-size:13px}
-.ac-me b{font-size:18px;font-weight:800;font-stretch:85%;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ac-nav{display:grid;padding:8px}
-.ac-nav a,.ac-nav button{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;font-size:15px;font-weight:650;color:var(--ink);text-decoration:none;text-align:left;width:100%}
-.ac-nav a:hover,.ac-nav button:hover{background:var(--ground)}
-.ac-nav a[aria-current]{background:rgba(140,184,106,.22);color:var(--forest);font-weight:800}
-.ac-nav svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--sage);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.ac-nav a i{margin-left:auto;font-style:normal;color:var(--faint)}
-.ac-nav-h{margin:10px 14px 4px;font-size:12px;font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+
+/* ---------- the side menu (components/account/AccountShell.jsx) ----------
+   one card: forest green with the site's botanical leaves for who is logged in, then the sections with a green pill
+   that slides to the open one. It never moves while the page scrolls; on a phone it sits on top, links in one row. */
+.ac-layout{display:grid;grid-template-columns:288px minmax(0,1fr);gap:32px;align-items:start}
+.ac-layout.is-out{grid-template-columns:minmax(0,1fr);max-width:668px}
+.ac-side{min-width:0;border-radius:26px;background:#fff;box-shadow:0 30px 60px -36px rgba(31,70,35,.55),0 0 0 1px rgba(31,70,35,.07);overflow:hidden}
+.ac-me{position:relative;isolation:isolate;display:grid;gap:14px;padding:24px 22px 22px;background:#1f4623;color:#f4f8ef}
+.ac-me::before{content:"";position:absolute;inset:0;z-index:-1;background:url('../../assets/images/botanical-background.webp') 78% 40%/cover no-repeat;opacity:.16;mix-blend-mode:luminosity}
+.ac-me::after{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(120% 100% at 0% 0%,rgba(140,184,106,.26),transparent 62%)}
+.ac-me .ac-avatar{width:60px;height:60px;font-size:26px;background:#f4f8ef;color:#1f4623;box-shadow:0 0 0 4px rgba(201,232,164,.38)}
+.ac-me-copy{display:grid;gap:3px;min-width:0}
+.ac-me-copy b{font-size:25px;line-height:1.08;font-weight:850;font-stretch:80%;overflow-wrap:anywhere}
+.ac-me-copy span{font-size:14.5px;font-weight:600;color:rgba(244,248,239,.88);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-menu{position:relative;display:grid;gap:3px;padding:12px}
+.ac-menu a,.ac-menu button{position:relative;z-index:1;display:flex;align-items:center;gap:13px;width:100%;min-height:48px;padding:0 14px;border-radius:15px;color:var(--ink);font-size:15.5px;font-weight:680;text-align:left;text-decoration:none;white-space:nowrap;transition:color .25s,background .2s}
+.ac-menu svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--forest);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:stroke .25s}
+.ac-menu a:not([aria-current]):hover{background:rgba(140,184,106,.16)}
+.ac-menu a[aria-current="page"]{color:#f4f8ef}
+.ac-menu a[aria-current="page"] svg{stroke:#c9e8a4}
+.ac-menu a:focus-visible,.ac-menu button:focus-visible{outline:2px solid var(--sage);outline-offset:-3px}
+.ac-menu a[aria-current="page"] .ac-badge{background:#c9e8a4;color:#1f4623}
+.ac-menu .ac-menu-out{margin-top:13px;color:var(--muted)}
+.ac-menu .ac-menu-out::before{content:"";position:absolute;left:2px;right:2px;top:-8px;border-top:1px solid var(--line)}
+.ac-menu .ac-menu-out svg{stroke:currentColor}
+.ac-menu .ac-menu-out:hover{color:#b23c0a;background:#fbe9e1}
+.ac-menu-pill{position:absolute;left:0;top:0;width:var(--u-w,0);height:var(--u-h,0);border-radius:15px;background:var(--forest);transform:translate(var(--u-x,0),var(--u-y,0));transition:transform .38s cubic-bezier(.3,.9,.3,1),width .38s cubic-bezier(.3,.9,.3,1);pointer-events:none}
+@media (min-width:981px){
+  /* fixed, not sticky: a sticky card would scroll away on a page shorter than itself */
+  .ac-side{position:fixed;top:calc(env(safe-area-inset-top,0px) + 118px);width:288px;height:min(calc(100vh - 142px),640px);display:flex;flex-direction:column}
+  .ac-me{flex:none}
+  /* the links share the height that is left, so the card is as tall as the screen allows */
+  .ac-menu{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow-y:auto;scrollbar-width:thin}
+  .ac-menu a,.ac-menu button{flex:1 0 40px;min-height:40px;max-height:64px}
+  .ac-menu .ac-menu-out{margin-top:auto}
+  .ac-menu .ac-menu-out::before{top:-2px}
+  .ac-layout:not(.is-out)>.ac-main{grid-column:2}
+}
+/* a very short window: the name beside the initial, so Log out is still in view */
+@media (min-width:981px) and (max-height:610px){
+  .ac-me{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px;padding:16px 18px}
+  .ac-me .ac-avatar{width:50px;height:50px;font-size:22px}
+  .ac-me-copy b{font-size:21px}
+  .ac-menu{padding:9px 12px}
+  .ac-side-wait .ac-me{min-height:94px}
+}
+/* the same card while the login is being checked, so the page does not jump when it is ready */
+.ac-side-wait .ac-me{min-height:160px}
+.ac-side-bars{display:grid;gap:32px;padding:30px 26px}
+
+/* the header each account page starts with: icon, title, one line, and its button on the right */
+.ac-ph{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin:0 0 22px}
+.ac-ph-ic{display:grid;place-items:center;flex:none;width:56px;height:56px;border-radius:18px;background:linear-gradient(145deg,#dcedca,#c4dfa9);color:var(--forest)}
+.ac-ph-ic svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ac-ph-copy{flex:1 1 200px;min-width:0}
+.ac-ph .ac-h{margin:0}
+.ac-ph-copy p{margin:5px 0 0;font-size:15px;line-height:1.4;color:var(--muted)}
+
+/* every page's content fades up as its tab opens */
+.ac-main{animation:acPageIn .45s cubic-bezier(.2,.8,.3,1) both}
+@keyframes acPageIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+/* cards: a softer shadow that lifts a little under the mouse; the default address carries a green edge */
+.ac-address,.ac-order{transition:transform .25s,box-shadow .25s}
+@media (hover:hover){.ac-address:hover,.ac-order:hover{transform:translateY(-2px);box-shadow:0 30px 54px -34px rgba(31,70,35,.5)}}
+.ac-address.is-default{box-shadow:inset 4px 0 0 var(--forest),0 22px 44px -34px rgba(31,70,35,.4)}
+@media (hover:hover){.ac-address.is-default:hover{box-shadow:inset 4px 0 0 var(--forest),0 30px 54px -34px rgba(31,70,35,.5)}}
+
+@media (prefers-reduced-motion:reduce){
+  .ac-main{animation:none}
+  .ac-menu-pill{transition:none}
+  .ac-address,.ac-order{transition:none}
+}
+@media (max-width:980px){
+  .ac-layout{grid-template-columns:minmax(0,1fr);gap:24px}
+  .ac-side{border-radius:22px}
+  .ac-me{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:16px;padding:18px}
+  .ac-me .ac-avatar{width:54px;height:54px;font-size:23px}
+  .ac-me-copy b{font-size:22px}
+  .ac-menu{display:flex;gap:4px;padding:8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+  .ac-menu::-webkit-scrollbar{display:none}
+  .ac-menu a,.ac-menu button{flex:none;width:auto;min-height:44px;padding:0 14px;gap:8px;font-size:14.5px;border-radius:14px}
+  .ac-menu svg{width:18px;height:18px}
+  .ac-menu .ac-badge{margin-left:0;padding-right:0}
+  .ac-menu .ac-badge{padding:0 7px}
+  .ac-menu .ac-menu-out{margin:0 0 0 auto}
+  .ac-menu .ac-menu-out::before{display:none}
+  .ac-menu-pill{border-radius:14px}
+  .ac-side-wait .ac-me{min-height:90px}
+  .ac-side-bars{display:none}
+}
+@media (max-width:640px){
+  .ac-ph-ic{width:48px;height:48px;border-radius:15px}
+  .ac-ph-ic svg{width:23px;height:23px}
+  .ac-ph-copy p{font-size:14px}
+}
 .ac-badge{margin-left:auto;min-width:22px;height:22px;padding:0 7px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;background:var(--forest);color:#f4f8ef;font-size:12px;font-weight:800;font-style:normal}
 .ac-badge[hidden]{display:none}
-.ac-head-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:0 0 18px}
-.ac-head-row .ac-h{margin:0}
 .ac-notif{display:grid;gap:8px;color:inherit;text-decoration:none;transition:transform .25s var(--ease),box-shadow .25s,border-color .2s}
 .ac-notif:hover{transform:translateY(-2px);box-shadow:0 26px 50px -30px rgba(31,70,35,.45)}
 .ac-notif.unread{border-color:rgba(36,80,42,.28);background:#f9fcf6}
@@ -86,8 +169,8 @@ html:has(.ac-page){scrollbar-gutter:stable}
 .ac-notif-ref{justify-self:start;font-size:13.5px;font-weight:500;color:var(--forest)}
 .ac-notif-ref u{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 .ac-notif:hover .ac-notif-ref u{text-decoration-thickness:1.5px}
-.ac-nav a:not(:has(svg)){padding-left:46px}
-.ac-nav button{margin-top:6px;border-top:1px solid var(--line);border-radius:0 0 14px 14px}
+.ac-notif-no{white-space:nowrap}
+.ac-notif-go{display:none}
 
 /* ---------- orders ---------- */
 .ac-order{padding:0;overflow:hidden;transition:transform .25s var(--ease),box-shadow .25s}
@@ -113,6 +196,13 @@ html:has(.ac-page){scrollbar-gutter:stable}
 .ac-search-clear[hidden]{display:none}
 .ac-period{flex:0 0 auto;width:auto;min-width:160px;min-height:46px;padding:0 14px;border:1.5px solid var(--line);border-radius:14px;background:#fff;font-size:14.5px;font-weight:650;color:var(--ink);outline:0;cursor:pointer}
 .ac-period:focus{border-color:var(--forest)}
+.ac-status-pick{display:none}
+/* phones: status and time are two equal dropdowns in one row (16px text, or iPhones zoom in when one is opened) */
+@media (max-width:640px){
+  .ac-tabs.ac-status-tabs{display:none}
+  .ac-search{flex-basis:100%}
+  .ac-period{display:block;flex:1 1 0;min-width:0;padding:0 10px;font-size:16px;text-overflow:ellipsis}
+}
 .ac-tabs{display:flex;flex-wrap:wrap;gap:8px}
 .ac-tab{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:999px;background:#fff;border:1.5px solid var(--line);font-size:13.5px;font-weight:700;color:var(--muted);transition:background .15s,color .15s,border-color .15s}
 .ac-tab:hover{border-color:var(--line-strong);color:var(--ink)}
@@ -404,9 +494,28 @@ button.ac-line-badge:hover{filter:brightness(.96)}
 .ac-hint{color:var(--faint);font-size:13px}
 .ac-verified{display:inline-flex;align-items:center;gap:6px;color:var(--forest);font-size:13.5px;font-weight:750}
 .ac-verified i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--forest);color:#f4f8ef;font-size:11px;font-style:normal}
-.ac-unverified{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;color:#9a5b06;font-size:13.5px;font-weight:700}
+/* profile: two fields side by side where there is room; the email's status or Verify button sits inside its field */
+.ac-profile{gap:22px 20px;align-items:start}
+.ac-profile .ac-field .ac-radio{margin:0;font-size:15px;font-weight:650;letter-spacing:0;text-transform:none;color:var(--ink)}
+.ac-profile legend{font-size:12.5px;letter-spacing:.08em;text-transform:uppercase}
+.ac-profile .ac-radios{align-items:center;min-height:48px}
+.ac-profile .ac-radio input{min-height:0;margin:0;padding:0}
+.ac-mail{position:relative}
+.ac-mail:has(.ac-verified) input,.ac-mail:has(.ac-mail-verify) input{padding-right:124px;text-overflow:ellipsis}
+.ac-mail .ac-verified{position:absolute;right:14px;top:0;bottom:0}
+.ac-mail-verify{position:absolute;right:6px;top:6px;bottom:6px;padding:0 20px;border-radius:9px;background:var(--forest);color:#f4f8ef;font-size:14px;font-weight:750;white-space:nowrap}
+.ac-mail-verify:hover{background:#1f4623}
+.ac-mail-verify:disabled{opacity:.7;cursor:progress;padding:0 12px;font-size:13px}
+.ac-hint.ac-mail-todo{color:#9a5b06;font-weight:600}
+@media (min-width:760px){
+  .ac-profile{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row dense}
+  .ac-profile>.ac-btn,.ac-profile>.ac-form-err{grid-column:1/-1}
+  /* the code box: what to do on the left, the six boxes and the button in one row on the right */
+  .ac-verify .ev{grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);gap:28px;align-items:center}
+}
 .ac-linkbtn{color:var(--forest);font-weight:750;text-decoration:underline;text-underline-offset:3px;padding:2px}
-.ac-verified[hidden],.ac-unverified[hidden],.ac-verify[hidden],.ac-form .ac-btn[hidden]{display:none}
+.ac-linkbtn:disabled{color:var(--muted);text-decoration:none;cursor:default}
+.ac-verify[hidden],.ac-form .ac-btn[hidden]{display:none}
 .ac-verify{grid-column:1/-1;padding:18px 20px;border-radius:16px;background:var(--ground);border:1px solid var(--line)}
 .ac-form-err{margin:0;color:#b23c0a;font-weight:600}
 .ac-form .ac-btn{justify-self:start}
@@ -436,7 +545,7 @@ dialog.ac-dialog.ac-confirm{width:min(420px,calc(100vw - 32px))}
 .ac-confirm-addr{display:grid;gap:2px;margin:4px 0 0;padding:12px 14px;border-radius:14px;background:var(--ground);font-size:14px;line-height:1.45;color:var(--muted);word-break:break-word}
 .ac-confirm-addr b{color:var(--ink)}
 .ac-confirm-bar{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:8px}
-.ac-tags{display:flex;gap:8px;margin:0 0 10px}
+.ac-tags{display:flex;align-items:center;gap:8px;margin:0 0 10px}
 .ac-address{position:relative}
 .ac-address .ac-tags{padding-right:96px}
 .ac-addr-icons{position:absolute;top:16px;right:16px;display:flex;gap:8px}
@@ -452,18 +561,12 @@ dialog.ac-dialog.ac-confirm{width:min(420px,calc(100vw - 32px))}
 .ac-detail-side .ac-ret-pick{padding:8px 10px;gap:8px 10px}
 .ac-detail-side .ac-ret-pick img,.ac-detail-side .ac-ret-pick .ac-noimg{width:36px;height:36px}
 .ac-detail-side .ac-ret-pick-info{min-width:110px}
-@media (max-width:980px){
+/* beside the side menu one order needs the full width sooner */
+@media (max-width:1180px){
   .ac-detail-layout{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:980px){
   .ac-page{padding-top:calc(env(safe-area-inset-top,0px) + 96px)}
-  .ac-layout{grid-template-columns:minmax(0,1fr)}
-  .ac-side{position:static}
-  .ac-nav{display:flex;flex-wrap:wrap;gap:6px}
-  .ac-nav a,.ac-nav button{width:auto;padding:10px 14px;border-radius:999px;background:var(--ground)}
-  .ac-nav a:not(:has(svg)){padding-left:14px}
-  .ac-nav button{margin:0;border:0}
-  .ac-nav-h,.ac-nav a i{display:none}
 }
 @media (max-width:640px){
   .ac-card:not(.ac-order){padding:18px}
@@ -472,6 +575,24 @@ dialog.ac-dialog.ac-confirm{width:min(420px,calc(100vw - 32px))}
   .ac-order-total{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;text-align:left;gap:10px}
   .ac-order-amt{justify-items:start}
   .ac-order-btns{margin-left:auto}
+  /* a compact order card: number and status in one row with the date under it, smaller pictures, total on one line */
+  .ac-order-top{align-items:flex-start;gap:4px 12px;padding:10px 14px}
+  .ac-order-top .ac-order-id-wrap{display:grid;grid-template-columns:auto 1fr;gap:1px 8px}
+  .ac-order-top .ac-order-k,.ac-order-top .ac-order-sep{display:none}
+  .ac-order-top .ac-order-id{padding:0;border:0;background:none;font-size:13px}
+  .ac-order-top .ac-order-time{grid-column:1/-1;font-size:12.5px}
+  .ac-order-top .ac-chip{margin-top:3px;font-size:13.5px}
+  .ac-order .ac-order-body{gap:10px;padding:10px 14px 12px}
+  .ac-order .ac-order-left,.ac-order .ac-order-items{gap:8px}
+  .ac-order .ac-item{gap:10px}
+  .ac-order .ac-item img,.ac-order .ac-noimg{width:44px;height:44px;border-radius:11px}
+  .ac-order .ac-item b{font-size:14.5px}
+  .ac-order .ac-item small{font-size:13px}
+  .ac-order .ac-order-total{padding-top:10px;border-top:1px solid var(--line)}
+  .ac-order .ac-order-amt{display:flex;align-items:baseline;gap:7px}
+  .ac-order .ac-order-amt b{font-size:18px}
+  .ac-order .ac-btn.sm{min-height:36px;padding:0 14px}
+  .ac-order .ac-card-rev-box{padding:12px 14px 14px}
   .ac-two,.ac-grid{grid-template-columns:minmax(0,1fr)}
   .ac-ways{grid-template-columns:minmax(0,1fr)}
   .ac-track,.ac-track[class*="steps-"]{grid-template-columns:minmax(0,1fr);gap:0}
@@ -484,3 +605,82 @@ dialog.ac-dialog.ac-confirm{width:min(420px,calc(100vw - 32px))}
   .ac-track i{grid-row:span 2}
   .ac-track b{min-height:0}
 }
+
+/* ---------- loading shapes (components/account/AccountExtras.jsx, AcSkeleton) ---------- */
+.ac-skel{display:grid;gap:14px}
+.ac-skel-card{display:grid;gap:14px}
+.ac-skel-row{display:flex;align-items:center;gap:16px}
+.ac-skel-lines{flex:1;display:grid;gap:10px}
+.ac-skel-bar,.ac-skel-img,.ac-skel-pill,.ac-skel-dots i{display:block;border-radius:8px;background:linear-gradient(100deg,#edf1e8 30%,#f8faf5 50%,#edf1e8 70%) 0 0/300% 100%;animation:acShine 1.4s ease-in-out infinite;animation-delay:var(--d,0s)}
+.ac-skel-bar{height:13px}
+.ac-skel-bar.tall{height:24px}
+.ac-skel-bar.w30{width:30%}.ac-skel-bar.w40{width:40%}.ac-skel-bar.w60{width:60%}.ac-skel-bar.w70{width:70%}.ac-skel-bar.w85{width:85%}
+.ac-skel-img{flex:none;width:64px;height:64px;border-radius:14px}
+.ac-skel-pill{flex:none;width:110px;height:38px;border-radius:999px}
+.ac-skel-dots{display:flex;justify-content:space-between;gap:10px;margin-top:6px}
+.ac-skel-dots i{width:22px;height:22px;border-radius:50%}
+@keyframes acShine{from{background-position:100% 0}to{background-position:0 0}}
+
+/* ---------- empty pages: the leaf drawing ---------- */
+.ac-empty-art{display:block;width:120px;height:96px;margin:0 auto 14px}
+.ac-empty-art .g{fill:rgba(31,70,35,.08)}
+.ac-empty-art .c{fill:rgba(140,184,106,.16)}
+.ac-empty-art .s,.ac-empty-art .v{fill:none;stroke:var(--forest);stroke-width:2.4;stroke-linecap:round}
+.ac-empty-art .v{stroke-width:1.4;opacity:.55}
+.ac-empty-art .l1,.ac-empty-art .l2,.ac-empty-art .l3{fill:#8cb86a;transform-box:fill-box;animation:acLeaf 3.6s ease-in-out infinite}
+.ac-empty-art .l1{transform-origin:100% 80%}
+.ac-empty-art .l2{fill:#5f9447;transform-origin:0% 80%;animation-delay:-1.2s}
+.ac-empty-art .l3{fill:#a9cf8a;transform-origin:20% 100%;animation-delay:-2.4s}
+@keyframes acLeaf{50%{transform:rotate(-5deg)}}
+
+/* ---------- Notifications: grouped by day, an icon for each ---------- */
+.ac-notif-groups{display:grid;gap:22px}
+.ac-notif-gh{margin:0 0 10px;font-size:12.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.ac-notif{grid-template-columns:44px minmax(0,1fr);column-gap:14px}
+.ac-notif > :not(.ac-notif-ic){grid-column:2}
+.ac-notif-ic{grid-row:1 / span 3;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:rgba(140,184,106,.2);color:var(--forest)}
+.ac-notif-ic svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ac-notif-ic.bad,.ac-notif-ic.cross,.ac-notif-ic.alert{background:#fbe9e1;color:#b23c0a}
+.ac-notif-ic.wait{background:#fdf3dc;color:#9a6a00}
+.ac-notif-ic.tick{background:#1f4623;color:#f4f8ef}
+
+@media (prefers-reduced-motion:reduce){
+  .ac-skel-bar,.ac-skel-img,.ac-skel-pill,.ac-skel-dots i,.ac-empty-art path{animation:none}
+}
+@media (max-width:640px){
+  .ac-notif{grid-template-columns:36px minmax(0,1fr);column-gap:12px}
+  .ac-notif-ic{width:36px;height:36px}
+  .ac-notif-ic svg{width:18px;height:18px}
+  /* one card per day group with a line between updates, like a phone's own notification list: title, message, then the
+     date on the left and "View order" on the right */
+  .ac-notif-gh{margin:0 4px 8px}
+  .ac-notif-group .ac-list{gap:0;overflow:hidden;border-radius:20px;background:#fff;box-shadow:0 22px 44px -34px rgba(31,70,35,.4),0 0 0 1px rgba(31,70,35,.07)}
+  .ac-notif-group .ac-notif{grid-template-columns:36px minmax(0,1fr) auto;gap:3px 12px;padding:14px;border:0;border-radius:0;background:none;box-shadow:none;transform:none}
+  .ac-notif-group .ac-notif+.ac-notif{border-top:1px solid var(--line)}
+  .ac-notif-group .ac-notif.unread{background:#eef5e6}
+  .ac-notif-group .ac-notif:active{background:var(--ground)}
+  .ac-notif-group .ac-notif-top{display:contents}
+  .ac-notif-group .ac-chip,.ac-notif-group .ac-notif>.ac-notif-msg{grid-column:2/-1}
+  .ac-notif-group .ac-chip{font-size:15px}
+  .ac-notif-group .ac-chip>i,.ac-notif-group .ac-notif-ref{display:none}
+  .ac-notif-group .ac-notif-msg{font-size:14px;line-height:1.45}
+  .ac-notif-group .ac-notif-no{color:var(--ink);font-weight:650}
+  .ac-notif-group .ac-notif-top small{grid-column:2;grid-row:3;margin-top:4px;font-size:12.5px}
+  .ac-notif-group .ac-notif>.ac-notif-go{display:block;grid-column:3;grid-row:3;margin-top:4px;color:var(--forest);font-size:13px;font-weight:750}
+  .ac-skel-pill{display:none}
+}
+
+/* ---------- addresses: one card per row, a home or work icon on each ---------- */
+.ac-addresses{grid-template-columns:minmax(0,1fr);gap:14px}
+.ac-addresses>.ac-form{grid-column:1 / -1;margin-bottom:0}
+.ac-address{display:flex;flex-direction:column}
+.ac-address .ac-actions{margin-top:auto;padding-top:14px}
+@media (min-width:641px){
+  .ac-address .ac-addr{padding-right:130px}
+  .ac-address .ac-actions{position:absolute;right:20px;bottom:20px;padding:0;margin:0}
+}
+.ac-address.is-default{background:linear-gradient(135deg,#eaf4df,#fff 62%)}
+.ac-addr-ic{display:grid;place-items:center;flex:none;width:44px;height:44px;margin-right:4px;border-radius:50%;background:rgba(140,184,106,.22);color:var(--forest)}
+.ac-addr-ic svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ac-address.is-default .ac-addr-ic{background:var(--forest);color:#f4f8ef}
+

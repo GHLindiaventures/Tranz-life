@@ -17,6 +17,8 @@ const TO_FULFIL = "status IN ('paid', 'cod')";
 const ADMIN_VIEWS = {
   all:PLACED,
   paid:"status = 'paid'",
+  // everything still going on: to pack, to ship, on its way, or coming back after a failed delivery
+  active:`${TO_FULFIL} AND delivery_step IS DISTINCT FROM 'delivered'`,
   // cash on delivery, not delivered yet: the courier still has to collect
   cod:"status = 'cod'",
   to_pack:`${TO_FULFIL} AND delivery_step IS NULL`,

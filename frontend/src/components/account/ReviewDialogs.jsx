@@ -166,7 +166,7 @@ export function useCardReview(order, onOrderUpdated) {
               </button>
             </div>
             <div className="ac-cancel-actions">
-              <button className="ac-btn sm" type="submit" disabled={saving}>
+              <button className="ac-btn sm" type="submit" disabled={saving} aria-busy={saving || undefined}>
                 {saving ? 'Saving…' : 'Submit review'}
               </button>
               <button
@@ -358,7 +358,7 @@ function ReviewItemBlock({
           {err}
         </p>
         <div className="ac-cancel-actions">
-          <button className="ac-btn sm" type="submit" disabled={saving}>
+          <button className="ac-btn sm" type="submit" disabled={saving} aria-busy={saving || undefined}>
             {saving ? 'Saving…' : existing ? 'Update review' : submitLabel}
           </button>
           {(existing || collapsed || cancelAction === 'clear') && (

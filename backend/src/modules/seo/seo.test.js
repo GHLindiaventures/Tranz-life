@@ -120,7 +120,7 @@ describe('a story page', () => {
     expect(text).toContain('Eat more greens &amp; bitter herbs.');
     // its product, and links to the other stories
     expect(text).toContain('href="/products/liver-booster"');
-    expect(text).toContain('href="/stories/sneaky"');
+    expect(text).toContain('href="/stories/liver-the-silent-worker"');
   });
 
   it('describes the story as an article with its questions and answers', async () => {

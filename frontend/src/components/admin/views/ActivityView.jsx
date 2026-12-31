@@ -42,7 +42,9 @@ const ACTIONS = {
   'staff.login': 'Signed in',
   'staff.create': 'Added team member',
   'staff.update': 'Changed team member',
+  'staff.delete': 'Deleted team member',
   'staff.password': 'Changed own password',
+  'staff.login_code': 'Switched own sign-in OTP',
   'enquiry.status': 'Updated enquiry',
   'certificate.create': 'Added licence',
   'certificate.update': 'Changed licence',
@@ -97,6 +99,7 @@ function DetailsCell({ row: r }) {
   if (r.action === 'stock.change' && d.mode) {
     return `${STEP_WORD[d.mode] || d.mode} ${d.qty}${d.note ? ` · ${d.note}` : ''}`;
   }
+  if (r.action === 'staff.login_code') return d.on ? 'On' : 'Off';
   if (r.action === 'enquiry.status') return `→ ${d.status}`;
   const parts = Object.entries(d)
     .filter(([, v]) => v !== '' && v !== null)

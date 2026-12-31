@@ -389,7 +389,7 @@ export default function ReturnsView({ admin, params, onChange }) {
         {error ? (
           <Problem err={error} />
         ) : !data ? (
-          <Loading text="Loading return requests…" />
+          <Loading kind="cards" text="Loading return requests…" />
         ) : (
           <>
             {data.returns.length ? (

@@ -64,7 +64,7 @@ export default function SystemView({ admin }) {
     return (
       <div className="page">
         <PageHead title="System health" />
-        <Loading />
+        <Loading kind="detail" />
       </div>
     );
   }

@@ -974,15 +974,21 @@ html.co-open {
   justify-content: center;
   gap: 10px;
   min-height: 62px;
-  padding: 10px 30px 10px 14px;
+  padding: 10px 38px 10px 14px;
   border-radius: 16px;
   background: #fff;
   border: 1.5px solid var(--line);
   transition: border-color .25s, box-shadow .25s, transform .25s var(--ease)
 }
 
+/* an odd one out at the end takes the whole row */
+.co-app:last-child:nth-child(odd) {
+  grid-column: 1/-1
+}
+
 .co-app img {
   display: block;
+  min-width: 0;
   height: 22px;
   width: auto;
   max-width: 100%;
@@ -1307,6 +1313,18 @@ html.co-open {
   font-size: 15px
 }
 
+/* the price and the − n + sit in one row with space between them */
+.co-item>div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px
+}
+
+.co-item>div>b {
+  flex: 1 0 100%
+}
+
 /* − n + on each item (the receipt shows "n × price" instead) */
 .co-item .co-q {
   display: none
@@ -1325,7 +1343,6 @@ html.co-open {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-top: 6px;
   padding: 2px;
   border-radius: 999px;
   border: 1px solid var(--line);
@@ -1380,18 +1397,23 @@ html.co-open {
   font-variant-numeric: tabular-nums
 }
 
-/* payment step while the order is made again for a new amount */
+/* payment step while the order is made again for a new amount: the options stay as they are, and the section beside
+   them (below, on a phone) shows its shape until the new order is ready */
 .co-reorder {
   display: none;
+  align-content: start;
+  gap: 12px;
+  min-height: 236px
+}
+
+.co-reorder p {
+  display: flex;
   align-items: center;
   gap: 10px;
-  margin: -6px 0 14px;
-  padding: 10px 14px;
-  border-radius: 14px;
-  background: #fff4d9;
-  color: #6d4c06;
-  font-size: 14px;
-  font-weight: 700
+  margin: 0 0 4px;
+  color: var(--forest);
+  font-size: 15px;
+  font-weight: 750
 }
 
 .co-reorder .co-spin {
@@ -1400,15 +1422,52 @@ html.co-open {
   border-width: 2.5px
 }
 
-.co.co-reordering .co-reorder {
-  display: flex
+.co-reorder i {
+  display: block;
+  height: 13px;
+  border-radius: 8px;
+  background: linear-gradient(100deg, #e6edde 30%, #f6f9f2 50%, #e6edde 70%) 0 0/300% 100%;
+  animation: coReorder 1.3s linear infinite
 }
 
-.co.co-reordering .co-paybox {
-  opacity: .45;
-  pointer-events: none;
-  filter: saturate(.5);
-  transition: opacity .2s
+.co-reorder .w60 {
+  width: 60%
+}
+
+.co-reorder .w85 {
+  width: 85%
+}
+
+.co-reorder .box {
+  height: 62px;
+  border-radius: 14px
+}
+
+.co-reorder .btn {
+  height: 48px;
+  border-radius: 999px
+}
+
+@keyframes coReorder {
+  from {
+    background-position: 100% 0
+  }
+
+  to {
+    background-position: 0 0
+  }
+}
+
+.co.co-reordering .co-panes>.co-pane {
+  display: none
+}
+
+.co.co-reordering .co-panes>.co-reorder {
+  display: grid
+}
+
+.co.co-reordering .co-method {
+  pointer-events: none
 }
 
 .co-totals {
@@ -2290,6 +2349,11 @@ html.co-open {
   .co-summary[open] summary {
     margin-bottom: 4px
   }
+
+  /* the order summary at the top already shows the total */
+  .co-amt-line {
+    display: none
+  }
 }
 
 /* too narrow for methods beside the pane: they sit in a row above it */
@@ -2313,9 +2377,118 @@ html.co-open {
     grid-template-columns: minmax(0, 1fr)
   }
 
+  /* one card holding all the options with a line between them. The chosen option and its section share one light green
+     background, so the section reads as the inside of that option. Options and sections become items of one column
+     (contents), put in order here. Tapping the open option again closes it (is-folded, PaymentStep.jsx) */
+  .co-paybox {
+    gap: 0;
+    overflow: hidden;
+    border: 1.5px solid var(--line);
+    border-radius: 18px;
+    background: #fff
+  }
+
+  .co-methods,
+  .co-panes {
+    display: contents
+  }
+
+  .co-panes>.co-err {
+    order: 0;
+    margin: 12px
+  }
+
+  #coTab-upi {
+    order: 1
+  }
+
+  #coPane-upi {
+    order: 2
+  }
+
+  .co-reorder[data-for="upi"] {
+    order: 2
+  }
+
+  .co-reorder[data-for="card"] {
+    order: 4
+  }
+
+  .co-reorder[data-for="cod"] {
+    order: 6
+  }
+
+  #coTab-card {
+    order: 3
+  }
+
+  #coPane-card {
+    order: 4
+  }
+
+  #coTab-cod {
+    order: 5
+  }
+
+  #coPane-cod {
+    order: 6
+  }
+
+  /* the UPI option right above already says it: only the app buttons here */
+  .co-pane-head {
+    display: none
+  }
+
+  .co-apps {
+    margin-top: 0
+  }
+
   .co-method {
-    gap: 10px;
-    padding: 12px
+    gap: 12px;
+    min-height: 66px;
+    padding: 12px 16px;
+    border: 0;
+    border-radius: 0
+  }
+
+  #coTab-card,
+  #coTab-cod {
+    border-top: 1.5px solid var(--line)
+  }
+
+  .co-method:focus-visible {
+    box-shadow: inset 0 0 0 3px var(--tint)
+  }
+
+  /* the arrow: down when closed, up when open */
+  .co-method::after {
+    content: "";
+    flex: none;
+    width: 9px;
+    height: 9px;
+    margin: -5px 4px 0 auto;
+    border: solid var(--muted);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    transition: transform .25s, margin .25s
+  }
+
+  .co-paybox:not(.is-folded) .co-method[aria-selected="true"]::after {
+    margin-top: 5px;
+    transform: rotate(-135deg)
+  }
+
+  .co-paybox:not(.is-folded) .co-method[aria-selected="true"],
+  .co-panes>.co-pane:not(.co-hosted) {
+    background: #eef5e6
+  }
+
+  .co-paybox.is-folded .co-method[aria-selected="true"] {
+    background: #fff
+  }
+
+  .co-paybox.is-folded .co-pane:not(.co-hosted) {
+    display: none
   }
 
   .co-method-ic {
@@ -2330,11 +2503,33 @@ html.co-open {
   }
 
   .co-method b {
-    font-size: 14.5px
+    font-size: 15px
+  }
+
+  .co-method small {
+    margin-top: 1px
   }
 
   .co-pane {
-    padding: 16px
+    padding: 4px 16px 18px;
+    border: 0;
+    border-radius: 0;
+    animation: coPaneOpen .28s var(--ease) both
+  }
+
+  .co-hosted {
+    padding-top: 20px
+  }
+
+  .co-pane .co-note {
+    margin-top: 14px
+  }
+
+  @keyframes coPaneOpen {
+    from {
+      opacity: 0;
+      transform: translateY(-8px)
+    }
   }
 
   .co-receipt {
@@ -2346,13 +2541,12 @@ html.co-open {
   }
 }
 
-@media (max-width:420px) {
-  .co-method small {
-    display: none
-  }
-}
-
 @media (prefers-reduced-motion:reduce) {
+
+  .co-pane,
+  .co-reorder i {
+    animation: none !important
+  }
 
   .co-panel,
   .co-scrim {

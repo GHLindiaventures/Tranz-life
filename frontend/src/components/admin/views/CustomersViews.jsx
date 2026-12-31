@@ -171,7 +171,7 @@ export function CustomerDetailView({ id, go }) {
         <AdminLink className="back" href="#/customers">
           ← Customers
         </AdminLink>
-        <Loading />
+        <Loading kind="detail" />
       </div>
     );
   }

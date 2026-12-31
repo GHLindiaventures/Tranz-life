@@ -201,7 +201,7 @@ export default function ReviewsView({ params }) {
           {error ? (
             <Problem err={error} />
           ) : !data ? (
-            <Loading text="Loading reviews…" />
+            <Loading kind="cards" text="Loading reviews…" />
           ) : (
             <>
               {data.reviews.length ? (

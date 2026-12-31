@@ -43,15 +43,16 @@ export function PaymentBadge({ order: o }) {
   return <Badge tone={p?.tone || ''}>{p?.label || o.status}</Badge>;
 }
 
+// a colour for each delivery step, so a list can be read at a glance
+const STEP_TONE = { packed: 'packed', shipped: 'info', out_for_delivery: 'out', delivered: 'ok', returned: 'bad' };
+
 export function DeliveryBadge({ order: o }) {
   if (o.status === 'cancelled') return o.refundDue ? <Badge tone="bad">Refund due</Badge> : null;
   if (o.status !== 'paid' && o.status !== 'cod') return null;
   const stepBadge = !o.deliveryStep ? (
-    <Badge tone="info">To pack</Badge>
+    <Badge tone="wait">To pack</Badge>
   ) : (
-    <Badge tone={o.deliveryStep === 'delivered' ? 'ok' : o.deliveryStep === 'returned' ? 'bad' : 'info'}>
-      {STEP[o.deliveryStep]}
-    </Badge>
+    <Badge tone={STEP_TONE[o.deliveryStep] || 'info'}>{STEP[o.deliveryStep]}</Badge>
   );
   if (o.returnRefundDue > 0) {
     return (
@@ -63,7 +64,153 @@ export function DeliveryBadge({ order: o }) {
   return stepBadge;
 }
 
-export const Loading = ({ text = 'Loading…' }) => <p className="loading">{text}</p>;
+// While a page loads: grey shapes in the layout of what is coming, so the page does not jump when the data arrives.
+// kind: table | thumbs (a table with pictures) | cards | list | stats (tiles over a table) | dashboard | detail | form
+const times = (n, draw) => Array.from({ length: n }, (_, i) => draw(i));
+const Bone = ({ w, h = 12, className = '' }) => <i className={`bone ${className}`} style={{ width: w, height: h }} />;
+
+const BoneTable = ({ rows = 7, thumb = false }) => (
+  <div className="table-wrap bone-table">
+    <div className="bone-row bone-row-head">
+      {times(5, (i) => (
+        <Bone key={i} w={i === 4 ? 56 : 64} h={9} />
+      ))}
+    </div>
+    {times(rows, (r) => (
+      <div className="bone-row" key={r}>
+        <span className={thumb ? 'bone-who' : undefined}>
+          {thumb && <Bone w={44} h={44} className="square" />}
+          <span>
+            <Bone w={`${[78, 64, 86, 70][r % 4]}%`} />
+            <Bone w="46%" h={9} />
+          </span>
+        </span>
+        <span>
+          <Bone w={`${[66, 82, 58, 74][r % 4]}%`} />
+          <Bone w="52%" h={9} />
+        </span>
+        <Bone w="60%" />
+        <Bone w={84} h={22} className="pill" />
+        <Bone w={92} h={30} className="pill" />
+      </div>
+    ))}
+  </div>
+);
+
+const BoneCard = ({ lines = 4, className = '' }) => (
+  <div className={`card bone-card ${className}`}>
+    <Bone w="38%" h={16} />
+    {times(lines, (i) => (
+      <Bone key={i} w={`${[92, 78, 86, 64][i % 4]}%`} />
+    ))}
+  </div>
+);
+
+const BoneTiles = ({ kpi = false }) => (
+  <div className={kpi ? 'kpis' : 'stats'}>
+    {times(4, (i) => (
+      <div className={`${kpi ? 'kpi' : 'stat'} bone-tile`} key={i}>
+        <Bone w="56%" h={10} />
+        <Bone w="72%" h={26} />
+        <Bone w="44%" h={9} />
+      </div>
+    ))}
+  </div>
+);
+
+const BONES = {
+  table: () => <BoneTable />,
+  thumbs: () => <BoneTable thumb />,
+  stats: () => (
+    <>
+      <BoneTiles />
+      <div className="section">
+        <BoneTable rows={5} />
+      </div>
+    </>
+  ),
+  dashboard: () => (
+    <>
+      <BoneTiles kpi />
+      <div className="grid-2 wide-left section">
+        <div className="card bone-card">
+          <Bone w="30%" h={16} />
+          <Bone w="100%" h={220} className="square" />
+        </div>
+        <BoneCard lines={7} />
+      </div>
+    </>
+  ),
+  cards: () => (
+    <div className="stack">
+      {times(3, (i) => (
+        <div className="card bone-card" key={i}>
+          <div className="bone-top">
+            <Bone w="34%" h={16} />
+            <Bone w={84} h={22} className="pill" />
+          </div>
+          <Bone w="88%" />
+          <Bone w="62%" />
+          <div className="bone-buttons">
+            <Bone w={104} h={32} className="pill" />
+            <Bone w={84} h={32} className="pill" />
+          </div>
+        </div>
+      ))}
+    </div>
+  ),
+  list: () => (
+    <div className="card flush">
+      {times(7, (i) => (
+        <div className="notif" key={i}>
+          <Bone w={40} h={40} className="square" />
+          <span className="bone-lines">
+            <Bone w={`${[34, 26, 40][i % 3]}%`} />
+            <Bone w={`${[62, 74, 54][i % 3]}%`} h={9} />
+          </span>
+          <Bone w={52} h={9} />
+        </div>
+      ))}
+    </div>
+  ),
+  detail: () => (
+    <>
+      <Bone w="min(260px,70%)" h={26} className="bone-title" />
+      <div className="detail">
+        <div className="stack">
+          <BoneCard lines={6} />
+          <BoneCard lines={4} />
+        </div>
+        <div className="stack">
+          <BoneCard lines={4} />
+          <BoneCard lines={3} />
+        </div>
+      </div>
+    </>
+  ),
+  form: () => (
+    <>
+      <Bone w="min(260px,70%)" h={26} className="bone-title" />
+      <div className="card">
+        <div className="form-grid">
+          {times(6, (i) => (
+            <span className="bone-lines" key={i}>
+              <Bone w="32%" h={9} />
+              <Bone w="100%" h={40} className="square" />
+            </span>
+          ))}
+        </div>
+      </div>
+    </>
+  )
+};
+
+export const Loading = ({ kind = 'table', text = 'Loading…' }) => (
+  <div className="bones" role="status">
+    <span className="bones-text">{text}</span>
+    <div aria-hidden="true">{BONES[kind]()}</div>
+  </div>
+);
 export const Problem = ({ err }) => (
   <p className="problem" role="alert">
     {err?.message || String(err)}
@@ -447,127 +594,129 @@ export function AdminFormDialog() {
     >
       {dlg && (
         <form method="dialog" noValidate onSubmit={handleSubmit}>
-          <h2>{dlg.title}</h2>
-          {dlg.text && <p>{dlg.text}</p>}
+          <div className="dialog-body">
+            <h2>{dlg.title}</h2>
+            {dlg.text && <p>{dlg.text}</p>}
 
-          {(dlg.fields || []).map((f) => {
-            const hasErr = fieldError.field === f.name;
-            if (f.type === 'checkbox') {
-              return (
-                <label className={`check ${f.class || ''}`} key={f.name}>
-                  <input
-                    ref={(el) => {
-                      inputRefs.current[f.name] = el;
-                    }}
-                    type="checkbox"
-                    name={f.name}
-                    id={`f-${f.name}`}
-                    checked={Boolean(values[f.name])}
-                    disabled={Boolean(f.disabled)}
-                    onChange={(e) => setValues((prev) => ({ ...prev, [f.name]: e.target.checked }))}
-                  />
-                  {f.label}
-                </label>
-              );
-            }
-            if (f.type === 'checks') {
-              const selectedList = Array.isArray(values[f.name]) ? values[f.name] : [];
-              return (
-                <div className={`field ${f.class || ''}${hasErr ? ' has-error' : ''}`} key={f.name}>
-                  <span>{f.label}</span>
-                  <div className="checks" role="group" aria-label={f.label}>
-                    {(f.options || []).map(([v, label]) => (
-                      <label className="check-chip" key={v}>
-                        <input
-                          type="checkbox"
-                          value={v}
-                          checked={selectedList.includes(v)}
-                          onChange={(e) => {
-                            const next = e.target.checked
-                              ? [...selectedList, v]
-                              : selectedList.filter((item) => item !== v);
-                            setValues((prev) => ({ ...prev, [f.name]: next }));
-                          }}
-                        />
-                        <span>{label}</span>
-                      </label>
-                    ))}
-                  </div>
-                  {f.help && <small>{f.help}</small>}
-                  {hasErr && <span className="field-error">{fieldError.message}</span>}
-                </div>
-              );
-            }
-            return (
-              <label className={`field ${f.class || ''}${hasErr ? ' has-error' : ''}`} key={f.name}>
-                <span>{f.label}</span>
-                {f.type === 'select' ? (
-                  <select
-                    ref={(el) => {
-                      inputRefs.current[f.name] = el;
-                    }}
-                    name={f.name}
-                    id={`f-${f.name}`}
-                    required={Boolean(f.required)}
-                    disabled={Boolean(f.disabled)}
-                    value={values[f.name] ?? ''}
-                    onChange={(e) => setValues((prev) => ({ ...prev, [f.name]: e.target.value }))}
-                  >
-                    {(f.options || []).map(([v, label]) => (
-                      <option key={v} value={v}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                ) : f.type === 'textarea' ? (
-                  <textarea
-                    ref={(el) => {
-                      inputRefs.current[f.name] = el;
-                    }}
-                    name={f.name}
-                    id={`f-${f.name}`}
-                    rows={f.rows || 3}
-                    placeholder={f.placeholder || ''}
-                    required={Boolean(f.required)}
-                    disabled={Boolean(f.disabled)}
-                    value={values[f.name] ?? ''}
-                    onChange={(e) => setValues((prev) => ({ ...prev, [f.name]: e.target.value }))}
-                  />
-                ) : (
-                  <>
+            {(dlg.fields || []).map((f) => {
+              const hasErr = fieldError.field === f.name;
+              if (f.type === 'checkbox') {
+                return (
+                  <label className={`check ${f.class || ''}`} key={f.name}>
                     <input
+                      ref={(el) => {
+                        inputRefs.current[f.name] = el;
+                      }}
+                      type="checkbox"
+                      name={f.name}
+                      id={`f-${f.name}`}
+                      checked={Boolean(values[f.name])}
+                      disabled={Boolean(f.disabled)}
+                      onChange={(e) => setValues((prev) => ({ ...prev, [f.name]: e.target.checked }))}
+                    />
+                    {f.label}
+                  </label>
+                );
+              }
+              if (f.type === 'checks') {
+                const selectedList = Array.isArray(values[f.name]) ? values[f.name] : [];
+                return (
+                  <div className={`field ${f.class || ''}${hasErr ? ' has-error' : ''}`} key={f.name}>
+                    <span>{f.label}</span>
+                    <div className="checks" role="group" aria-label={f.label}>
+                      {(f.options || []).map(([v, label]) => (
+                        <label className="check-chip" key={v}>
+                          <input
+                            type="checkbox"
+                            value={v}
+                            checked={selectedList.includes(v)}
+                            onChange={(e) => {
+                              const next = e.target.checked
+                                ? [...selectedList, v]
+                                : selectedList.filter((item) => item !== v);
+                              setValues((prev) => ({ ...prev, [f.name]: next }));
+                            }}
+                          />
+                          <span>{label}</span>
+                        </label>
+                      ))}
+                    </div>
+                    {f.help && <small>{f.help}</small>}
+                    {hasErr && <span className="field-error">{fieldError.message}</span>}
+                  </div>
+                );
+              }
+              return (
+                <label className={`field ${f.class || ''}${hasErr ? ' has-error' : ''}`} key={f.name}>
+                  <span>{f.label}</span>
+                  {f.type === 'select' ? (
+                    <select
                       ref={(el) => {
                         inputRefs.current[f.name] = el;
                       }}
                       name={f.name}
                       id={`f-${f.name}`}
-                      type={f.type || 'text'}
+                      required={Boolean(f.required)}
+                      disabled={Boolean(f.disabled)}
+                      value={values[f.name] ?? ''}
+                      onChange={(e) => setValues((prev) => ({ ...prev, [f.name]: e.target.value }))}
+                    >
+                      {(f.options || []).map(([v, label]) => (
+                        <option key={v} value={v}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : f.type === 'textarea' ? (
+                    <textarea
+                      ref={(el) => {
+                        inputRefs.current[f.name] = el;
+                      }}
+                      name={f.name}
+                      id={`f-${f.name}`}
+                      rows={f.rows || 3}
                       placeholder={f.placeholder || ''}
-                      autoComplete={f.autocomplete || 'off'}
-                      min={f.min}
-                      max={f.max}
-                      step={f.step}
-                      inputMode={f.inputMode}
-                      list={f.suggestions ? `dl-${f.name}` : undefined}
                       required={Boolean(f.required)}
                       disabled={Boolean(f.disabled)}
                       value={values[f.name] ?? ''}
                       onChange={(e) => setValues((prev) => ({ ...prev, [f.name]: e.target.value }))}
                     />
-                    {f.suggestions && (
-                      <datalist id={`dl-${f.name}`}>
-                        {f.suggestions.map((s) => (
-                          <option key={s} value={s} />
-                        ))}
-                      </datalist>
-                    )}
-                  </>
-                )}
-                {f.help && <small>{f.help}</small>}
-                {hasErr && <span className="field-error">{fieldError.message}</span>}
-              </label>
-            );
-          })}
+                  ) : (
+                    <>
+                      <input
+                        ref={(el) => {
+                          inputRefs.current[f.name] = el;
+                        }}
+                        name={f.name}
+                        id={`f-${f.name}`}
+                        type={f.type || 'text'}
+                        placeholder={f.placeholder || ''}
+                        autoComplete={f.autocomplete || 'off'}
+                        min={f.min}
+                        max={f.max}
+                        step={f.step}
+                        inputMode={f.inputMode}
+                        list={f.suggestions ? `dl-${f.name}` : undefined}
+                        required={Boolean(f.required)}
+                        disabled={Boolean(f.disabled)}
+                        value={values[f.name] ?? ''}
+                        onChange={(e) => setValues((prev) => ({ ...prev, [f.name]: e.target.value }))}
+                      />
+                      {f.suggestions && (
+                        <datalist id={`dl-${f.name}`}>
+                          {f.suggestions.map((s) => (
+                            <option key={s} value={s} />
+                          ))}
+                        </datalist>
+                      )}
+                    </>
+                  )}
+                  {f.help && <small>{f.help}</small>}
+                  {hasErr && <span className="field-error">{fieldError.message}</span>}
+                </label>
+              );
+            })}
+          </div>
 
           <p className="form-error" role="alert" hidden={!generalError}>
             {generalError}

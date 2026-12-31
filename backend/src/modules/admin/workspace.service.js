@@ -63,6 +63,7 @@ function createWorkspaceService({ db, products, enquiries, certificates, returns
       db.one(`SELECT ${COUNTED.map(t => `(SELECT count(*) FROM ${t}) AS ${t}`).join(', ')}`),
       db.one('SELECT pg_database_size(current_database()) AS bytes').catch(() => null)
     ]);
+    const codeOn = adminLoginCodes?.mode === 'on' || (adminLoginCodes?.mode === 'auto' && adminLoginCodes.canEmail());
     const gw = name => payments?.gateways.find(g => g.name === name) || null;
     const razorpay = gw('razorpay'), cashfree = gw('cashfree');
     const order = payments?.gateways.map(g => g.name) || [];
@@ -77,13 +78,13 @@ function createWorkspaceService({ db, products, enquiries, certificates, returns
           ? `Set up (${config.shiprocket.pickups ? `warehouses ${config.shiprocket.pickups.join(', ')}` : 'every Shiprocket pickup address'}, each order from the nearest, ${!config.shiprocket.auto ? 'staff book each order' : payments?.live ? 'books each order the moment it is paid' : 'automatic booking paused while payments are in test mode'})${config.shiprocket.webhookToken ? '' : ' · no SHIPROCKET_WEBHOOK_TOKEN, so tracking updates do not arrive'} · test it on the Shipments page`
           : 'Not set up (SHIPROCKET_EMAIL, SHIPROCKET_PASSWORD): staff ship by hand with a courier and tracking number',
         config.shiprocket ? (config.shiprocket.webhookToken ? 'ok' : 'wait') : 'wait'],
-      ['adminlogin', !!adminLoginCodes?.enabled(), 'Admin sign-in code',
-        adminLoginCodes?.enabled()
-          ? (adminLoginCodes.canEmail() ? 'Staff get a 6-digit code by email after their password'
+      ['adminlogin', codeOn, 'Admin sign-in code',
+        codeOn
+          ? (adminLoginCodes.canEmail() ? (adminLoginCodes.mode === 'auto' ? 'Optional: off until a person switches it on for themselves in My account' : 'Staff get a 6-digit code by email after their password')
             : 'On, but email (SMTP) is not set up, so nobody can sign in. Set up SMTP, or ADMIN_LOGIN_OTP=false.')
           : adminLoginCodes?.mode === 'off' ? 'Switched off (ADMIN_LOGIN_OTP=false): the password alone signs in. Turn it on before launch.'
           : 'Off: email (SMTP) is not set up, so the password alone signs in. Set up SMTP, or ADMIN_LOGIN_OTP=true.',
-        adminLoginCodes?.enabled() && adminLoginCodes.canEmail() ? 'ok' : 'bad'],
+        codeOn && adminLoginCodes.canEmail() ? 'ok' : 'bad'],
       ['login', loginMode === 'twilio', 'Customer login codes', loginMode === 'twilio' ? 'Sent by SMS (Twilio Verify)' : loginMode === 'test' ? 'Test mode: the code is shown on screen. Turn off before launch.' : 'Off', loginMode === 'twilio' ? 'ok' : 'bad'],
       ...(() => { const c = chat?.status(); return [['chat', !!c?.on, 'Website chat assistant (Gemini)', !c?.on ? 'Off: set GEMINI_API_KEY (or GEMINI_API_KEYS) in the server settings' : c.mock ? `Mock mode (${c.model}): replies are not from Gemini` : `${c.model}, ${c.keys} key${c.keys === 1 ? '' : 's'} · limits: ${c.dailyLimit || 'no'} messages a day, ${c.perVisitorLimit || 'no limit'} per visitor`, c?.on && !c.mock ? 'ok' : 'wait']]; })()
     ].map(([key, on, label, detail, tone]) => ({ key, on, label, detail, tone }));

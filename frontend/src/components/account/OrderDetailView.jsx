@@ -3,8 +3,9 @@ import Link from 'next/link';
 import { ROUTES } from '../../utils/routes.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from '../ui/toast.js';
+import { cachedOrder, keepSame, putOrder, refresh } from '../../features/account/account-cache.js';
 import { account } from '../../features/account/account-state.js';
-import { day, dayDateTime, dayTime, orderStage, trackSteps } from '../../features/account/order-status.js';
+import { day, dayDateTime, orderStage, trackSteps } from '../../features/account/order-status.js';
 import { buyAgain } from '../../features/cart/reorder.js';
 import { inr } from '../../utils/format.js';
 import {
@@ -22,6 +23,7 @@ import {
 import HelpSection from './HelpModal.jsx';
 import ReturnModal, { itemReturnBadgeMeta, ReturnDetailBody, returnTotals } from './ReturnModal.jsx';
 import OrderReviewSection from './ReviewDialogs.jsx';
+import { AcSkeleton, StepsOl } from './AccountExtras.jsx';
 
 const SHIPPED_STEPS = ['shipped', 'out_for_delivery', 'delivered'];
 const PAY_BRANDS = {
@@ -43,50 +45,6 @@ async function copyText(value, msg = 'Copied') {
   } catch {
     toast(value);
   }
-}
-
-function StepsOl({ steps, ariaLabel = 'Order progress' }) {
-  const cls = steps.length !== 6 ? ` steps-${steps.length}` : '';
-  // the line waits (paused at the first step) until the tracker is on screen, then draws from the start
-  const olRef = useRef(null);
-  const [live, setLive] = useState(false);
-  useEffect(() => {
-    const el = olRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      setLive(true);
-      return undefined;
-    }
-    let timer;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          io.disconnect();
-          timer = setTimeout(() => setLive(true), 250);
-        }
-      },
-      { threshold: 0.6 }
-    );
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      clearTimeout(timer);
-    };
-  }, []);
-  return (
-    <ol ref={olRef} className={`ac-track${cls}${live ? ' live' : ''}`} aria-label={ariaLabel}>
-      {steps.map((s, idx) => (
-        <li
-          key={idx}
-          className={`${s.done ? 'done' : s.bad ? 'bad' : ''}${s.current ? ' current' : ''}`}
-          style={{ '--i': idx }}
-        >
-          <i aria-hidden="true">{s.done ? CHECK_SVG : s.bad ? '×' : ''}</i>
-          <b>{s.label}</b>
-          <small>{dayTime(s.at)}</small>
-        </li>
-      ))}
-    </ol>
-  );
 }
 
 function FoldBlock({ dotClass = '', dotIcon = CHECK_SVG, title, subtitle = '', extraBtn = null, defaultExpanded = false, children }) {
@@ -506,8 +464,9 @@ function PricePaymentCard({ order: o }) {
 }
 
 // Single order full detail view: tracking, items, returns, reviews, support help, address & payment breakdown.
-export default function OrderDetailView({ orderRefCode, onChange }) {
-  const [order, setOrder] = useState(null);
+export default function OrderDetailView({ orderRefCode }) {
+  // straight from My Orders when it is already loaded there, then refreshed below
+  const [order, setOrder] = useState(() => cachedOrder(orderRefCode));
   const [error, setError] = useState('');
 
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -520,17 +479,19 @@ export default function OrderDetailView({ orderRefCode, onChange }) {
   const returnModalRef = useRef(null);
   const reviewModalRef = useRef(null);
 
+  const latest = useRef(0);   // the newest request or change: an older answer arriving late is dropped
   const load = useCallback(async () => {
+    const mine = ++latest.current;
     setError('');
-    setOrder(null);
-    setCancelOpen(false);
-    setCancelReason('');
-    setCancelErr('');
     try {
       const o = await account.order(orderRefCode);
-      setOrder(o);
+      if (mine !== latest.current) return;
+      setOrder((prev) => keepSame(prev, o));
+      putOrder(o, false);
     } catch (err) {
-      setError(err.message);
+      if (mine !== latest.current) return;
+      if (err.code === 'auth' || err.code === 'not_found') setOrder(null);
+      setError(err.message);   // shown only when there is no order on screen
     }
   }, [orderRefCode]);
 
@@ -540,11 +501,13 @@ export default function OrderDetailView({ orderRefCode, onChange }) {
 
   const applyOrderUpdate = useCallback(
     async (next) => {
+      latest.current += 1;
       const updated = next || (await account.order(orderRefCode));
       setOrder(updated);
-      onChange?.();
+      putOrder(updated);
+      refresh('notifications');
     },
-    [orderRefCode, onChange]
+    [orderRefCode]
   );
 
   const handleBuyAgain = async () => {
@@ -573,7 +536,7 @@ export default function OrderDetailView({ orderRefCode, onChange }) {
     }
   };
 
-  if (error) {
+  if (error && !order) {
     return (
       <>
         <Link className="ac-back" href={ROUTES.orders}>
@@ -595,7 +558,7 @@ export default function OrderDetailView({ orderRefCode, onChange }) {
         <Link className="ac-back" href={ROUTES.orders}>
           ← All Orders
         </Link>
-        <p className="ac-loading" role="status">Loading the order…</p>
+        <AcSkeleton kind="detail" label="Loading the order…" />
       </>
     );
   }
@@ -686,7 +649,7 @@ export default function OrderDetailView({ orderRefCode, onChange }) {
                     {cancelErr}
                   </p>
                   <div className="ac-cancel-actions">
-                    <button className="ac-btn danger sm" type="submit" disabled={cancelling}>
+                    <button className="ac-btn danger sm" type="submit" disabled={cancelling} aria-busy={cancelling || undefined}>
                       {cancelling ? 'Cancelling…' : 'Yes, cancel order'}
                     </button>
                     <button
@@ -714,6 +677,7 @@ export default function OrderDetailView({ orderRefCode, onChange }) {
                 className="ac-btn ghost sm ac-btn-outline-green"
                 type="button"
                 disabled={reordering}
+                aria-busy={reordering || undefined}
                 onClick={handleBuyAgain}
               >
                 {reordering ? 'Opening…' : 'Buy again'}

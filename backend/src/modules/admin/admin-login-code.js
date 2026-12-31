@@ -1,17 +1,20 @@
 // The second step of signing in to the admin panel: after the right email and password, a 6-digit code is emailed to the
 // staff member's address and only the code finishes the sign-in. A stolen or guessed password alone is not enough.
-//   enabled()                   -> is the code asked for at all (see mode)
+//   enabled(admin)              -> is this account asked for the code (see mode and their own switch)
+//   setting(admin)              -> { on, canChange, canEmail }   what the switch on their My account page shows
+//   setOn(admin, on)            -> the same, after they turned the code on or off for their own account
 //   issue(admin, ip)            -> { step:'code', challenge, to, resendIn, expiresMinutes }   emails the code; no token yet
 //   verify(challenge, code)     -> the admin's id, once the code is right (the sign-in then continues in admins.service.js)
 // mode (ADMIN_LOGIN_OTP): 'on' always asks (and sign-in fails if the email cannot be sent, never skipping the code),
-// 'off' never asks, 'auto' asks when an email sender (SMTP) is set up. The code only ever travels by email: it is never in
+// 'off' never asks, 'auto' asks when an email sender (SMTP) is set up and the person has turned it on for their own
+// account with the switch on My account (admin_settings, 'login_code:<admin id>'; off until they do). 'on' and 'off' win over the switch. The code only ever travels by email: it is never in
 // an API answer, a page or a log line (there is no test mode for it), so without SMTP 'on' refuses to sign anyone in.
 // The challenge is "<admin id>.<random>", given back with the code. Codes are stored hashed in otp_codes (like the
 // customers' email codes), last 10 minutes, allow 5 tries, and a new code replaces the old one. Sending is limited like
 // every other code (code-limits.js).
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { adminLoginCodeEmail } from '../../lib/email-templates.js';
-import { badRequest, HttpError, unavailable } from '../../lib/errors.js';
+import { badRequest, conflict, HttpError, unavailable } from '../../lib/errors.js';
 import { sameSecret } from '../../lib/http.js';
 import { validEmail } from '../../lib/shared.js';
 import { checkCodeLimits, recordCodeRequest, RESEND_AFTER_SECONDS } from '../auth/code-limits.js';
@@ -27,9 +30,24 @@ function createAdminLoginCodes({ db, mailer = null, mode = 'auto', makeCode = ()
   // the hash covers which sign-in it is for, so a code only works with the challenge it was sent for
   const hash = (target, code) => createHash('sha256').update(`${target}|${code}`).digest('hex');
 
-  const enabled = () => mode === 'on' || (mode === 'auto' && !!mailer?.isReady);
+  // each account's own switch: off, unless they turned it on
+  const settingKey = admin => `login_code:${admin.id}`;
+  const switchedOn = async admin => (await db.one('SELECT value FROM admin_settings WHERE key = $1', [settingKey(admin)]))?.value === 'on';
+  const enabled = async admin => mode === 'on' || (mode === 'auto' && canEmail() && await switchedOn(admin));
   // can the code be emailed right now (false: SMTP is not set up)
   const canEmail = () => !!mailer?.isReady;
+
+  const setting = async admin => ({ on:await enabled(admin), canChange:mode === 'auto' && canEmail(), canEmail:canEmail() });
+
+  async function setOn(admin, on){
+    if (typeof on !== 'boolean') throw badRequest('Choose on or off.');
+    if (mode !== 'auto') throw conflict('fixed', `The sign-in code is fixed by ADMIN_LOGIN_OTP=${mode === 'on'} in the server settings. Leave that empty to use this switch.`);
+    if (!canEmail()) throw unavailable('Email (SMTP) is not set up, so sign-in codes cannot be sent.');
+    await db.query(
+      `INSERT INTO admin_settings (key, value) VALUES ($1, $2)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [settingKey(admin), on ? 'on' : 'off']);
+    return setting(admin);
+  }
 
   // an account whose sign-in is not an email address (the first owner when ADMIN_EMAIL is not set) gets its codes at the team inbox
   const recipient = admin => (validEmail(admin.email) ? admin.email : (mailer?.notifyTo || ''));
@@ -78,7 +96,7 @@ function createAdminLoginCodes({ db, mailer = null, mode = 'auto', makeCode = ()
     return adminId;
   }
 
-  return { enabled, canEmail, issue, verify, mode };
+  return { enabled, setting, setOn, canEmail, issue, verify, mode };
 }
 
 export { createAdminLoginCodes };

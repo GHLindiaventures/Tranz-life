@@ -65,18 +65,6 @@ const STATIC_LINK_GROUPS = [
     ]
   },
   {
-    id: 'smAccountTitle',
-    title: 'My Account',
-    note: '(log in required)',
-    href: '/account',
-    links: [
-      { href: '/account/orders', label: 'My Orders' },
-      { href: '/account/notifications', label: 'Notifications' },
-      { href: '/account/profile', label: 'My Profile' },
-      { href: '/account/addresses', label: 'Saved addresses' }
-    ]
-  },
-  {
     id: 'smPolicyTitle',
     title: 'Policies & Legal',
     href: '/policies',
@@ -116,7 +104,7 @@ function SitemapColumn({ col }) {
   );
 }
 
-// Interactive category directory mapped to Home sections, live product catalogue, published stories, account, and policies.
+// Interactive category directory mapped to Home sections, live product catalogue, published stories, and policies.
 export default function SitemapView() {
   const [shopCols, setShopCols] = useState(() => buildShopColumns(shopProducts()));
   const [storyCols, setStoryCols] = useState([]);
@@ -214,12 +202,6 @@ export default function SitemapView() {
                 <SiteLink href={group.href} onClick={group.quick ? markQuickHome : undefined}>
                   {group.title}
                 </SiteLink>
-                {group.note && (
-                  <>
-                    {' '}
-                    <small>{group.note}</small>
-                  </>
-                )}
               </h2>
               <p className="sm-links">
                 {group.links.map((item) => (

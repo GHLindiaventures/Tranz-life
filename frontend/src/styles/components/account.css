@@ -13,7 +13,6 @@
 .acct-menu{position:absolute;top:calc(100% + 12px);right:0;z-index:60;width:248px;padding:8px;border-radius:20px;background:#fff;--ground:#e9efe3;--line:rgba(31,70,35,.14);--ink:#1f4423;--muted:#4c6648;--faint:#7c9077;--sage:#6f9e4c;color:var(--ink);box-shadow:0 24px 50px -20px rgba(31,70,35,.45),0 0 0 1px rgba(31,70,35,.06);text-align:left}
 .acct-menu[hidden]{display:none}
 .acct-hi{display:grid;gap:1px;padding:10px 12px 12px;margin-bottom:6px;border-bottom:1px solid var(--line)}
-.acct-hi span{font-size:12.5px;color:var(--faint)}
 .acct-hi b{font-size:17px;font-weight:800;font-stretch:85%;color:var(--forest);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .acct-hi small{font-size:13px;color:var(--muted)}
 .acct-menu a,.acct-menu button{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border-radius:12px;font-size:15px;font-weight:600;color:var(--ink);text-decoration:none;text-align:left}
@@ -170,9 +169,11 @@ html.lg-open{overflow:hidden}
 .ev-title{margin:0;font-size:20px;font-weight:850;font-stretch:82%;color:var(--forest)}
 .ev-sent{margin:0;font-size:15px;color:var(--muted);line-height:1.5}
 .ev-sent b{color:var(--ink);word-break:break-all}
-.ev-code{width:100%;max-width:360px;border:1.5px solid var(--line-strong);border-radius:14px;padding:12px;text-align:center;font-size:28px;font-weight:800;letter-spacing:.5em;text-indent:.5em;font-variant-numeric:tabular-nums;outline:0;background:#fff}
-.ev-code:focus{border-color:var(--forest)}
-.ev-code[aria-invalid]{border-color:#b23c0a}
+.ev-copy,.ev-do{display:grid;gap:10px;min-width:0}
+.ev-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.ev-otp{flex:1 1 280px;max-width:380px}
+.ev .ev-code,.ev .ev-code:focus{position:absolute;inset:0;z-index:2;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;outline:0;opacity:0;background:none;box-shadow:none;font-size:24px;cursor:text}
+.ev .lg-otp-cell{height:52px}
 .ev-test{margin:0;padding:10px 12px;border-radius:12px;background:#fff4d9;color:#6d4c06;font-size:13.5px;line-height:1.4}
 .ev-test b{margin-right:6px}
 .ev-test code{font:inherit;font-weight:800;letter-spacing:.12em}
@@ -185,7 +186,8 @@ html.lg-open{overflow:hidden}
 .ev-fine{margin:0;font-size:13px;color:var(--faint);line-height:1.45}
 .ev [hidden]{display:none}
 .lg .ev-btn{justify-self:stretch;min-height:52px;font-size:16px}
-.lg .ev-code{max-width:none}
+.lg .ev-otp{flex-basis:100%;max-width:none}
+.lg .ev-btn{flex:1 0 100%}
 .lg .ev-extra{justify-self:center}
 
 @media (max-width:640px){
@@ -213,3 +215,20 @@ html.lg-open{overflow:hidden}
 .co-saved b{display:block;color:var(--ink)}
 .co-track{margin:14px 0 0;font-size:14.5px;color:var(--muted);text-align:center}
 .co-track a{color:var(--forest);font-weight:700}
+
+/* ---------- working buttons: Saving… / Deleting… / Sending… ----------
+   every action button that has started (aria-busy="true") shows a small turning ring before its words and a soft light
+   sweeping across it, and stays clearly lit (not the faded look of a button that cannot be used yet) */
+.ac-btn[aria-busy="true"],.ev-btn[aria-busy="true"]{position:relative;overflow:hidden;isolation:isolate;opacity:.92;cursor:progress;transform:none}
+.ac-btn[aria-busy="true"]::before,.ev-btn[aria-busy="true"]::before,
+.ac-link[aria-busy="true"]::before,.ev-link[aria-busy="true"]::before{content:"";display:inline-block;flex:none;width:1em;height:1em;margin-right:.55em;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;vertical-align:-.15em;animation:tlBusySpin .7s linear infinite}
+.ac-btn[aria-busy="true"]::after,.ev-btn[aria-busy="true"]::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.28) 50%,transparent 70%);transform:translateX(-100%);animation:tlBusySweep 1.3s ease-in-out infinite}
+.ac-btn.ghost[aria-busy="true"]::after,.ac-btn.danger-ghost[aria-busy="true"]::after{background:linear-gradient(100deg,transparent 30%,rgba(31,70,35,.1) 50%,transparent 70%)}
+.ac-link[aria-busy="true"],.ev-link[aria-busy="true"]{text-decoration:none;cursor:progress}
+@keyframes tlBusySpin{to{transform:rotate(360deg)}}
+@keyframes tlBusySweep{to{transform:translateX(100%)}}
+/* Windows "animation effects" off: the ring turns slowly, no sweep */
+@media (prefers-reduced-motion:reduce){
+  .ac-btn[aria-busy="true"]::before,.ev-btn[aria-busy="true"]::before,.ac-link[aria-busy="true"]::before,.ev-link[aria-busy="true"]::before{animation-duration:1.6s}
+  .ac-btn[aria-busy="true"]::after,.ev-btn[aria-busy="true"]::after{display:none}
+}

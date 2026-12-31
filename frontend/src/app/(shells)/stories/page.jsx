@@ -2,6 +2,7 @@ import '../../../styles/main.css';
 import '../../../styles/sections/stories.css';
 import BagDrawerShell from '../../../components/ui/BagDrawerShell.jsx';
 import PagesHeader from '../../../components/layout/PagesHeader.jsx';
+import InlineScript from '../../../components/layout/InlineScript.jsx';
 import SiteFooter from '../../../components/layout/SiteFooter.jsx';
 import ShellMain from '../../../components/seo/ShellMain.jsx';
 
@@ -13,7 +14,7 @@ const OLD_LINKS = "(function(){var h=decodeURIComponent(location.hash.slice(1));
 export default function StoriesPage() {
   return (
     <>
-      <script dangerouslySetInnerHTML={{ __html: OLD_LINKS }} />
+      <InlineScript html={OLD_LINKS} />
       <PagesHeader active="stories" showBag />
       <ShellMain id="stories" />
       <SiteFooter copyright="© 2026 TranzLife Biosciences" />

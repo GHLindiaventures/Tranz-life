@@ -26,6 +26,7 @@ import ComplianceView from './views/ComplianceView.jsx';
 import { CustomerDetailView, CustomersListView } from './views/CustomersViews.jsx';
 import DashboardView from './views/DashboardView.jsx';
 import EnquiriesView from './views/EnquiriesView.jsx';
+import NotificationsView from './views/NotificationsView.jsx';
 import InventoryView from './views/InventoryView.jsx';
 import { OrderDetailView, OrdersListView } from './views/OrdersViews.jsx';
 import ShipmentsView from './views/ShipmentsView.jsx';
@@ -43,6 +44,7 @@ const ALERTS_MS = 60000;
 
 const I = {
   home: 'M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z',
+  bell: 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0',
   orders: 'M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0',
   returns: 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
   shipments: 'M1 3h15v13H1zM16 8h4l3 3v5h-7zM5.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
@@ -68,7 +70,12 @@ const I = {
 };
 
 const NAV = [
-  [null, [['#/dashboard', 'Dashboard', I.home]]],
+  [
+    null,
+    [
+      ['#/dashboard', 'Dashboard', I.home]
+    ]
+  ],
   [
     'Sell',
     [
@@ -76,7 +83,8 @@ const NAV = [
       ['#/shipments', 'Shipments', I.shipments, { count: 'shipments' }],
       ['#/returns', 'Returns', I.returns, { count: 'returns' }],
       ['#/support', 'Support', I.support, { count: 'support' }],
-      ['#/payments', 'Payments', I.payments]
+      ['#/payments', 'Payments', I.payments],
+      ['#/notifications', 'Notifications', I.bell, { count: 'notifications' }]
     ]
   ],
   [
@@ -113,6 +121,10 @@ const NAV = [
   ]
 ];
 
+// the Notifications page shows each one with the icon of the page it opens
+const NOTIFICATION_ICONS = { order: I.orders, return: I.returns, support: I.support, enquiry: I.enquiries, review: I.reviews };
+const NOTIFICATIONS_SEEN = 'tl-admin-notifications-seen';   // when this browser last opened the Notifications page
+
 const PAGES = NAV.flatMap(([, links]) => links);
 
 // Phones and tablets show the same menu as tabs: one tab per group along the bottom of the screen, and that group's
@@ -128,6 +140,7 @@ const TAB_GROUPS = [
 
 const ROUTE_DEFS = [
   [/^#\/dashboard$/, 'dashboard', 'Dashboard'],
+  [/^#\/notifications$/, 'notifications', 'Notifications'],
   [/^#\/orders$/, 'orders_list', 'Orders'],
   [/^#\/orders\/(TL-[\w-]+)$/, 'order_detail', 'Orders'],
   [/^#\/shipments$/, 'shipments', 'Shipments'],
@@ -202,12 +215,13 @@ export default function AdminShell() {
   const [routeInfo, setRouteInfo] = useState({ key: 'dashboard', section: 'Dashboard', match: null, params: new URLSearchParams(), rawPath: '#/dashboard' });
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [lastAlerts, setLastAlerts] = useState({ items: [] });
-  const [counts, setCounts] = useState({ to_pack: 0, returns: 0, support: 0, enquiries: 0, licences: 0 });
+  const [counts, setCounts] = useState({ to_pack: 0, returns: 0, support: 0, enquiries: 0, licences: 0, notifications: 0 });
   const [unseen, setUnseen] = useState(0);
   const [theme, setThemeState] = useState('light');
   const [soundOn, setSoundOn] = useState(true);
   const [dashboardReloadKey, setDashboardReloadKey] = useState(0);
   const [ordersReloadKey, setOrdersReloadKey] = useState(0);
+  const [notifReloadKey, setNotifReloadKey] = useState(0);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
@@ -270,8 +284,29 @@ export default function AdminShell() {
     }));
   }, []);
 
+  // how many notifications came in since this browser last opened the page (kept per browser, like the sound setting)
+  const loadNotificationCount = useCallback(async () => {
+    try {
+      const seen = localStorage.getItem(NOTIFICATIONS_SEEN);
+      const { count, now } = await api(`/notifications/count${seen ? `?since=${encodeURIComponent(seen)}` : ''}`);
+      if (!seen) localStorage.setItem(NOTIFICATIONS_SEEN, now);
+      // opened while this was on its way: that count is out of date
+      if (seen && localStorage.getItem(NOTIFICATIONS_SEEN) !== seen) return;
+      setCounts((prev) => ({ ...prev, notifications: count }));
+      if (count && routeInfoRef.current.key === 'notifications') setNotifReloadKey((k) => k + 1);
+    } catch {}
+  }, []);
+
+  const onNotificationsSeen = useCallback((now) => {
+    try {
+      localStorage.setItem(NOTIFICATIONS_SEEN, now);
+    } catch {}
+    setCounts((prev) => ({ ...prev, notifications: 0 }));
+  }, []);
+
   const loadAlerts = useCallback(async () => {
     if (!adminRef.current) return lastAlertsRef.current;
+    loadNotificationCount();
     try {
       const next = await api('/alerts');
       lastAlertsRef.current = next;
@@ -289,7 +324,7 @@ export default function AdminShell() {
     } catch {
       return lastAlertsRef.current;
     }
-  }, []);
+  }, [loadNotificationCount]);
 
   const pulse = useCallback(async () => {
     if (!adminRef.current) return;
@@ -586,6 +621,7 @@ export default function AdminShell() {
     alertItems.reduce((n, a) => n + a.count, 0);
 
   const countMap = {
+    notifications: counts.notifications > 0 ? { val: counts.notifications, title: `${counts.notifications} new` } : null,
     orders: counts.to_pack > 0 ? { val: counts.to_pack, title: `${counts.to_pack} to pack` } : null,
     shipments:
       counts.ready_to_ship > 0 ? { val: counts.ready_to_ship, title: `${counts.ready_to_ship} paid, not shipped yet` } : null,
@@ -651,6 +687,16 @@ export default function AdminShell() {
     switch (key) {
       case 'dashboard':
         return <DashboardView {...commonProps} reloadSignal={dashboardReloadKey} />;
+      case 'notifications':
+        return (
+          <NotificationsView
+            {...commonProps}
+            icons={NOTIFICATION_ICONS}
+            seenAt={localStorage.getItem(NOTIFICATIONS_SEEN)}
+            onSeen={onNotificationsSeen}
+            reloadSignal={notifReloadKey}
+          />
+        );
       case 'orders_list':
         return <OrdersListView {...commonProps} reloadSignal={ordersReloadKey} />;
       case 'order_detail':
@@ -790,20 +836,29 @@ export default function AdminShell() {
             </p>
             <label className="field">
               <span>6-digit code</span>
-              <input
-                ref={codeRef}
-                id="signinCode"
-                className="signin-code"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                pattern="[0-9]*"
-                placeholder="000000"
-                aria-describedby="signinCodeHint"
-                value={codeInput}
-                onChange={onCodeInput}
-              />
+              {/* one real input, see-through, over six boxes that show its digits */}
+              <div className={`signin-otp${signinError && codeInput.length === 6 ? ' is-error' : ''}${signingIn ? ' is-busy' : ''}`}>
+                <input
+                  ref={codeRef}
+                  id="signinCode"
+                  className="signin-code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  pattern="[0-9]*"
+                  aria-describedby="signinCodeHint"
+                  value={codeInput}
+                  onChange={onCodeInput}
+                />
+                <div className="signin-otp-boxes" aria-hidden="true">
+                  {Array.from({ length: 6 }, (_, i) => (
+                    <span key={i} className={codeInput[i] ? 'filled' : i === codeInput.length ? 'active' : undefined}>
+                      {codeInput[i] || ''}
+                    </span>
+                  ))}
+                </div>
+              </div>
             </label>
             <div className="signin-code-actions">
               <button id="signinBack" className="btn ghost small" type="button" onClick={backToPassword}>
@@ -1032,8 +1087,8 @@ export default function AdminShell() {
           </header>
 
           {/* phones and tablets: the pages of the open bottom tab */}
-          {admin && openGroup[0] && (
-            <nav ref={subtabsRef} id="subtabs" className="subtabs" aria-label={`${openGroup[0]} pages`}>
+          {admin && openGroup[1].length > 1 && (
+            <nav ref={subtabsRef} id="subtabs" className="subtabs" aria-label={`${openGroup[0] || 'Home'} pages`}>
               {openGroup[1].map(([href, label, path, o = {}]) => {
                 const c = o.count ? countMap[o.count] : null;
                 return (

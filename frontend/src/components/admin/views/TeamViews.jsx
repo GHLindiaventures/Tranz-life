@@ -8,9 +8,70 @@ const ROLES = [
   ['owner', 'Owner: everything, including products, prices, refunds and the team']
 ];
 
+// The switch for the emailed code asked for after the password at sign-in. It is for the signed-in person's own account only.
+function LoginCodeCard() {
+  const [setting, setSetting] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api('/me/login-code')
+      .then((res) => active && setSetting(res))
+      .catch((err) => active && setError(err.message));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const change = async () => {
+    setBusy(true);
+    try {
+      const res = await api('/me/login-code', { on: !setting.on });
+      setSetting(res);
+      toast(res.on ? 'OTP is on. You will need your password and the emailed code.' : 'OTP is off. You sign in with your password only.');
+    } catch (err) {
+      toast(err.message, { tone: 'bad' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  let text = 'Loading…';
+  if (error) text = error;
+  else if (setting) {
+    text = setting.on
+      ? 'On: you enter your password, then a 6-digit code sent to your email.'
+      : 'Off: you sign in with your password only.';
+    if (!setting.canEmail) text += ' Set up email (SMTP) on the server to use the code.';
+    else if (!setting.canChange) text += ' This is fixed by ADMIN_LOGIN_OTP in the server settings; leave that empty to use this switch.';
+  }
+
+  return (
+    <section className="card section login-code">
+      <div>
+        <h2 id="loginCodeTitle">Email OTP at sign-in</h2>
+        <p className="hint">{text}</p>
+      </div>
+      <button
+        type="button"
+        className="switch"
+        role="switch"
+        aria-checked={!!setting?.on}
+        aria-labelledby="loginCodeTitle"
+        disabled={!setting?.canChange || busy}
+        onClick={change}
+      >
+        <i aria-hidden="true" />
+      </button>
+    </section>
+  );
+}
+
 export function TeamView({ admin }) {
   const [team, setTeam] = useState(null);
   const [error, setError] = useState(null);
+  const [busyId, setBusyId] = useState(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -53,7 +114,7 @@ export function TeamView({ admin }) {
 
   const editMember = (person) =>
     formDialog({
-      title: `Change ${person.name}`,
+      title: `Edit ${person.name}`,
       fields: [
         { name: 'name', label: 'Name', value: person.name, required: true },
         { name: 'email', label: 'Email', type: 'email', value: person.email, required: true },
@@ -63,13 +124,6 @@ export function TeamView({ admin }) {
           type: 'select',
           options: ROLES,
           value: person.role,
-          disabled: person.id === admin.id
-        },
-        {
-          name: 'active',
-          label: 'Can sign in',
-          type: 'checkbox',
-          value: person.active,
           disabled: person.id === admin.id
         },
         {
@@ -83,14 +137,43 @@ export function TeamView({ admin }) {
       submit: 'Save',
       onSubmit: (v) => {
         const body = { name: v.name, email: v.email };
-        if (person.id !== admin.id) {
-          body.role = v.role;
-          body.active = v.active;
-        }
+        if (person.id !== admin.id) body.role = v.role;
         if (v.password) body.password = v.password;
         return api(`/team/${person.id}`, body);
       }
     }).then((r) => r && refresh('Saved.'));
+
+  const deactivateMember = (person) =>
+    formDialog({
+      title: `Deactivate ${person.name}?`,
+      text: `${person.name} is signed out now and cannot sign in until you activate them again. Nothing is deleted.`,
+      fields: [],
+      submit: 'Deactivate',
+      danger: true,
+      onSubmit: () => api(`/team/${person.id}`, { active: false })
+    }).then((r) => r && refresh(`${person.name} is deactivated.`));
+
+  const activateMember = async (person) => {
+    setBusyId(person.id);
+    try {
+      await api(`/team/${person.id}`, { active: true });
+      await refresh(`${person.name} can sign in again.`);
+    } catch (err) {
+      toast(err.message, { tone: 'bad' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const deleteMember = (person) =>
+    formDialog({
+      title: `Delete ${person.name}?`,
+      text: `${person.email} is signed out and can no longer sign in. This cannot be undone. What they did stays in the history. To stop them only for now, use Deactivate.`,
+      fields: [],
+      submit: 'Delete',
+      danger: true,
+      onSubmit: () => api(`/team/${person.id}/delete`, {})
+    }).then((r) => r && refresh(`${person.name} was deleted.`));
 
   if (error) {
     return (
@@ -141,15 +224,38 @@ export function TeamView({ admin }) {
             },
             {
               title: 'Status',
-              cell: (p) => (p.active ? <Badge tone="ok">Active</Badge> : <Badge tone="bad">Switched off</Badge>)
+              cell: (p) => (p.active ? <Badge tone="ok">Active</Badge> : <Badge tone="bad">Inactive</Badge>)
             },
             { title: 'Last sign-in', class: 'hide-narrow', cell: (p) => (p.lastLoginAt ? dateTime(p.lastLoginAt) : 'Never') },
             {
               title: '',
               cell: (p) => (
-                <button className="btn small" type="button" onClick={() => editMember(p)}>
-                  Change
-                </button>
+                <div className="actions team-actions">
+                  <button className="btn small" type="button" onClick={() => editMember(p)}>
+                    Edit
+                  </button>
+                  {p.id !== admin.id && (
+                    <>
+                      {p.active ? (
+                        <button className="btn small" type="button" onClick={() => deactivateMember(p)}>
+                          Deactivate
+                        </button>
+                      ) : (
+                        <button
+                          className="btn small primary"
+                          type="button"
+                          disabled={busyId === p.id}
+                          onClick={() => activateMember(p)}
+                        >
+                          {busyId === p.id ? 'Activating…' : 'Activate'}
+                        </button>
+                      )}
+                      <button className="btn small danger" type="button" onClick={() => deleteMember(p)}>
+                        Delete
+                      </button>
+                    </>
+                  )}
+                </div>
               )
             }
           ]}
@@ -213,6 +319,8 @@ export function AdminAccountView({ admin }) {
           <dd>{admin.role === 'owner' ? 'Owner' : 'Staff'}</dd>
         </dl>
       </section>
+
+      <LoginCodeCard />
 
       <form className="card section" noValidate onSubmit={handleSubmit}>
         <h2>Change your password</h2>

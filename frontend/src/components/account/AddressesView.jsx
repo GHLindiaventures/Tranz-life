@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from '../ui/toast.js';
 import { STATES } from '../../data/shipping.js';
 import { account, setUser } from '../../features/account/account-state.js';
+import { AcHead, EmptyArt } from './AccountExtras.jsx';
 
 const PEN_SVG = (
   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -17,6 +18,19 @@ const BIN_SVG = (
     <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
     <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
     <path d="M10 11v6M14 11v6" />
+  </svg>
+);
+
+const HOME_SVG = (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4 11 12 4l8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.5a.5.5 0 0 1-.5-.5z" />
+  </svg>
+);
+
+const WORK_SVG = (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="3" y="7.5" width="18" height="12" rx="2" />
+    <path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5M3 12.5h18" />
   </svg>
 );
 
@@ -253,6 +267,7 @@ export default function AddressesView({ user }) {
   const list = user?.addresses || [];
   const editingId = formFor && formFor !== 'new' ? formFor : null;
 
+  const [defaulting, setDefaulting] = useState(null);   // the address being made the default, while it saves
   const runChange = async (action, doneMessage) => {
     try {
       setUser(await action());
@@ -262,23 +277,28 @@ export default function AddressesView({ user }) {
       toast(err.message);
     }
   };
+  const makeDefault = async id => {
+    if (defaulting) return;
+    setDefaulting(id);
+    try { await runChange(() => account.makeDefault(id), 'Default address changed'); }
+    finally { setDefaulting(null); }
+  };
 
   return (
     <>
       {/* heading and the add button share one line */}
-      <div className="ac-head-row">
-        <h1 className="ac-h">Manage addresses</h1>
+      <AcHead icon="addresses" title="Manage addresses" sub="The places we deliver your orders to.">
         {formFor !== 'new' && (
           <button className="ac-btn sm" type="button" onClick={() => setFormFor('new')}>
             + Add a new address
           </button>
         )}
-      </div>
+      </AcHead>
       {formFor === 'new' && (
         <AddressForm initial={EMPTY_FORM} editId="" onCancel={() => setFormFor(null)} onSaved={() => setFormFor(null)} />
       )}
 
-      <div className="ac-list">
+      <div className="ac-list ac-addresses">
         {list.map((a) =>
           a.id === editingId ? (
             <AddressForm
@@ -289,8 +309,9 @@ export default function AddressesView({ user }) {
               onSaved={() => setFormFor(null)}
             />
           ) : (
-            <article className="ac-card ac-address" key={a.id}>
+            <article className={`ac-card ac-address${a.isDefault ? ' is-default' : ''}`} key={a.id}>
               <p className="ac-tags">
+                <span className="ac-addr-ic">{a.label === 'work' ? WORK_SVG : HOME_SVG}</span>
                 <span className="ac-tag">{a.label === 'work' ? 'Work' : 'Home'}</span>
                 {a.isDefault && <span className="ac-tag def">Default</span>}
               </p>
@@ -333,9 +354,11 @@ export default function AddressesView({ user }) {
                   <button
                     className="ac-link"
                     type="button"
-                    onClick={() => runChange(() => account.makeDefault(a.id), 'Default address changed')}
+                    disabled={!!defaulting}
+                    aria-busy={defaulting === a.id || undefined}
+                    onClick={() => makeDefault(a.id)}
                   >
-                    Make default
+                    {defaulting === a.id ? 'Saving…' : 'Make default'}
                   </button>
                 </p>
               )}
@@ -345,7 +368,11 @@ export default function AddressesView({ user }) {
       </div>
 
       {!list.length && formFor !== 'new' && (
-        <p className="ac-quiet">No saved addresses yet. Addresses you deliver to while logged in are saved here too.</p>
+        <div className="ac-card ac-empty">
+          <EmptyArt />
+          <h2>No saved addresses yet</h2>
+          <p>Addresses you deliver to while logged in are saved here too.</p>
+        </div>
       )}
 
       <DeleteAddressDialog address={toDelete} onClose={() => setToDelete(null)} />

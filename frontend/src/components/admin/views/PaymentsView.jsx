@@ -9,6 +9,7 @@ const KINDS = [
   ['all', 'All'],
   ['upi', 'UPI'],
   ['card', 'Card'],
+  ['cod', 'COD'],
   ['refunded', 'Refunded'],
   ['failed', 'Failed'],
   ['disputes', 'Disputes']
@@ -63,7 +64,7 @@ function MethodCell({ p }) {
     return (
       <>
         Cash on delivery
-        <span className="sub">Collected by the courier</span>
+        <span className="sub">{p.entry === 'due' ? 'Paid to the courier at the door' : 'Collected by the courier'}</span>
       </>
     );
   }
@@ -94,6 +95,9 @@ function paymentSourceLabel(p) {
 
 function PaymentRowBadge({ p }) {
   if (p.entry === 'refund') return <Badge tone="info">Refund completed</Badge>;
+  if (p.entry === 'due') {
+    return p.via === 'cod_failed' ? <Badge tone="bad">Delivery failed</Badge> : <Badge tone="wait">To collect</Badge>;
+  }
   if (p.duplicate) return <Badge tone="bad">Paid twice: refund</Badge>;
   if (p.refundedTotal >= p.amount && p.refundedTotal > 0) {
     return (
@@ -210,11 +214,11 @@ export default function PaymentsView({ params }) {
     data?.refundsDue?.length && data.refundsDue.every((r) => r.kind === 'return')
       ? '#/returns?status=refund_due'
       : '#/orders?status=refund_due';
-  const itemWord = kind === 'refunded' ? 'refund' : kind === 'all' ? 'transaction' : 'payment';
+  const itemWord = kind === 'refunded' ? 'refund' : kind === 'all' ? 'transaction' : kind === 'cod' ? 'COD order' : 'payment';
 
   return (
     <div className="page">
-      <PageHead title="Payments" sub="All UPI & Card payments, completed refunds, and net settlements." />
+      <PageHead title="Payments" sub="All UPI, card and cash on delivery payments, completed refunds, and net settlements." />
 
       <nav className="tabs" aria-label="Transaction type">
         {KINDS.map(([k, label]) => (
@@ -236,7 +240,7 @@ export default function PaymentsView({ params }) {
       {error ? (
         <Problem err={error} />
       ) : !data ? (
-        <Loading />
+        <Loading kind="stats" />
       ) : (
         <>
           {!data.online && (
@@ -253,7 +257,8 @@ export default function PaymentsView({ params }) {
                 {compactInr(data.last30.amount)}
               </span>
               <span className="stat-sub">
-                {plural(data.last30.count, 'payment')} · {num(data.last30.upi ?? 0)} UPI · {num(data.last30.card ?? 0)} Card
+                {plural(data.last30.count, 'payment')} · {num(data.last30.upi ?? 0)} UPI · {num(data.last30.card ?? 0)} Card ·{' '}
+                {num(data.last30.cod ?? 0)} COD
               </span>
             </div>
 
@@ -302,7 +307,10 @@ export default function PaymentsView({ params }) {
                 ) : (
                   <Empty text={kind === 'refunded' ? 'No completed refunds yet.' : 'No transactions here yet.'} />
                 )}
-                <p className="pager faint">{data.total ? plural(data.total, itemWord) : null}</p>
+                <p className="pager faint">
+                  {data.total ? plural(data.total, itemWord) : null}
+                  {kind === 'cod' && data.codDue > 0 && ` · ${inr(data.codDue)} still to collect`}
+                </p>
                 <Pager page={page} pages={data.pages} go={(p) => setPage(p)} />
               </>
             )}

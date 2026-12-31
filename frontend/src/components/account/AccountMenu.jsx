@@ -156,7 +156,6 @@ export default function AccountMenu() {
       </button>
       <div className="acct-menu" id="acctMenu" hidden={!menuOpen}>
         <p className="acct-hi">
-          <span>Hello,</span>
           <b>{user?.name || 'TranzLife customer'}</b>
           <small>{user ? loginLabel(user) : ''}</small>
         </p>

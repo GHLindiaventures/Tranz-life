@@ -12,10 +12,14 @@
 //   GET  /api/admin/team                 -> { team }                                                    (owner)
 //   POST /api/admin/team                 { name, email, role, password } -> { admin }                   (owner)
 //   POST /api/admin/team/:id             { name?, email?, role?, active?, password? } -> { admin }      (owner)
+//   POST /api/admin/team/:id/delete      -> { ok }   the account is gone for good, its history stays   (owner)
+//   GET  /api/admin/me/login-code        -> { on, canChange, canEmail }   is the emailed code asked for on my account
+//   POST /api/admin/me/login-code        { on } -> the same
 //   GET  /api/admin/search?q=            -> { orders, customers, products }   the search box (Ctrl+K)
 //   GET  /api/admin/alerts               -> { items }                         the bell: work waiting, stock, enquiries, licences
 //   GET  /api/admin/system               -> { checks, database, counts, server }   System health
-// and the routes of each area: reports, orders, products, customers, payments, enquiries, certificates, activity.
+// and the routes of each area: reports, orders, products, customers, payments, enquiries, certificates, activity,
+// notifications.
 // Every change made behind the sign-in is written to the activity log (activity.middleware.js).
 //
 // The panel is the website's own admin page (frontend/, Next.js), served at /admin. /api/admin sends the browser there.
@@ -27,6 +31,7 @@ import { rateLimit } from '../../lib/http.js';
 import { recordActivity } from '../activity/activity.middleware.js';
 import { insertActivity } from '../activity/activity.repo.js';
 import { activityRoutes } from '../activity/activity.routes.js';
+import { notificationsRoutes } from './notifications.routes.js';
 import { requireAdmin, requireOwner } from '../auth/auth.middleware.js';
 import { endSession } from '../auth/sessions.js';
 import { certificatesAdminRoutes } from '../compliance/certificates.routes.js';
@@ -55,12 +60,12 @@ function adminRoutes({ db, admins, loginCodes, orderAdmin, shipping = null, cust
 
   // the panel itself is the website's /admin page
   r.get('/admin', (req, res) => res.redirect(302, adminPageUrl));
-  // step 1: the password. With the emailed code on (loginCodes.enabled()) the answer is { step:'code', challenge, … } and
+  // step 1: the password. With the emailed code on (loginCodes.enabled(admin)) the answer is { step:'code', challenge, … } and
   // no token yet; with it off, the token straight away.
   r.post('/admin/login', async (req, res) => {
     limitLogin(req.ip);
     const admin = await admins.authenticate(req.body.email, req.body.password);
-    if (!loginCodes.enabled()) return res.json(await signedIn(admin));
+    if (!await loginCodes.enabled(admin)) return res.json(await signedIn(admin));
     res.json(await loginCodes.issue(admin, req.ip));
   });
   // step 2: the 6-digit code from the email (and the challenge step 1 gave) -> the token
@@ -86,6 +91,13 @@ function adminRoutes({ db, admins, loginCodes, orderAdmin, shipping = null, cust
   panel.post('/team/:id', requireOwner, async (req, res) => {
     res.json({ admin:await admins.updateStaff(req.admin, req.params.id, req.body, req.adminToken) });
   });
+  panel.post('/team/:id/delete', requireOwner, async (req, res) => {
+    const { name, email, role } = await admins.removeStaff(req.admin, req.params.id);
+    req.body = { name, email, role };   // for the activity log: afterwards the id alone says nothing
+    res.json({ ok:true });
+  });
+  panel.get('/me/login-code', async (req, res) => res.json(await loginCodes.setting(req.admin)));
+  panel.post('/me/login-code', async (req, res) => res.json(await loginCodes.setOn(req.admin, req.body.on)));
   panel.get('/search', async (req, res) => res.json(await workspace.search(req.query.q)));
   panel.get('/alerts', async (req, res) => res.json(await workspace.alerts()));
   panel.get('/system', async (req, res) => res.json(await workspace.system()));
@@ -103,7 +115,7 @@ function adminRoutes({ db, admins, loginCodes, orderAdmin, shipping = null, cust
   });
   panel.use(reportsRoutes({ reports }), ordersAdminRoutes({ orderAdmin }), ...(shipping ? [shippingAdminRoutes({ shipping })] : []), productsAdminRoutes({ products }), storiesAdminRoutes({ stories }), customersAdminRoutes({ customerAdmin }),
     paymentsAdminRoutes({ paymentAdmin }), enquiriesAdminRoutes({ enquiries }), certificatesAdminRoutes({ certificates }),
-    returnsAdminRoutes({ returns }), supportAdminRoutes({ support }), activityRoutes({ db }));
+    returnsAdminRoutes({ returns }), supportAdminRoutes({ support }), activityRoutes({ db }), notificationsRoutes({ db }));
   r.use('/admin', panel);
 
   return r;

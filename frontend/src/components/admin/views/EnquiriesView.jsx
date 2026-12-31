@@ -173,7 +173,7 @@ export default function EnquiriesView({ params, alerts }) {
         {error ? (
           <Problem err={error} />
         ) : !data ? (
-          <Loading text="Loading enquiries…" />
+          <Loading kind="cards" text="Loading enquiries…" />
         ) : (
           <>
             {data.enquiries.length ? (

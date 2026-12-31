@@ -34,7 +34,7 @@ function shipQuery({ tab, q, page }) {
 // Book courier / Print label, right in the list
 function RowActions({ order: o, onDone }) {
   const [busy, setBusy] = useState(false);
-  const canBook = o.courierBooking && o.status === 'paid' && [null, 'packed', 'returned'].includes(o.deliveryStep);
+  const canBook = o.courierBooking && (o.status === 'paid' || o.status === 'cod') && [null, 'packed', 'returned'].includes(o.deliveryStep);
   const canLabel = o.courierBooking && o.shipment?.booked && ['shipped', 'out_for_delivery'].includes(o.deliveryStep);
   if (!canBook && !canLabel) return null;
 
@@ -128,7 +128,7 @@ function columns(reload) {
           {o.status === 'cod' && (
             <>
               {' '}
-              <Badge tone="wait">COD · collect {inr(o.total)}</Badge>
+              <Badge tone="wait">COD · to collect</Badge>
             </>
           )}
         </>
@@ -483,48 +483,46 @@ export default function ShipmentsView({ params, refreshCounts, admin }) {
         />
       )}
 
-      <nav className="tabs section" aria-label="Shipment stage">
-        {TABS.map(([key, label]) => (
-          <a
-            key={key}
-            href={adminPath(`#/shipments?${shipQuery({ tab: key, q: qVal, page: 1 })}`)}
-            aria-current={key === tab ? 'page' : undefined}
-            onClick={(e) => {
-              e.preventDefault();
-              setTab(key);
+      {/* the stages and the search in one row; the search drops below only when there is no room */}
+      <div className="tabs-row section">
+        <nav className="tabs" aria-label="Shipment stage">
+          {TABS.map(([key, label]) => (
+            <a
+              key={key}
+              href={adminPath(`#/shipments?${shipQuery({ tab: key, q: qVal, page: 1 })}`)}
+              aria-current={key === tab ? 'page' : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                setTab(key);
+                setPage(1);
+              }}
+            >
+              {label}
+              {data && <em>{num(data.counts[key] || 0)}</em>}
+            </a>
+          ))}
+        </nav>
+        <input
+          type="search"
+          aria-label="Search shipments"
+          placeholder="Order number, name, phone or email"
+          value={searchInput}
+          onChange={(e) => {
+            const val = e.target.value;
+            setSearchInput(val);
+            clearTimeout(typingRef.current);
+            typingRef.current = setTimeout(() => {
+              setQVal(val.trim());
               setPage(1);
-            }}
-          >
-            {label}
-            {data && <em>{num(data.counts[key] || 0)}</em>}
-          </a>
-        ))}
-      </nav>
+            }, 350);
+          }}
+        />
+      </div>
       {about && (
         <p className="hint" style={{ margin: '10px 0 16px' }}>
           {about}
         </p>
       )}
-
-      <div className="filters">
-        <label className="field">
-          <span>Search</span>
-          <input
-            type="search"
-            placeholder="Order number, name, phone or email"
-            value={searchInput}
-            onChange={(e) => {
-              const val = e.target.value;
-              setSearchInput(val);
-              clearTimeout(typingRef.current);
-              typingRef.current = setTimeout(() => {
-                setQVal(val.trim());
-                setPage(1);
-              }, 350);
-            }}
-          />
-        </label>
-      </div>
 
       {error ? (
         <Problem err={error} />

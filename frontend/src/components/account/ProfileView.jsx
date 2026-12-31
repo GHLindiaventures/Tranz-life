@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from '../ui/toast.js';
 import { account, loginLabel, setUser } from '../../features/account/account-state.js';
 import { emailProblem } from '../../utils/email-check.js';
+import { AcHead } from './AccountExtras.jsx';
 import EmailVerifyBox from './EmailVerifyBox.jsx';
 
 // Profile information view: full name, gender, contact email + verification box, and read-only login ID.
@@ -15,7 +16,9 @@ export default function ProfileView({ user }) {
   const [fieldErr, setFieldErr] = useState({});
   const [formErr, setFormErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false); // a code is being emailed
 
+  const sendingRef = useRef(false);
   const nameRef = useRef(null);
   const emailRef = useRef(null);
 
@@ -39,6 +42,9 @@ export default function ProfileView({ user }) {
   };
 
   const startVerify = async (targetEmail) => {
+    if (sendingRef.current) return; // a second click must not ask for a second code
+    sendingRef.current = true;
+    setSending(true);
     setFieldErr({});
     setFormErr('');
     try {
@@ -46,9 +52,19 @@ export default function ProfileView({ user }) {
       setVerifySent(sent);
       setVerifyTarget(targetEmail);
     } catch (err) {
+      // "Please wait N seconds" means a code was emailed moments ago and still works: open the box to enter it
+      const wait = /wait (\d+) seconds/i.exec(err.message || '');
+      if (wait) {
+        setVerifySent({ to: targetEmail, resendIn: Number(wait[1]) });
+        setVerifyTarget(targetEmail);
+        return;
+      }
       setVerifyTarget(null);
       setVerifySent(null);
       applyServerError({ ...err, message: err.message, field: err.field || 'email' });
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
     }
   };
 
@@ -84,6 +100,8 @@ export default function ProfileView({ user }) {
   };
 
   const boxOpen = Boolean(verifyTarget && verifySent);
+  // the saved address is in the field, so its status (Verified, or a Verify button) belongs next to it
+  const savedShown = Boolean(user?.email) && email.trim().toLowerCase() === user.email.toLowerCase();
   // Save stays off until something differs from the saved profile, so no empty update calls
   const hasChanges =
     name.trim() !== (user?.name || '').trim() ||
@@ -92,9 +110,9 @@ export default function ProfileView({ user }) {
 
   return (
     <>
-      <h1 className="ac-h">Profile information</h1>
-      <form className="ac-card ac-form" noValidate onSubmit={handleSubmit}>
-        <div className="ac-field full">
+      <AcHead icon="profile" title="Profile information" sub="Your name, email and login details." />
+      <form className="ac-card ac-form ac-profile" noValidate onSubmit={handleSubmit}>
+        <div className="ac-field">
           <label htmlFor="pf-name">Full name</label>
           <input
             ref={nameRef}
@@ -109,7 +127,7 @@ export default function ProfileView({ user }) {
           <small className="ac-ferr">{fieldErr.name || ''}</small>
         </div>
 
-        <fieldset className="ac-field full">
+        <fieldset className="ac-field">
           <legend>Gender</legend>
           <div className="ac-radios">
             {[
@@ -131,40 +149,49 @@ export default function ProfileView({ user }) {
           </div>
         </fieldset>
 
-        <div className="ac-field full">
+        <div className="ac-field">
           <label htmlFor="pf-email">Email address</label>
-          <input
-            ref={emailRef}
-            id="pf-email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            maxLength={120}
-            placeholder="you@example.com"
-            aria-invalid={fieldErr.email ? 'true' : undefined}
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              if (verifyTarget) {
-                setVerifyTarget(null);
-                setVerifySent(null);
-              }
-            }}
-          />
-          <small className="ac-ferr">{fieldErr.email || ''}</small>
-          {!user?.email ? (
-            <small className="ac-hint">We send your order updates here. We will email you a code to verify it.</small>
-          ) : user.emailVerified ? (
-            <span className="ac-verified" hidden={boxOpen}>
-              <i aria-hidden="true">✓</i> Verified
-            </span>
-          ) : (
-            <span className="ac-unverified" hidden={boxOpen}>
-              Not verified{' '}
-              <button type="button" className="ac-linkbtn" onClick={() => startVerify(user.email)}>
-                Verify now
+          <div className="ac-mail">
+            <input
+              ref={emailRef}
+              id="pf-email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              maxLength={120}
+              placeholder="you@example.com"
+              aria-invalid={fieldErr.email ? 'true' : undefined}
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (verifyTarget) {
+                  setVerifyTarget(null);
+                  setVerifySent(null);
+                }
+              }}
+            />
+            {savedShown && !boxOpen && (user.emailVerified ? (
+              <span className="ac-verified">
+                <i aria-hidden="true">✓</i> Verified
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="ac-mail-verify"
+                disabled={sending}
+                aria-busy={sending || undefined}
+                onClick={() => startVerify(user.email)}
+              >
+                {sending ? 'Sending code…' : 'Verify'}
               </button>
-            </span>
+            ))}
+          </div>
+          <small className="ac-ferr">{fieldErr.email || ''}</small>
+          {!boxOpen && !savedShown && (
+            <small className="ac-hint">We send your order updates here. Save, and we will email you a code to verify it.</small>
+          )}
+          {!boxOpen && savedShown && !user.emailVerified && (
+            <small className="ac-hint ac-mail-todo">Verify your email to receive order updates.</small>
           )}
         </div>
 
@@ -187,7 +214,7 @@ export default function ProfileView({ user }) {
           )}
         </div>
 
-        <div className="ac-field full">
+        <div className="ac-field">
           <label htmlFor="pf-login">You log in with</label>
           <input id="pf-login" value={loginLabel(user)} readOnly />
           <small className="ac-hint">

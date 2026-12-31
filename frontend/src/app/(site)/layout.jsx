@@ -1,4 +1,5 @@
 import Fonts from '../../components/layout/Fonts.jsx';
+import InlineScript from '../../components/layout/InlineScript.jsx';
 import ChatMount from '../../components/chat/ChatMount.jsx';
 import '../../styles/main.css';
 
@@ -20,7 +21,7 @@ export default function SiteLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: BOOT }} />
+        <InlineScript html={BOOT} />
         <Fonts />
         <style dangerouslySetInnerHTML={{ __html: FIRST_PAINT }} />
       </head>

@@ -282,7 +282,8 @@ function createOrderService({ db, razorpay, payments, customers, products, rates
   async function myOrder(customerId, ref){
     const order = REF_PATTERN.test(ref || '') ? await repo.getOrder(db, ref) : null;
     if (!order || String(order.customerId) !== String(customerId)) throw notFound('We could not find that order in your account.');
-    if (order.status === 'awaiting_payment') await payments.check(order);
+    if (order.status !== 'awaiting_payment') return customerView(order);
+    await payments.check(order);
     return customerView(await repo.getOrder(db, ref));
   }
 

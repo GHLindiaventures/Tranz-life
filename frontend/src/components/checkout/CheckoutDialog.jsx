@@ -564,7 +564,7 @@ export default function CheckoutDialog() {
                 shipping: null,
                 total: est.subtotal,
                 deliveryNote:
-                  quote.state === 'loading' ? 'Checking…' : quote.state === 'error' ? 'Not available' : 'Enter your PIN code'
+                  reordering ? 'Updating…' : quote.state === 'loading' ? 'Checking…' : quote.state === 'error' ? 'Not available' : 'Enter your PIN code'
               };
     } catch { }
   }

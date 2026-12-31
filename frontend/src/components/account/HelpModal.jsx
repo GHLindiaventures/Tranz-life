@@ -220,8 +220,8 @@ export default function HelpSection({ order, onOrderUpdated }) {
               </p>
 
               <div className="ac-cancel-actions">
-                <button className="ac-btn sm" type="submit" disabled={busy}>
-                  Submit request
+                <button className="ac-btn sm" type="submit" disabled={busy} aria-busy={busy || undefined}>
+                  {busy ? 'Sending…' : 'Submit request'}
                 </button>
                 {hasList && (
                   <button

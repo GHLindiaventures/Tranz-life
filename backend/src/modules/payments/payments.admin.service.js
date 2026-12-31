@@ -1,9 +1,11 @@
-// The admin panel's Payments ledger (Flipkart-style): every payment received ('upi' and 'card'),
+// The admin panel's Payments ledger (Flipkart-style): every payment received ('upi', 'card' and 'cod'),
+// cash on delivery still to be collected (listed, but not counted as received until the order is delivered),
 // every completed refund (cancelled orders and completed returns), refunds still due, and net 30-day totals.
 import { RETURN_REASON_LABELS } from '../../lib/shared.js';
 
 const PAGE_SIZE = 50;
-const KINDS = ['all', 'upi', 'card', 'refunded'];
+const KINDS = ['all', 'upi', 'card', 'cod', 'refunded'];
+const METHODS = ['upi', 'card', 'cod'];
 
 const ORDER_METHOD_SQL = `CASE
   WHEN coalesce(
@@ -19,7 +21,8 @@ const ORDER_REFUNDED_TOTAL_SQL = `least(o.total,
   coalesce((SELECT sum(rr.refund_amount) FROM return_requests rr WHERE rr.order_id = o.id AND rr.type = 'return' AND rr.refunded_at IS NOT NULL), 0)
 )::int`;
 
-// Unified ledger: positive 'payment' entries + negative 'refund' entries, newest first.
+// Unified ledger: positive 'payment' entries, 'due' entries (cash the courier has yet to collect: no money in yet) and
+// negative 'refund' entries, newest first.
 const LEDGER = `
   SELECT
     'payment' AS entry,
@@ -73,6 +76,26 @@ const LEDGER = `
     NULL::text AS last4
   FROM orders o
   WHERE o.paid_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id)
+  UNION ALL
+  SELECT
+    'due' AS entry,
+    'cod' AS kind,
+    o.order_ref AS reference,
+    NULL::text AS req_ref,
+    o.order_ref,
+    o.ship_name AS name,
+    'cod' AS method,
+    NULL::text AS vpa,
+    o.total AS amount,
+    0 AS refunded_total,
+    o.created_at,
+    false AS duplicate,
+    -- not delivered and on its way back: that cash is not coming unless it is sent again
+    CASE WHEN o.delivery_step = 'returned' THEN 'cod_failed' ELSE 'cod_due' END AS via,
+    NULL::text AS brand,
+    NULL::text AS last4
+  FROM orders o
+  WHERE o.status = 'cod'
   UNION ALL
   SELECT
     'refund' AS entry,
@@ -161,10 +184,10 @@ function createPaymentAdminService({ db, online = false }){
     const page = Math.max(1, Math.min(10000, Number.parseInt(query.page, 10) || 1));
     const where = kind === 'refunded'
       ? "WHERE entry = 'refund'"
-      : (kind === 'upi' || kind === 'card')
-        ? "WHERE entry = 'payment' AND method = $1"
+      : METHODS.includes(kind)
+        ? "WHERE entry IN ('payment', 'due') AND method = $1"
         : '';
-    const params = (kind === 'upi' || kind === 'card') ? [kind] : [];
+    const params = METHODS.includes(kind) ? [kind] : [];
     const [rows, countsRow, summary, refundsDue, refunded] = await Promise.all([
       db.query(`SELECT * FROM (${LEDGER}) r ${where} ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, PAGE_SIZE, (page - 1) * PAGE_SIZE]),
@@ -172,6 +195,8 @@ function createPaymentAdminService({ db, online = false }){
                 count(*) AS all,
                 count(*) FILTER (WHERE entry = 'payment' AND method = 'upi') AS upi,
                 count(*) FILTER (WHERE entry = 'payment' AND method = 'card') AS card,
+                count(*) FILTER (WHERE entry IN ('payment', 'due') AND method = 'cod') AS cod,
+                coalesce(sum(amount) FILTER (WHERE via = 'cod_due'), 0) AS cod_due,
                 count(*) FILTER (WHERE entry = 'refund') AS refunded
               FROM (${LEDGER}) r`),
       db.one(`SELECT
@@ -180,6 +205,7 @@ function createPaymentAdminService({ db, online = false }){
                 count(*) FILTER (WHERE entry = 'payment' AND duplicate) AS duplicates,
                 count(*) FILTER (WHERE entry = 'payment' AND method = 'upi') AS upi,
                 count(*) FILTER (WHERE entry = 'payment' AND method = 'card') AS card,
+                count(*) FILTER (WHERE entry = 'payment' AND method = 'cod') AS cod,
                 count(*) FILTER (WHERE entry = 'refund') AS refunded_count,
                 coalesce(sum(amount) FILTER (WHERE entry = 'refund'), 0) AS refunded_amount
               FROM (${LEDGER}) r WHERE created_at > now() - interval '30 days'`),
@@ -211,6 +237,7 @@ function createPaymentAdminService({ db, online = false }){
       all:Number(countsRow.all),
       upi:Number(countsRow.upi),
       card:Number(countsRow.card),
+      cod:Number(countsRow.cod),
       refunded:Number(countsRow.refunded)
     };
     const total = counts[kind] ?? counts.all;
@@ -218,9 +245,10 @@ function createPaymentAdminService({ db, online = false }){
     const refundedAmount = Number(summary.refunded_amount);
     return {
       payments:rows.map(toEntry), counts, page, pages:Math.max(1, Math.ceil(total / PAGE_SIZE)), total,
+      codDue:Number(countsRow.cod_due),
       last30:{
         count:Number(summary.n), amount:receivedAmount, duplicates:Number(summary.duplicates),
-        upi:Number(summary.upi), card:Number(summary.card),
+        upi:Number(summary.upi), card:Number(summary.card), cod:Number(summary.cod),
         refundedCount:Number(summary.refunded_count), refundedAmount, netAmount:receivedAmount - refundedAmount
       },
       refundsDue:refundsDue.map(toRefundDue), refunds:refunded.map(toRefundDone), online

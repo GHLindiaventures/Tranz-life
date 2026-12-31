@@ -75,7 +75,7 @@ export function ProductsListView({ admin, go }) {
       {error ? (
         <Problem err={error} />
       ) : !products ? (
-        <Loading />
+        <Loading kind="thumbs" />
       ) : rows.length ? (
         <DataTable
           rows={rows}
@@ -196,7 +196,7 @@ export function ProductFormView({ id, admin, go }) {
         <AdminLink className="back" href="#/products">
           ← Products
         </AdminLink>
-        <Loading />
+        <Loading kind="form" />
       </div>
     );
   }

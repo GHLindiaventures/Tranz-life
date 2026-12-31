@@ -45,6 +45,14 @@ async function updateAdmin(db, id, { email, name, role, active }){
     [id, email, name, role, active]));
 }
 
+// their sessions go with them; what they did (orders, stock, activity log) stays, with the name written there
+async function deleteAdmin(db, id){
+  await db.tx(async t => {
+    await t.query('DELETE FROM admin_settings WHERE key = $1', [`login_code:${id}`]);
+    await t.query('DELETE FROM admins WHERE id = $1', [id]);
+  });
+}
+
 async function emailTaken(db, email, exceptId){
   return !!await db.one('SELECT 1 FROM admins WHERE email = $1 AND id <> $2', [email, exceptId]);
 }
@@ -58,6 +66,6 @@ async function recordAdminLogin(db, id){
 }
 
 export {
-  countAdmins, countActiveOwners, findAdminForSignIn, findAdminById, passwordHashOf, listAdmins, insertAdmin, updateAdmin,
+  countAdmins, countActiveOwners, findAdminForSignIn, findAdminById, passwordHashOf, listAdmins, insertAdmin, updateAdmin, deleteAdmin,
   emailTaken, setPasswordHash, recordAdminLogin
 };
