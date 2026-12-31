@@ -221,7 +221,7 @@ function matchFastFaq({ message = '', liveProducts = [], bag = null } = {}) {
     });
     return {
       reply: [
-        'Here are our live product prices and everyday directions (always check the printed pack label too):',
+        'Here are our live product prices and everyday directions:',
         ...lines
       ].join('\n'),
       products: active.slice(0, 3).map(PRODUCT_PICK),
